@@ -7,7 +7,7 @@ const TIPS := [
 	"Tip: at the start, click rocks near your planet, then click your Grinder Mill.",
 	"Tip: ice rocks drop crystal, iron rocks drop metal and copper, gold rocks drop gold.",
 	"Tip: inside a satellite, shoot wooden boxes to break them. Most have loot inside!",
-	"Tip: you can't repair while you are being shot. Move lanes with W and S to escape.",
+	"Tip: you can't repair while you are being shot. Change lanes to escape.",
 	"Tip: every alien eats. Build farms before your workers start to starve.",
 	"Tip: destroy a planet and you take half of its energy, food and materials.",
 	"Tip: metal boxes block satellite doorways. Right click and drag them away.",
@@ -855,7 +855,7 @@ func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -
 
 func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
 	var r := menu_page_panel(ci, size, u, fade, "HOW TO PLAY")
-	var tabs := ["Getting started", "Workers & shop", "Fighting", "Satellites", "Controls"]
+	var tabs := ["Getting started", "Workers & shop", "Fighting", "Satellites"]
 	for i in tabs.size():
 		button(ci, Rect2(r.position.x + 28 * u + i * 150 * u, r.position.y + 72 * u, 142 * u, 34 * u), tabs[i], "m_howtab", i, true,
 			Color("ffb300") if i == how_page else Color("455a64"), int(14 * u))
@@ -897,43 +897,32 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 		2:
 			lines = ["Planets in range can shoot each other.",
 				"",
-				"Click a planet (or press T) to target it. Press F to fire.",
+				"Click a planet (or press %s) to target it. Press %s to fire." % [key_name("target"), key_name("fire")],
 				"Every hit dents and cracks the planet, and can wreck buildings.",
-				"Repair with R, but not while you are under fire.",
+				"Repair with %s, but not while you are under fire." % key_name("repair"),
 				"",
-				"Move to another orbit lane with W (out) or S (in) to chase",
+				"Move to another orbit lane with %s (out) or %s (in) to chase" % [key_name("lane_out"), key_name("lane_in")],
 				"or escape. A lane change costs energy and snaps you onto the lane.",
 				"",
 				"Destroy a planet to take half of its loot."]
 		3:
 			lines = ["Broken satellites drift through space. Click one to fly inside.",
 				"",
-				"W A S D: move around. Walls and boxes are solid.",
+				"%s %s %s %s: move around. Walls and boxes are solid." % [key_name("sv_up"), key_name("sv_left"), key_name("sv_down"), key_name("sv_right")],
 				"Left click: shoot. Wooden boxes break, and most have loot inside.",
 				"Right click and drag: move metal boxes. Some block the doorways.",
-				"E: open the locker or vault next to you. The vault is the best one!",
+				"%s: open the locker or vault next to you. The vault is the best one!" % key_name("use"),
 				"Scrap-mites and drones crawl in, so keep shooting.",
 				"",
-				"Watch your air and health. Fly back to the airlock and press E to",
+				"Watch your air and health. Fly back to the airlock and press %s to" % key_name("use"),
 				"go home. Knocked out? You lose half your bag."]
-		4:
-			lines = ["W / S ........ move one orbit lane out / in",
-				"Click ......... mine a rock, grind ore, target a planet,",
-				"                   enter a satellite",
-				"T ................ next target in range",
-				"F ................ start / stop firing",
-				"R ................ repair",
-				"B / Tab ....... open the shop (1-4 tabs, Z X C V buy)",
-				"Wheel / + / - . zoom",
-				"In a satellite: WASD move, left click shoot, right click drag, E use",
-				"Esc ............ pause / close the shop"]
 	for ln in lines:
 		text(ci, Vector2(x, y), ln, int(16 * u), Color(0.88, 0.92, 1.0, 0.92 * fade))
 		y += 28 * u
 	button(ci, Rect2(r.end.x - 250 * u, r.end.y - 62 * u, 100 * u, 38 * u), "< Prev", "m_howprev", null, how_page > 0, Color("5c6bc0"), int(15 * u))
 	button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Next >", "m_hownext", null, how_page < tabs.size() - 1, Color("5c6bc0"), int(15 * u))
 	for i in tabs.size():
-		ci.draw_circle(Vector2(r.position.x + r.size.x * 0.5 - 40 * u + i * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
+		ci.draw_circle(Vector2(r.position.x + r.size.x * 0.5 + (i - (tabs.size() - 1) * 0.5) * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
 
 
 ## A small animated picture for each how-to-play page.
@@ -1018,17 +1007,7 @@ func draw_how_art(ci: CanvasItem, a: Rect2, u: float) -> void:
 			ci.draw_circle(mite + Vector2(-6, -3) * s, 2.5 * s, Color(1, 0.2, 0.1))
 			if fmod(t, 1.0) < 0.12:
 				ci.draw_line(you, mite, Color(0.7, 0.95, 1.0), 3.0)
-			text(ci, a.position + Vector2(12, 24) * s, "WASD   shoot   drag", int(15 * s), Color(1, 1, 0.8, 0.8))
-		4:
-			var keys := [["W", Vector2(-40, -60)], ["S", Vector2(-40, -10)], ["F", Vector2(30, -10)], ["R", Vector2(-75, 40)], ["T", Vector2(60, -60)], ["B", Vector2(40, 40)], ["E", Vector2(8, -60)]]
-			for kk in keys:
-				var kp: Vector2 = c + (kk[1] as Vector2) * s * 1.4
-				var down := fmod(t * 1.5 + kp.x * 0.01, 3.0) < 0.2
-				var kr := Rect2(kp - Vector2(26, 26) * s + (Vector2(0, 4) * s if down else Vector2.ZERO), Vector2(52, 52) * s)
-				ci.draw_rect(Rect2(kp - Vector2(26, 20) * s, Vector2(52, 52) * s), Color("263238"))
-				ci.draw_rect(kr, Color("546e7a") if not down else Color("ffb300"))
-				ci.draw_rect(kr, Color(1, 1, 1, 0.25), false, 2.0)
-				ctext(ci, kr.get_center() + Vector2(0, 8) * s, kk[0], int(24 * s), Color.WHITE)
+			text(ci, a.position + Vector2(12, 24) * s, "%s%s%s%s   shoot   drag" % [key_name("sv_up"), key_name("sv_left"), key_name("sv_down"), key_name("sv_right")], int(15 * s), Color(1, 1, 0.8, 0.8))
 
 
 func draw_menu_cursor(ci: CanvasItem, p: Vector2, s: float, clicking: bool) -> void:

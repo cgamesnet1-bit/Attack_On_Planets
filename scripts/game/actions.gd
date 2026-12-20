@@ -124,7 +124,7 @@ func do_target(p: Planet, o: Planet) -> void:
 		p.target = o
 		p.firing = false
 		if p == me:
-			say(p, "Target: %s. Press F or ATTACK to fire." % o.name, o.color.lightened(0.3))
+			say(p, "Target: %s. Press %s or ATTACK to fire." % [o.name, key_name("fire")], o.color.lightened(0.3))
 
 
 func do_attack(p: Planet, on: bool) -> void:

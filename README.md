@@ -25,11 +25,11 @@ out first, the highest **Power** wins.
   *Online matches themselves are the next step:* for now Start gives everyone a match against bots
   with the lobby's settings.
 - **Account**: your player name (click to type a new one), your player ID, your planet (pick one
-  of the eight), your stats, and the planet customizing slots that are coming later. It is saved on
+  of the eight) and the planet customizing slots that are coming later. Your stats are in Records. It is saved on
   this computer for now.
 - **Settings** has tabs: **Graphics** (fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),
-  **Controls** (every key), **Online** (the server address) and **Tutorial** (opens How to play).
+  **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play).
 - **Records** and **Quit**.
 
 The music is a slow space tune made by code when the game starts (`scripts/audio/sound.gd`), so
@@ -56,6 +56,9 @@ Free Render servers go to sleep after 15 minutes without visitors. The first pla
 Play wakes it up, which can take up to a minute; the game shows "Waking up the server".
 
 ## Controls
+These are the starting keys. Every keyboard key can be changed in Settings > Controls (saved in `settings.cfg`
+under `[keys]`). The arrow keys, Tab, 1-4 and Esc always work as well.
+
 | Key | What it does |
 |---|---|
 | W / Up | Move one lane **out** (away from the sun). Costs 40 energy. |

@@ -230,7 +230,7 @@ func draw_sv_bar(ci: CanvasItem, size: Vector2, u: float) -> void:
 		text(ci, Vector2(hx + 178 * u, r.position.y + 47 * u), "UNDER ATTACK!  (F fire back, R repair)", int(12 * u), Color(1, 0.35, 0.3, 0.6 + 0.4 * sin(t * 8.0)))
 	# leave
 	var lr := Rect2(r.end.x - 170 * u, r.position.y + 10 * u, 156 * u, 38 * u)
-	button(ci, lr, "LEAVE  (L)", "sv_leave", null, salv["end"] == "", Color("66bb6a"), int(16 * u))
+	button(ci, lr, "LEAVE  (%s)" % key_name("light"), "sv_leave", null, salv["end"] == "", Color("66bb6a"), int(16 * u))
 	ui_buttons.append({"r": Rect2(0, 0, size.x, r.end.y), "id": "block", "arg": null, "on": false})
 	# hint line under the bar
 	if float(salv["msg_t"]) > 0.0:
@@ -252,7 +252,7 @@ func sv_hover_hint(mp: Vector2, yp: Vector2) -> String:
 		if sv_box_rect(b).grow(8.0).has_point(mp):
 			if b["done"]:
 				return "Empty"
-			return "E: open" if sv_dist(yp, sv_box_rect(b)) <= SV_REACH else "Move closer to open"
+			return "%s: open" % key_name("use") if sv_dist(yp, sv_box_rect(b)) <= SV_REACH else "Move closer to open"
 	return ""
 
 

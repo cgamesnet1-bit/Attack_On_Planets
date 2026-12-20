@@ -460,7 +460,63 @@ var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, 
 var my_sats: int = 0           # satellites you explored yourself this match
 
 
+
+# ---- key bindings (Settings > Controls); every keyboard action can be changed ----
+# [action, what it does, default key, where it works: "p" your planet, "s" in a satellite, "b" both]
+const KEY_ACTIONS := [
+	["lane_out", "Move one lane out", KEY_W, "p"], ["lane_in", "Move one lane in", KEY_S, "p"],
+	["target", "Next target in range", KEY_T, "b"], ["fire", "Start / stop firing", KEY_F, "b"],
+	["repair", "Repair", KEY_R, "b"], ["zoom_in", "Zoom in", KEY_EQUAL, "b"], ["zoom_out", "Zoom out", KEY_MINUS, "b"],
+	["shop", "Open / close the shop", KEY_B, "p"], ["tab_prev", "Previous shop tab", KEY_A, "p"],
+	["tab_next", "Next shop tab", KEY_D, "p"], ["buy1", "Buy item 1", KEY_Z, "p"], ["buy2", "Buy item 2", KEY_X, "p"],
+	["buy3", "Buy item 3", KEY_C, "p"], ["buy4", "Buy item 4", KEY_V, "p"],
+	["sv_up", "Walk up", KEY_W, "s"], ["sv_left", "Walk left", KEY_A, "s"], ["sv_down", "Walk down", KEY_S, "s"],
+	["sv_right", "Walk right", KEY_D, "s"], ["use", "Open a locker, go home", KEY_E, "s"], ["light", "Light up the way out", KEY_L, "s"]]
+var keys: Dictionary = {}       # action -> physical keycode
+
+
+func default_keys() -> void:
+	for a in KEY_ACTIONS:
+		keys[a[0]] = a[2]
+
+
+## Is this key the one set for that action?
+func key_is(k: int, action: String) -> bool:
+	return k != KEY_NONE and int(keys.get(action, KEY_NONE)) == k
+
+
+## The key's name for showing on screen, like "W" or "Space".
+func key_name(action: String) -> String:
+	var k: int = int(keys.get(action, KEY_NONE))
+	if k == KEY_NONE:
+		return "-"
+	match k:
+		KEY_EQUAL: return "="
+		KEY_MINUS: return "-"
+	return OS.get_keycode_string(k)
+
+
+func key_where(action: String) -> String:
+	for a in KEY_ACTIONS:
+		if a[0] == action:
+			return a[3]
+	return "b"
+
+
+## Give an action a new key. Another action that used that key where both work gets this one's old key.
+func set_key(action: String, k: int) -> void:
+	var old: int = int(keys.get(action, KEY_NONE))
+	var w := key_where(action)
+	for a in KEY_ACTIONS:
+		if a[0] != action and int(keys.get(a[0], KEY_NONE)) == k:
+			var w2: String = a[3]
+			if w == "b" or w2 == "b" or w == w2:
+				keys[a[0]] = old
+	keys[action] = k
+
+
 func load_settings() -> void:
+	default_keys()
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_FILE) == OK:
 		opt_fullscreen = cf.get_value("video", "fullscreen", false)
@@ -481,6 +537,8 @@ func load_settings() -> void:
 		len_idx = clampi(cf.get_value("match", "length", len_idx), 0, MATCH_LENGTHS.size() - 1)
 		difficulty = clampi(cf.get_value("match", "difficulty", difficulty), 0, DIFFS.size() - 1)
 		my_pick = clampi(cf.get_value("match", "planet", my_pick), 0, NAMES.size() - 1)
+		for a in KEY_ACTIONS:
+			keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
 	var rf := ConfigFile.new()
 	if rf.load(RECORDS_FILE) == OK:
 		for k in records.keys():
@@ -515,6 +573,8 @@ func save_settings() -> void:
 	cf.set_value("match", "length", len_idx)
 	cf.set_value("match", "difficulty", difficulty)
 	cf.set_value("match", "planet", my_pick)
+	for a in KEY_ACTIONS:
+		cf.set_value("keys", a[0], keys[a[0]])
 	cf.save(SETTINGS_FILE)
 
 

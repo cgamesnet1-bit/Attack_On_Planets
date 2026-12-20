@@ -88,7 +88,7 @@ func _ready() -> void:
 			var parts := a.substr(7).split(",")
 			menu_open(parts[0])
 			if parts.size() > 1:
-				how_page = int(parts[1])
+				how_page = clampi(int(parts[1]), 0, 3)
 	if "--sat" in args and me != null and not sats.is_empty():
 		sv_auto = "--satauto" in args
 		sv_enter(me, sats[0])
@@ -117,6 +117,10 @@ func make_view(role: String, parent: Node) -> Node2D:
 # Input
 # =====================================================================
 func _input(event: InputEvent) -> void:
+	# waiting for a new key in Settings > Controls
+	if state == "menu" and mn_bind != "" and event is InputEventKey and event.pressed and not event.echo:
+		bind_key((event as InputEventKey).physical_keycode)
+		return
 	# typing into a text box in the menu
 	if state == "menu" and mn_edit != "" and event is InputEventKey and event.pressed:
 		edit_key(event as InputEventKey)
@@ -177,7 +181,7 @@ func _input(event: InputEvent) -> void:
 			if k == KEY_LEFT or k == KEY_A:
 				how_page = maxi(0, how_page - 1)
 			elif k == KEY_RIGHT or k == KEY_D:
-				how_page = mini(4, how_page + 1)
+				how_page = mini(3, how_page + 1)
 		return
 	if state == "over":
 		if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
@@ -190,49 +194,54 @@ func _input(event: InputEvent) -> void:
 		else:
 			paused = not paused
 		return
-	if k == KEY_EQUAL or k == KEY_KP_ADD:
+	if key_is(k, "zoom_in") or k == KEY_KP_ADD:
 		zoom_goal = clampf(zoom_goal * 1.2, 0.08, 2.4)
-	elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+	elif key_is(k, "zoom_out") or k == KEY_KP_SUBTRACT:
 		zoom_goal = clampf(zoom_goal / 1.2, 0.08, 2.4)
 	if paused or not can_control():
 		return
 	if inside_active():
-		# inside a satellite: WASD moves (see sv_move_dir), E uses things, L finds the way out;
-		# F, R and T still work so you can defend your planet
-		if k == KEY_E:
+		# inside a satellite: the walk keys move (see sv_move_dir), "use" opens things, "light" finds the way out;
+		# fire, repair and target still work so you can defend your planet
+		if key_is(k, "use"):
 			sv_use()
-		elif k == KEY_L:
+		elif key_is(k, "light"):
 			sv_request_leave()
-		elif k == KEY_F:
+		elif key_is(k, "fire"):
 			do_attack(me, not me.firing)
-		elif k == KEY_R:
+		elif key_is(k, "repair"):
 			do_repair(me)
-		elif k == KEY_T:
+		elif key_is(k, "target"):
 			cycle_target()
 		return
-	if k == KEY_W or k == KEY_UP:
-		do_lane(me, 1)
-	elif k == KEY_S or k == KEY_DOWN:
-		do_lane(me, -1)
-	elif k == KEY_B or k == KEY_TAB:
-		shop_open = not shop_open
-	elif k == KEY_F:
-		do_attack(me, not me.firing)
-	elif k == KEY_R:
-		do_repair(me)
-	elif k == KEY_T:
-		cycle_target()
-	elif shop_open and k >= KEY_1 and k <= KEY_4:
-		shop_tab = k - KEY_1
-	elif shop_open and (k == KEY_A or k == KEY_LEFT):
-		shop_tab = (shop_tab + SHOP_TABS.size() - 1) % SHOP_TABS.size()
-	elif shop_open and (k == KEY_D or k == KEY_RIGHT):
-		shop_tab = (shop_tab + 1) % SHOP_TABS.size()
-	elif shop_open and k in [KEY_Z, KEY_X, KEY_C, KEY_V]:
-		var row: int = [KEY_Z, KEY_X, KEY_C, KEY_V].find(k)
+	# the arrow keys, Tab and 1-4 always work too
+	var buys := ["buy1", "buy2", "buy3", "buy4"]
+	var row := -1
+	for i in buys.size():
+		if key_is(k, buys[i]):
+			row = i
+	if shop_open and row >= 0:
 		var items := shop_items(shop_tab)
 		if row < items.size():
 			shop_buy(items[row]["id"])
+	elif shop_open and k >= KEY_1 and k <= KEY_4:
+		shop_tab = k - KEY_1
+	elif shop_open and (key_is(k, "tab_prev") or k == KEY_LEFT):
+		shop_tab = (shop_tab + SHOP_TABS.size() - 1) % SHOP_TABS.size()
+	elif shop_open and (key_is(k, "tab_next") or k == KEY_RIGHT):
+		shop_tab = (shop_tab + 1) % SHOP_TABS.size()
+	elif key_is(k, "lane_out") or k == KEY_UP:
+		do_lane(me, 1)
+	elif key_is(k, "lane_in") or k == KEY_DOWN:
+		do_lane(me, -1)
+	elif key_is(k, "shop") or k == KEY_TAB:
+		shop_open = not shop_open
+	elif key_is(k, "fire"):
+		do_attack(me, not me.firing)
+	elif key_is(k, "repair"):
+		do_repair(me)
+	elif key_is(k, "target"):
+		cycle_target()
 
 
 func shop_buy(id: String) -> void:
@@ -310,6 +319,8 @@ func pick_planet(wp: Vector2):
 
 
 func press(id: String, arg) -> void:
+	if id != "bind":
+		mn_bind = ""
 	if sound != null and id != "slider":
 		sound.click()
 	match id:
@@ -332,6 +343,14 @@ func press(id: String, arg) -> void:
 		"slider":
 			mn_slider = str(arg)
 			slide_to(mn_slider, mouse.x)
+		"bind":
+			mn_bind = "" if mn_bind == str(arg) else str(arg)
+		"keys_reset":
+			default_keys()
+			mn_bind = ""
+			mn_bind_note = "Every key is back to how it started."
+			mn_bind_note_t = 4.0
+			save_settings()
 		"edit":
 			edit_start(str(arg))
 		"net_retry":
@@ -395,7 +414,7 @@ func press(id: String, arg) -> void:
 		"m_howprev":
 			how_page = maxi(0, how_page - 1)
 		"m_hownext":
-			how_page = mini(4, how_page + 1)
+			how_page = mini(3, how_page + 1)
 		"o_full":
 			opt_fullscreen = not opt_fullscreen
 			apply_video()

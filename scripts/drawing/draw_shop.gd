@@ -101,7 +101,7 @@ func draw_shop_button(ci: CanvasItem, size: Vector2, u: float) -> void:
 	ci.draw_circle(c + Vector2(-4, 10) * u, 3 * u, Color.WHITE)
 	ci.draw_circle(c + Vector2(8, 10) * u, 3 * u, Color.WHITE)
 	text(ci, sb.position + Vector2(54, 30) * u, "CLOSE" if shop_open else "SHOP", int(22 * u), Color.WHITE)
-	var sub := "(B)  %d to buy" % affordable if affordable > 0 else "(B)"
+	var sub := "(%s)  %d to buy" % [key_name("shop"), affordable] if affordable > 0 else "(%s)" % key_name("shop")
 	text(ci, sb.position + Vector2(54, 50) * u, sub, int(12 * u), Color(1, 1, 1, 0.7))
 	button(ci, Rect2(size.x - 172 * u, size.y - 120 * u, 40 * u, 36 * u), "+", "zoom+", null, true, Color("78909c"), int(22 * u))
 	button(ci, Rect2(size.x - 126 * u, size.y - 120 * u, 40 * u, 36 * u), "-", "zoom-", null, true, Color("78909c"), int(22 * u))
@@ -174,7 +174,7 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 	elif hover != "":
 		ci.draw_multiline_string(font, Vector2(x + 2 * u, fy + 10 * u), shop_item(hover)["desc"], HORIZONTAL_ALIGNMENT_LEFT, w - 4 * u, int(13 * u), 2, Color(0.85, 0.91, 1.0))
 	else:
-		text(ci, Vector2(x + 2 * u, fy + 10 * u), "Click an item to buy it, or press Z  X  C  V.", int(12 * u), Color(1, 1, 1, 0.55))
+		text(ci, Vector2(x + 2 * u, fy + 10 * u), "Click an item to buy it, or press %s  %s  %s  %s." % [key_name("buy1"), key_name("buy2"), key_name("buy3"), key_name("buy4")], int(12 * u), Color(1, 1, 1, 0.55))
 		text(ci, Vector2(x + 2 * u, fy + 27 * u), "Tabs: 1-4 or A / D.     Close: B or Esc.", int(12 * u), Color(1, 1, 1, 0.55))
 
 

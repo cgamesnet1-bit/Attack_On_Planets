@@ -71,7 +71,7 @@ func sv_enter(p: Planet, s: Satellite) -> void:
 	sv_build(s)
 	var a: Vector2 = salv["airlock"]
 	salv["you"] = {"pos": a + Vector2(70, 0), "vel": Vector2.ZERO, "moving": false, "walk": 0.0, "hurt": 0.0, "aim": 0.0}
-	sv_msg("WASD: move     Left click: shoot     Right click: drag metal boxes     E: open / leave", 10.0)
+	sv_msg("%s%s%s%s: move     Left click: shoot     Right click: drag metal boxes     %s: open / leave" % [key_name("sv_up"), key_name("sv_left"), key_name("sv_down"), key_name("sv_right"), key_name("use")], 10.0)
 
 
 func sv_build(s: Satellite) -> void:
@@ -471,7 +471,7 @@ func sv_move_dir() -> Vector2:
 	if sv_auto:
 		return sv_auto_dir
 	var d := Vector2.ZERO
-	for k in [[KEY_A, KEY_LEFT, Vector2.LEFT], [KEY_D, KEY_RIGHT, Vector2.RIGHT], [KEY_W, KEY_UP, Vector2.UP], [KEY_S, KEY_DOWN, Vector2.DOWN]]:
+	for k in [[keys["sv_left"], KEY_LEFT, Vector2.LEFT], [keys["sv_right"], KEY_RIGHT, Vector2.RIGHT], [keys["sv_up"], KEY_UP, Vector2.UP], [keys["sv_down"], KEY_DOWN, Vector2.DOWN]]:
 		if Input.is_physical_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
 			d += k[2]
 	return d.normalized()

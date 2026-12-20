@@ -227,7 +227,7 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 	if ctl and P.hp < P.max_hp - 1.0:
 		var rc := repair_cost(P)
 		var on := P.energy >= 10.0 * REPAIR_COST and can_repair_now(P)
-		button(ci, Rect2(x, y, 196 * u, 26 * u), "REPAIR (R)   %d energy" % rc, "repair", null, on, Color("66bb6a"), int(13 * u))
+		button(ci, Rect2(x, y, 196 * u, 26 * u), "REPAIR (%s)   %d energy" % [key_name("repair"), rc], "repair", null, on, Color("66bb6a"), int(13 * u))
 		if not can_repair_now(P):
 			text(ci, Vector2(x + 204 * u, y + 18 * u), "under fire!", int(12 * u), Color("ff8a80"))
 		elif P.energy < rc:
@@ -447,9 +447,9 @@ func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	button(ci, b1, "", "lane_out", null, out_ok, Color("ffa726"))
 	button(ci, b2, "", "lane_in", null, in_ok, Color("ffa726"))
 	arrow_icon(ci, b1.position + Vector2(24, 22) * u, 1.1 * u, true, Color(1, 1, 1, 1.0 if out_ok else 0.35))
-	text(ci, b1.position + Vector2(44, 28) * u, "OUT  (W)", int(15 * u), Color(1, 1, 1, 1.0 if out_ok else 0.4))
+	text(ci, b1.position + Vector2(44, 28) * u, "OUT  (%s)" % key_name("lane_out"), int(15 * u), Color(1, 1, 1, 1.0 if out_ok else 0.4))
 	arrow_icon(ci, b2.position + Vector2(24, 22) * u, 1.1 * u, false, Color(1, 1, 1, 1.0 if in_ok else 0.35))
-	text(ci, b2.position + Vector2(44, 28) * u, "IN  (S)", int(15 * u), Color(1, 1, 1, 1.0 if in_ok else 0.4))
+	text(ci, b2.position + Vector2(44, 28) * u, "IN  (%s)" % key_name("lane_in"), int(15 * u), Color(1, 1, 1, 1.0 if in_ok else 0.4))
 
 
 func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
@@ -459,7 +459,7 @@ func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var x := r.position.x + 14 * u
 	if me.target == null:
 		text(ci, Vector2(x, r.position.y + 26 * u), "NO TARGET", int(17 * u), Color(1, 1, 1, 0.8))
-		text(ci, Vector2(x, r.position.y + 48 * u), "Click an enemy planet (or its arrow) to target it.  T: next in range", int(12 * u), Color(1, 1, 1, 0.6))
+		text(ci, Vector2(x, r.position.y + 48 * u), "Click an enemy planet (or its arrow) to target it.  %s: next in range" % key_name("target"), int(12 * u), Color(1, 1, 1, 0.6))
 		if me.in_range.is_empty():
 			text(ci, Vector2(x, r.position.y + 76 * u), "Nobody is in range right now. Keep building!", int(13 * u), Color(0.75, 0.85, 1.0, 0.8))
 		else:
@@ -496,9 +496,9 @@ func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var br := Rect2(r.end.x - 150 * u, r.position.y + 14 * u, 138 * u, 64 * u)
 	if me.firing:
 		var pulse := 0.5 + 0.5 * sin(t * 8.0)
-		button(ci, br, "STOP (F)", "attack", null, true, Color(1.0, 0.3 + 0.2 * pulse, 0.3), int(18 * u))
+		button(ci, br, "STOP (%s)" % key_name("fire"), "attack", null, true, Color(1.0, 0.3 + 0.2 * pulse, 0.3), int(18 * u))
 	else:
-		button(ci, br, "ATTACK (F)", "attack", null, cannons > 0, Color("ef5350"), int(18 * u))
+		button(ci, br, "ATTACK (%s)" % key_name("fire"), "attack", null, cannons > 0, Color("ef5350"), int(18 * u))
 
 
 ## The dark read-out box used for numbers (looks like a little LCD sunk into the panel).

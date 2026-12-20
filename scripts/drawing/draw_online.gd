@@ -17,6 +17,9 @@ var mn_edit_buf: String = ""
 var mn_scroll: int = 0            # first row shown in the server list
 var mn_note: String = ""          # a message at the bottom of the server list
 var mn_note_t: float = 0.0
+var mn_bind: String = ""          # the action waiting for a new key in Settings > Controls
+var mn_bind_note: String = ""     # what the last key change did
+var mn_bind_note_t: float = 0.0
 const EDIT_MAX := {"name": 16, "server": 80, "room": 24}
 
 
@@ -374,35 +377,86 @@ func set_gameplay(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 
 
 const CONTROL_GROUPS := [
-	["Your planet", [["W / S", "Move one orbit lane out / in"], ["Click", "Mine a rock, grind ore, target a planet"], ["T", "Next target in range"], ["F", "Start / stop firing"], ["R", "Repair"]]],
-	["Shop", [["B / Tab", "Open or close the shop"], ["1-4  A / D", "Switch tabs"], ["Z X C V", "Buy item 1, 2, 3 or 4"]]],
-	["In a satellite", [["W A S D", "Move"], ["Left click", "Shoot"], ["Right drag", "Move metal boxes"], ["E", "Open a locker, go home"], ["L", "Light up the way out"]]],
-	["Camera & menus", [["Wheel  + / -", "Zoom"], ["Esc", "Pause, close, go back"], ["Enter", "Choose in menus"]]]]
+	["Your planet", Color("42a5f5"), ["lane_out", "lane_in", "target", "fire", "repair", "zoom_in", "zoom_out"]],
+	["Shop", Color("ffb300"), ["shop", "tab_prev", "tab_next", "buy1", "buy2", "buy3", "buy4"]],
+	["In a satellite", Color("ab47bc"), ["sv_up", "sv_left", "sv_down", "sv_right", "use", "light"]]]
 
 
+func key_label(action: String) -> String:
+	for a in KEY_ACTIONS:
+		if a[0] == action:
+			return a[1]
+	return action
+
+
+## Settings > Controls: click a key, then press the new one.
 func set_controls(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
-	var colw := cr.size.x * 0.5 - 10 * u
-	var ys := [cr.position.y + 22 * u, cr.position.y + 22 * u]
+	var gap := 12 * u
+	var colw := (cr.size.x - gap * 2) / 3.0
+	var top := cr.position.y + 22 * u
+	var bottom := top
 	for gi in CONTROL_GROUPS.size():
 		var g: Array = CONTROL_GROUPS[gi]
-		var col := gi % 2
-		var x: float = cr.position.x + col * (colw + 20 * u)
-		var y: float = ys[col]
-		var box := Rect2(x, y, colw, 34 * u + (g[1] as Array).size() * 32 * u)
+		var acc: Color = g[1]
+		var acts: Array = g[2]
+		var box := Rect2(cr.position.x + gi * (colw + gap), top, colw, 42 * u + acts.size() * 32 * u)
+		bottom = maxf(bottom, box.end.y)
 		ci.draw_rect(box, Color(0.05, 0.07, 0.13, 0.8 * fade))
-		ci.draw_rect(Rect2(box.position, Vector2(box.size.x, 3 * u)), Color(0.67, 0.28, 0.74, 0.8 * fade))
-		text(ci, box.position + Vector2(12 * u, 24 * u), g[0], int(15 * u), Color(1.0, 0.85, 0.4, fade))
-		var ky := box.position.y + 40 * u
-		for kv in g[1]:
-			var kw := font.get_string_size(kv[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * u)).x + 16 * u
-			var kr := Rect2(box.position.x + 12 * u, ky, kw, 24 * u)
+		ci.draw_rect(Rect2(box.position, Vector2(box.size.x, 3 * u)), Color(acc, 0.85 * fade))
+		text(ci, box.position + Vector2(12 * u, 25 * u), g[0], int(15 * u), Color(1.0, 0.85, 0.4, fade))
+		var ky := box.position.y + 36 * u
+		for act in acts:
+			var row := Rect2(box.position.x + 4 * u, ky, box.size.x - 8 * u, 30 * u)
+			var waiting: bool = mn_bind == act
+			var hov := row.has_point(mouse) and mn_bind == ""
+			if waiting or hov:
+				ci.draw_rect(row, Color(acc.darkened(0.55), (0.9 if waiting else 0.6) * fade))
+			var lab := "Press a key..." if waiting else key_name(act)
+			var kw := maxf(40 * u, font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u)).x + 18 * u)
+			var kr := Rect2(row.position.x + 8 * u, ky + 3 * u, kw, 24 * u)
 			ci.draw_rect(Rect2(kr.position + Vector2(0, 3 * u), kr.size), Color(0, 0, 0, 0.5 * fade))
-			ci.draw_rect(kr, Color(0.22, 0.25, 0.32, fade))
-			ci.draw_rect(Rect2(kr.position, Vector2(kr.size.x, 3 * u)), Color(1, 1, 1, 0.12 * fade))
-			text(ci, kr.position + Vector2(8 * u, 17 * u), kv[0], int(12 * u), Color(1, 1, 1, fade))
-			text(ci, Vector2(box.position.x + 120 * u, ky + 17 * u), kv[1], int(13 * u), Color(0.85, 0.9, 1.0, 0.8 * fade))
+			var kc := Color(1.0, 0.8, 0.3, (0.75 + 0.25 * sin(t * 8.0)) * fade) if waiting else Color(0.22, 0.25, 0.32, fade)
+			ci.draw_rect(kr, kc)
+			ci.draw_rect(Rect2(kr.position, Vector2(kr.size.x, 3 * u)), Color(1, 1, 1, 0.15 * fade))
+			ctext(ci, kr.position + Vector2(kr.size.x * 0.5, 17 * u), lab, int(13 * u), Color(0.1, 0.08, 0.02, fade) if waiting else Color(1, 1, 1, fade))
+			if not waiting:
+				text(ci, Vector2(row.position.x + 8 * u + maxf(kw, 56 * u) + 10 * u, ky + 20 * u), key_label(act), int(13 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
+			ui_buttons.append({"r": row, "id": "bind", "arg": act, "on": true})
 			ky += 32 * u
-		ys[col] = y + box.size.y + 14 * u
+	# ---- what always works, and how to change a key ----
+	var y := bottom + 28 * u
+	var how := "Press the new key now. Esc cancels." if mn_bind != "" else "Click a key above, then press the new key you want."
+	text(ci, Vector2(cr.position.x, y), how, int(15 * u), Color(1.0, 0.85, 0.4, fade) if mn_bind != "" else Color(1, 1, 1, 0.9 * fade))
+	if mn_bind_note_t > 0.0:
+		text(ci, Vector2(cr.position.x, y + 22 * u), mn_bind_note, int(13 * u), Color(0.6, 1.0, 0.7, minf(1.0, mn_bind_note_t) * fade))
+	y += 52 * u
+	var always := ["Always work too: the arrow keys (move, change lanes, shop tabs), Tab (shop), 1-4 (shop tabs), Esc (pause).",
+		"Mouse: click rocks, mills, planets and satellites. In a satellite, left click shoots and right drag moves boxes.",
+		"Target, fire, repair and zoom work in satellites too."]
+	for s in always:
+		text(ci, Vector2(cr.position.x, y), s, int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
+		y += 20 * u
+	button(ci, Rect2(cr.end.x - 190 * u, cr.end.y - 40 * u, 190 * u, 36 * u), "Reset to default", "keys_reset", null, true, Color("ef5350"), int(14 * u))
+
+
+## A key was pressed while an action waits for one.
+func bind_key(k: int) -> void:
+	var act := mn_bind
+	mn_bind = ""
+	if k == KEY_ESCAPE or k == KEY_NONE:
+		return
+	if k in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_1, KEY_2, KEY_3, KEY_4, KEY_KP_ADD, KEY_KP_SUBTRACT]:
+		mn_bind_note = "%s always works already, so pick another key." % OS.get_keycode_string(k)
+		mn_bind_note_t = 4.0
+		return
+	var before := keys.duplicate()
+	set_key(act, k)
+	mn_bind_note = "%s is now %s." % [key_label(act), key_name(act)]
+	for a in KEY_ACTIONS:
+		if a[0] != act and int(before[a[0]]) != int(keys[a[0]]):
+			mn_bind_note += "  %s moved to %s." % [a[1], key_name(a[0])]
+	mn_bind_note_t = 5.0
+	save_settings()
 
 
 func set_online(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
@@ -433,8 +487,8 @@ func set_tutorial(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	ci.draw_rect(card, Color(0.94, 0.33, 0.31, 0.5 * fade), false, 1.5 * u)
 	menu_icon(ci, "m_how", card.position + Vector2(60 * u, 75 * u), u * 2.4, Color(1.0, 0.6, 0.55, fade), false)
 	text(ci, card.position + Vector2(130 * u, 50 * u), "How to play", int(24 * u), Color(1, 1, 1, fade))
-	text(ci, card.position + Vector2(130 * u, 76 * u), "Five short pages: getting started, workers and the shop,", int(14 * u), Color(0.85, 0.9, 1.0, 0.75 * fade))
-	text(ci, card.position + Vector2(130 * u, 96 * u), "fighting, satellites, and all the controls.", int(14 * u), Color(0.85, 0.9, 1.0, 0.75 * fade))
+	text(ci, card.position + Vector2(130 * u, 76 * u), "Four short pages: getting started, workers and the shop,", int(14 * u), Color(0.85, 0.9, 1.0, 0.75 * fade))
+	text(ci, card.position + Vector2(130 * u, 96 * u), "fighting and satellites. The keys are on the Controls tab.", int(14 * u), Color(0.85, 0.9, 1.0, 0.75 * fade))
 	button(ci, Rect2(card.end.x - 200 * u, card.end.y - 56 * u, 180 * u, 40 * u), "OPEN TUTORIAL", "m_how", null, true, Color("ef5350"), int(15 * u))
 	var y := card.end.y + 34 * u
 	text(ci, Vector2(cr.position.x, y), "QUICK TIPS", int(13 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
@@ -746,30 +800,18 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		if sel:
 			ci.draw_polyline(PackedVector2Array([tr.position + Vector2(8, 12) * u, tr.position + Vector2(13, 17) * u, tr.position + Vector2(22, 7) * u]), Color(0.5, 1.0, 0.6, fade), 2.5 * u)
 		ui_buttons.append({"r": tr, "id": "m_pick", "arg": i, "on": true})
-	# ---- stats ----
-	y += 210 * u
-	text(ci, Vector2(rx, y), "YOUR STATS", int(13 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
-	var stats := [["Matches", str(int(records["played"])), "matches"], ["Wins", str(int(records["wins"])), "wins"],
-		["Planets destroyed", str(int(records["kills"])), "kills"], ["Satellites looted", str(int(records["sats"])), "sats"]]
-	var sw := rw / 4.0
-	for i in stats.size():
-		var sr := Rect2(rx + i * sw, y + 10 * u, sw - 10 * u, 62 * u)
-		ci.draw_rect(sr, Color(0.05, 0.07, 0.13, 0.8 * fade))
-		record_icon(ci, stats[i][2], sr.position + Vector2(20 * u, 31 * u), u * 0.8, Color(1.0, 0.8, 0.35, fade))
-		text(ci, sr.position + Vector2(40 * u, 30 * u), stats[i][1], int(22 * u), Color(1, 1, 1, fade))
-		text(ci, sr.position + Vector2(40 * u, 50 * u), stats[i][0], int(11 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
 	# ---- customizing: coming later ----
-	y += 96 * u
+	y += 222 * u
 	text(ci, Vector2(rx, y), "CUSTOMIZE YOUR PLANET", int(13 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
 	text(ci, Vector2(rx + rw - 110 * u, y), "COMING SOON", int(12 * u), Color(1.0, 0.8, 0.3, (0.6 + 0.3 * sin(t * 3.0)) * fade))
 	var cw := rw / 3.0
 	for i in CUSTOM_SLOTS.size():
-		var cr := Rect2(rx + (i % 3) * cw, y + 10 * u + (i / 3) * 54 * u, cw - 10 * u, 46 * u)
+		var cr := Rect2(rx + (i % 3) * cw, y + 10 * u + (i / 3) * 66 * u, cw - 10 * u, 58 * u)
 		ci.draw_rect(cr, Color(0.04, 0.05, 0.1, 0.8 * fade))
 		ci.draw_rect(cr, Color(1, 1, 1, 0.1 * fade), false, 1.0)
-		draw_padlock(ci, cr.position + Vector2(20 * u, 24 * u), 1.0 * u, Color(0.7, 0.75, 0.85, 0.7 * fade))
-		text(ci, cr.position + Vector2(40 * u, 21 * u), CUSTOM_SLOTS[i][0], int(14 * u), Color(1, 1, 1, 0.75 * fade))
-		text(ci, cr.position + Vector2(40 * u, 38 * u), CUSTOM_SLOTS[i][1], int(11 * u), Color(0.8, 0.86, 1.0, 0.45 * fade))
+		draw_padlock(ci, cr.position + Vector2(20 * u, 29 * u), 1.0 * u, Color(0.7, 0.75, 0.85, 0.7 * fade))
+		text(ci, cr.position + Vector2(40 * u, 26 * u), CUSTOM_SLOTS[i][0], int(14 * u), Color(1, 1, 1, 0.75 * fade))
+		text(ci, cr.position + Vector2(40 * u, 44 * u), CUSTOM_SLOTS[i][1], int(11 * u), Color(0.8, 0.86, 1.0, 0.45 * fade))
 	text(ci, Vector2(rx, r.end.y - 22 * u), "Your account is saved on this computer. Online accounts come with multiplayer.", int(12 * u), Color(1, 1, 1, 0.45 * fade))
 
 
@@ -779,6 +821,9 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 func menu_net_update(delta: float) -> void:
 	lobby.poll(delta)
 	mn_note_t = maxf(0.0, mn_note_t - delta)
+	mn_bind_note_t = maxf(0.0, mn_bind_note_t - delta)
+	if mn_bind != "" and (state != "menu" or menu_page != "settings" or set_tab != 3):
+		mn_bind = ""
 	if state != "menu":
 		return
 	if menu_page in ["servers", "lobby"] and lobby.status == "off":
