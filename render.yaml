@@ -1,0 +1,10 @@
+# Render Blueprint: one free web service that runs the lobby server (server/lobby_server.gd).
+# On render.com: New > Blueprint, then pick the Git repository that holds this project.
+services:
+  - type: web
+    name: attack-on-planets-lobby
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    autoDeploy: true

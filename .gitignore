@@ -1,0 +1,8 @@
+# Godot's own cache and imported files
+.godot/
+*.import
+*.tmp
+# local test leftovers
+logs/
+*.log
+export_presets.cfg

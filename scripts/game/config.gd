@@ -1,0 +1,559 @@
+extends Node
+## Settings, data tables, shared game state and small helpers.
+## Every other game script builds on this one (see README: How the code is organized).
+
+const VIEW_SCRIPT := preload("res://scripts/view.gd")
+const Planet := preload("res://scripts/entities/planet.gd")
+const Worker := preload("res://scripts/entities/worker.gd")
+const Ship := preload("res://scripts/entities/ship.gd")
+const Rock := preload("res://scripts/entities/rock.gd")
+const Satellite := preload("res://scripts/entities/satellite.gd")
+
+# ---------- Match ----------
+const MATCH_LENGTHS := [20, 30, 45]   # minutes
+const MIN_PLAYERS := 4
+const MAX_PLAYERS := 8
+
+# ---------- Space ----------
+const SUN_R := 460.0
+const LANE0 := 1700.0          # radius of the innermost orbit lane
+const LANE_GAP := 760.0        # distance between lanes
+const ORBIT_W0 := 0.026        # orbit speed (radians per second) on the innermost lane
+const FIELD_PAD := 1400.0      # rocks exist this far past the outermost lane
+const ROCK_DENSITY := 1.0 / 300000.0
+const SAT_COUNT := 7
+const START_ZOOM := 0.9        # how close the camera starts (scroll to zoom out)
+
+# ---------- Planets ----------
+const PLANET_R := 260.0
+const BSCALE := 1.3            # size of buildings and aliens on the planet
+const NSEG := 128              # points around a planet's outline (dents change these)
+const NSLOT := 24              # building spots around a planet
+const SPIN_SPEED := 0.016      # how fast planets turn (day and night)
+const BASE_HP := 2000.0
+const ARMOR_HP := 400.0
+const LANE_MOVE_SPEED := 220.0
+const LANE_MOVE_COST := 40.0
+
+# ---------- Economy ----------
+const START_ENERGY := 30.0         # low on purpose: you start by mining rocks by hand
+const START_FOOD := 60.0
+const FOOD_EAT := 0.045        # food each worker eats per second
+const FARM_RATE := 0.15        # food each farmer grows per second
+const STARVE_TIME := 25.0      # seconds without food before a worker leaves
+const GRIND_TIME := 3.0
+const SHIP_SPEED := 250.0
+const SHIP_RANGE := 1300.0
+const MINE_TIME := 2.4
+const SHIP_CARGO := 2
+const SALVAGE_TIME := 7.0
+
+# ---------- Combat ----------
+const ATTACK_RANGE := 1900.0
+const SHOT_COST := 8.0
+const CANNON_RELOAD := 2.8
+const CANNON_DMG := 40.0
+const BOLT_SPEED := 1500.0
+const SHIELD_HP := 140.0
+const SHIELD_REGEN := 4.0
+const REPAIR_COST := 0.45      # energy per health point
+const REPAIR_LOCK := 6.0       # no repairs for this many seconds after being hit
+const KILL_BONUS := 150.0
+const CORE_ENERGY := 0.4       # every planet's core makes a little energy on its own
+const LOOT_SHARE := 0.5        # share of a destroyed planet's energy and food the killer gets
+
+const COLORS := [Color("4fc3f7"), Color("ff8a50"), Color("9ccc65"), Color("e57cf0"),
+	Color("ffd54f"), Color("ef5350"), Color("4db6ac"), Color("b0bec5")]
+const NAMES := ["Azure", "Ember", "Verdant", "Orchid", "Solara", "Crimson", "Lagoon", "Frost"]
+
+const ROLE_HOME := {"pilot": "hangar", "grinder": "mill", "farmer": "farm", "engineer": "workshop"}
+const ROOM := {"hangar": 2, "mill": 2, "farm": 3, "workshop": 2}
+const ROLE_SUIT := {"pilot": Color("eceff1"), "grinder": Color("8d6e63"), "farmer": Color("7cb342"), "engineer": Color("ff9800")}
+
+const SHOP_TABS := ["Workers", "Buildings", "Defense", "Upgrades"]
+const SHOP := [
+	{"id": "pilot", "tab": 0, "kind": "worker", "name": "Pilot", "base": 45, "grow": 1.10, "max": 99,
+		"desc": "Flies a mining ship to space rocks and brings ore home. Also explores satellites."},
+	{"id": "grinder", "tab": 0, "kind": "worker", "name": "Grinder", "base": 40, "grow": 1.10, "max": 99,
+		"desc": "Works a Grinder Mill and turns ore into energy."},
+	{"id": "farmer", "tab": 0, "kind": "worker", "name": "Farmer", "base": 35, "grow": 1.08, "max": 99,
+		"desc": "Grows food. Every worker eats, and hungry workers slow down."},
+	{"id": "engineer", "mats": {"metal": 2}, "tab": 0, "kind": "worker", "name": "Engineer", "base": 80, "grow": 1.2, "max": 99,
+		"desc": "Cannons reload faster and repairs cost less."},
+	{"id": "hangar", "mats": {"metal": 4}, "tab": 1, "kind": "building", "name": "Hangar", "base": 140, "grow": 1.35, "max": 5,
+		"desc": "Room for 2 mining ships and their pilots."},
+	{"id": "mill", "mats": {"metal": 4}, "tab": 1, "kind": "building", "name": "Grinder Mill", "base": 150, "grow": 1.35, "max": 5,
+		"desc": "Room for 2 grinders."},
+	{"id": "farm", "mats": {"metal": 2}, "tab": 1, "kind": "building", "name": "Farm", "base": 110, "grow": 1.3, "max": 5,
+		"desc": "Room for 3 farmers."},
+	{"id": "workshop", "mats": {"metal": 5, "copper": 2}, "tab": 1, "kind": "building", "name": "Workshop", "base": 200, "grow": 1.5, "max": 2,
+		"desc": "Room for 2 engineers."},
+	{"id": "cannon", "mats": {"metal": 4, "copper": 3}, "tab": 2, "kind": "building", "name": "Laser Cannon", "base": 220, "grow": 1.4, "max": 6,
+		"desc": "Fires at the planet you target. Each shot costs 8 energy."},
+	{"id": "shield", "mats": {"copper": 3, "crystal": 3}, "tab": 2, "kind": "building", "name": "Shield Generator", "base": 260, "grow": 1.5, "max": 3,
+		"desc": "Soaks up hits before they reach your planet, then recharges."},
+	{"id": "engines", "mats": {"copper": 3, "crystal": 2}, "tab": 3, "kind": "upgrade", "name": "Ship Engines", "base": 180, "grow": 1.6, "max": 3,
+		"desc": "Ships fly faster and reach farther rocks and satellites."},
+	{"id": "armor", "mats": {"metal": 8, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Crust Armor", "base": 260, "grow": 1.6, "max": 3,
+		"desc": "+400 max planet health."},
+	{"id": "laser", "mats": {"crystal": 3, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Laser Power", "base": 300, "grow": 1.6, "max": 4,
+		"desc": "Every cannon hits 20% harder."},
+]
+
+const TECH := {
+	"plasma": {"name": "Plasma Core", "desc": "Cannons hit 30% harder"},
+	"drill": {"name": "Quantum Drill", "desc": "Ships mine twice as fast"},
+	"ion": {"name": "Ion Thrusters", "desc": "Ships fly 30% faster and farther"},
+	"hydro": {"name": "Hydroponics Kit", "desc": "Farmers grow 50% more food"},
+	"hull": {"name": "Nano Hull", "desc": "+500 max health"},
+	"capacitor": {"name": "Shield Capacitor", "desc": "Shields hold 50% more and recharge faster"},
+	"autogrind": {"name": "Auto-Grinder", "desc": "Grinders work 40% faster"},
+	"targeting": {"name": "Targeting AI", "desc": "Cannons reload faster and shoot farther"},
+}
+
+# ---------- Materials (from rocks, satellites and destroyed planets) ----------
+const MAT_ORDER := ["metal", "copper", "crystal", "gold", "alloy"]
+const MATS := {
+	"metal": {"name": "Metal", "color": Color("b0bec5")},
+	"copper": {"name": "Copper", "color": Color("ff8a50")},
+	"crystal": {"name": "Crystal", "color": Color("80deea")},
+	"gold": {"name": "Gold", "color": Color("ffd54f")},
+	"alloy": {"name": "Alien Alloy", "color": Color("ce93d8")},
+}
+# ---------- Mining by hand (click rocks, then click a Grinder Mill) ----------
+const HAND_RANGE := 1150.0     # how far from your planet you can reach rocks by clicking
+const HAND_HITS := 3           # clicks to knock a chunk off a rock
+const HAND_GRIND := 4          # clicks on a Grinder Mill to grind one ore
+
+const ROCK_KINDS := [
+	{"name": "stone", "color": Color("8d8478"), "value": 6.0, "weight": 60, "drops": {"metal": 0.15}},
+	{"name": "iron", "color": Color("a1665e"), "value": 9.0, "weight": 20, "drops": {"metal": 0.4, "copper": 0.18}},
+	{"name": "ice", "color": Color("9ad7ee"), "value": 12.0, "weight": 14, "drops": {"crystal": 0.3, "metal": 0.05}},
+	{"name": "gold", "color": Color("ffd54f"), "value": 26.0, "weight": 6, "drops": {"gold": 0.35, "copper": 0.15, "crystal": 0.08}},
+]
+
+var state: String = "menu"   # menu, playing, over
+var paused: bool = false
+var demo: bool = false
+var n_players: int = 6
+var len_idx: int = 1
+var n_lanes: int = 6
+var planets: Array = []
+var rocks: Array = []
+var sats: Array = []
+var ships: Array = []
+var bolts: Array = []
+var fx: Array = []
+var pieces: Array = []
+var feed: Array = []
+var match_t: float = 0.0
+var match_len: float = 1800.0
+var clock: float = 0.0
+var t: float = 0.0
+var deaths: int = 0
+var sat_timer: float = 0.0
+var rng := RandomNumberGenerator.new()
+var font: Font
+var stars: Array = []
+var nebulae: Array = []
+var sun_cells: Array = []
+var me: Planet = null          # the local player's planet
+var watch: Planet = null       # the planet the camera follows
+var cam: Camera2D
+var zoom_goal: float = 0.75
+var shake: float = 0.0
+var view_c: Vector2 = Vector2.ZERO
+var view_r: float = 1000.0
+var cur_dark: float = 0.0
+var shop_open: bool = false
+var shop_tab: int = 0
+var shop_anim: float = 0.0     # 0 = closed, 1 = fully slid in
+var shop_flash: Dictionary = {} # item id -> when it was bought (green flash)
+var shop_shake: Dictionary = {} # item id -> when buying it failed (shake)
+var ui_buttons: Array = []
+var mouse: Vector2 = Vector2.ZERO
+var toast_text: String = ""
+var toast_t: float = 0.0
+var toast_col: Color = Color.WHITE
+var dead_seen: bool = false
+var report: bool = false       # `-- --report` prints a summary every game minute (for testing balance)
+var report_t: float = 0.0
+var shot_file: String = ""
+var carried: Array = []        # ore chunks flying home after hand-mining
+var salv: Dictionary = {}      # the satellite you are inside (empty when outside), see game/salvage.gd
+var bench: bool = false        # `-- --bench` measures frame times (see bench_step in main.gd)
+var bench_t: float = 0.0
+var bench_frames: Array = []
+var bench_last_us: int = 0
+var bench_draw_us: Dictionary = {}
+
+# =====================================================================
+# Helpers
+# =====================================================================
+func lane_r(i: int) -> float:
+	return LANE0 + i * LANE_GAP
+
+
+func field_r() -> float:
+	return lane_r(n_lanes - 1) + FIELD_PAD
+
+
+func orbit_w(r: float) -> float:
+	return ORBIT_W0 * pow(LANE0 / r, 1.2)
+
+
+func has_tech(p: Planet, id: String) -> bool:
+	return id in p.tech
+
+
+func upg(p: Planet, id: String) -> int:
+	return int(p.upgrades.get(id, 0))
+
+
+func ship_speed(p: Planet) -> float:
+	return SHIP_SPEED * (1.0 + 0.25 * upg(p, "engines")) * (1.3 if has_tech(p, "ion") else 1.0)
+
+
+func ship_range(p: Planet) -> float:
+	return (SHIP_RANGE + 300.0 * upg(p, "engines")) * (1.3 if has_tech(p, "ion") else 1.0)
+
+
+func explore_range(p: Planet) -> float:
+	return ship_range(p) * 1.8
+
+
+func attack_range(p: Planet) -> float:
+	return ATTACK_RANGE * (1.15 if has_tech(p, "targeting") else 1.0)
+
+
+func shield_max(p: Planet) -> float:
+	return count_b(p, "shield") * SHIELD_HP * (1.5 if has_tech(p, "capacitor") else 1.0)
+
+
+func cannon_dmg(p: Planet) -> float:
+	return CANNON_DMG * (1.0 + 0.2 * upg(p, "laser")) * (1.3 if has_tech(p, "plasma") else 1.0)
+
+
+func can_repair_now(p: Planet) -> bool:
+	return clock - p.last_hit_t >= REPAIR_LOCK
+
+
+func reload_mult(p: Planet) -> float:
+	return 1.0 + 0.2 * staffed(p, "engineer") + (0.25 if has_tech(p, "targeting") else 0.0)
+
+
+func farm_mult(p: Planet) -> float:
+	return 1.5 if has_tech(p, "hydro") else 1.0
+
+
+func repair_discount(p: Planet) -> float:
+	return minf(0.4, 0.1 * staffed(p, "engineer"))
+
+
+func repair_cost(p: Planet) -> int:
+	return int(ceil((p.max_hp - p.hp) * REPAIR_COST * (1.0 - repair_discount(p))))
+
+
+func count_b(p: Planet, kind: String) -> int:
+	var n := 0
+	for b in p.buildings:
+		if b["kind"] == kind:
+			n += 1
+	return n
+
+
+func count_w(p: Planet, role: String) -> int:
+	var n := 0
+	for w in p.workers:
+		if w.role == role:
+			n += 1
+	return n
+
+
+func staffed(p: Planet, role: String) -> int:
+	var n := 0
+	for w in p.workers:
+		if w.role == role and w.job != null:
+			n += 1
+	return n
+
+
+func capacity(p: Planet, role: String) -> int:
+	var kind: String = ROLE_HOME[role]
+	return count_b(p, kind) * int(ROOM[kind])
+
+
+func shop_item(id: String) -> Dictionary:
+	for it in SHOP:
+		if it["id"] == id:
+			return it
+	return {}
+
+
+func surface_r(p: Planet, a: float) -> float:
+	if p.shape.size() < NSEG:
+		return PLANET_R
+	var f := fposmod(a, TAU) / TAU * NSEG
+	var i0 := int(f) % NSEG
+	var i1 := (i0 + 1) % NSEG
+	return lerpf(p.shape[i0], p.shape[i1], f - floorf(f))
+
+
+## A point on a building, in world space. local.y negative is "up", away from the planet.
+func bpoint(p: Planet, b: Dictionary, local: Vector2) -> Vector2:
+	var a: float = b["a"]
+	var wa := a + p.spin
+	var base := p.pos + Vector2.from_angle(wa) * (surface_r(p, a) - 3.0)
+	return base + (local * BSCALE).rotated(wa + PI / 2.0)
+
+
+func alive_planets() -> Array:
+	var out: Array = []
+	for p in planets:
+		if p.alive:
+			out.append(p)
+	return out
+
+
+func power(p: Planet) -> int:
+	return int(p.energy + p.spent + p.kills * 500 + p.tech.size() * 150 + mat_total(p) * 4)
+
+
+
+
+func can_control() -> bool:
+	return state == "playing" and me != null and me.alive
+# =====================================================================
+# Benchmark (`-- --demo --bench --zoom=0.08`): after a 3 s warm-up, measures 10 s of frames
+# and prints average / p95 / worst frame time, draw calls and the time spent drawing parts of the world.
+# =====================================================================
+func bench_step() -> void:
+	var now := Time.get_ticks_usec()
+	if bench_last_us > 0 and t > 3.0:
+		bench_frames.append(float(now - bench_last_us) / 1000.0)
+		bench_draw_us["calls"] = int(bench_draw_us.get("calls", 0)) + int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	bench_last_us = now
+	if t > 13.0:
+		var f: Array = bench_frames.duplicate()
+		f.sort()
+		var n := f.size()
+		var sum := 0.0
+		for x in f:
+			sum += x
+		var line := "BENCH frames %d  avg %.2f ms  p95 %.2f  worst %.2f  draw calls %d  rocks %d" % [
+			n, sum / n, f[int(n * 0.95)], f[n - 1], int(bench_draw_us["calls"]) / n, rocks.size()]
+		for k in bench_draw_us:
+			if k != "calls":
+				line += "  %s %.2f ms" % [k, float(bench_draw_us[k]) / 1000.0 / n]
+		print(line)
+		get_tree().quit()
+
+
+## Adds the time since `since` (microseconds) to a benchmark bucket and returns the current time.
+func bench_mark(key: String, since: int) -> int:
+	var now := Time.get_ticks_usec()
+	if bench and t > 3.0:
+		bench_draw_us[key] = int(bench_draw_us.get(key, 0)) + (now - since)
+	return now
+
+
+# =====================================================================
+# Materials and hand-mining helpers
+# =====================================================================
+## Materials an item costs (grows with how many you bought). Rebuilding your only hangar/mill/farm is free.
+func mat_cost(p: Planet, id: String) -> Dictionary:
+	var base: Dictionary = shop_item(id).get("mats", {})
+	if base.is_empty() or (id in ["hangar", "mill", "farm"] and count_b(p, id) == 0):
+		return {}
+	var n := int(p.bought.get(id, 0))
+	var out := {}
+	for m in base:
+		out[m] = int(ceil(float(base[m]) * (1.0 + 0.5 * n)))
+	return out
+
+
+func add_mats(p: Planet, d: Dictionary) -> void:
+	for m in d:
+		p.mats[m] = int(p.mats.get(m, 0)) + int(d[m])
+
+
+func mat_total(p: Planet) -> int:
+	var s := 0
+	for m in p.mats:
+		s += int(p.mats[m])
+	return s
+
+
+## Materials found in one chunk of a rock.
+func roll_drops(rk: Rock) -> Dictionary:
+	var out := {}
+	for m in rk.drops:
+		if rng.randf() < float(rk.drops[m]):
+			out[m] = 1 + (1 if rng.randf() < 0.2 else 0)
+	return out
+
+
+func inside_active() -> bool:
+	return not salv.is_empty()
+
+
+## The rock under a world position (or null).
+func pick_rock(wp: Vector2):
+	var best = null
+	var best_d := INF
+	var extra := 14.0 / maxf(cam.zoom.x, 0.05)
+	for rk in rocks:
+		if rk.dead:
+			continue
+		var d: float = rk.pos.distance_to(wp)
+		if d < rk.size() + extra and d < best_d:
+			best_d = d
+			best = rk
+	return best
+
+
+## One of the planet's Grinder Mills under a world position (or null).
+func pick_mill(p: Planet, wp: Vector2):
+	if p == null or not p.alive:
+		return null
+	for b in p.buildings:
+		if b["kind"] == "mill" and float(b["built"]) >= 1.0:
+			if bpoint(p, b, Vector2(0, -26)).distance_to(wp) < 46.0 * BSCALE:
+				return b
+	return null
+
+
+# =====================================================================
+# Main menu, settings and records (saved in the user folder)
+# =====================================================================
+const DIFFS := ["Easy", "Normal", "Hard"]
+const DIFF_THINK := [1.7, 1.0, 0.7]    # how long bots wait between decisions (times)
+const DIFF_INCOME := [0.75, 1.0, 1.3]  # how much energy bot grinders make (times)
+const SETTINGS_FILE := "user://settings.cfg"
+const RECORDS_FILE := "user://records.cfg"
+var difficulty: int = 1
+var my_pick: int = 0           # which planet (name and color) you play as
+var menu_page: String = "main" # main, servers, lobby, play (offline), how, settings, records, account
+var menu_t: float = 0.0        # when the current menu page opened (for fades)
+var menu_sel: int = 0          # keyboard selection on the main page
+var how_page: int = 0
+var opt_fullscreen: bool = false
+var opt_vsync: bool = true
+var opt_fps: bool = false
+var opt_shake: bool = true
+var opt_hints: bool = true     # the STEP 1/2/3 hints at the start of a match
+var opt_tips: bool = true      # tips at the bottom of the main menu
+var opt_fps_cap: int = 3       # index into FPS_CAPS, used when V-Sync is off
+const FPS_CAPS := [30, 60, 120, 144, 0]
+var vol_master: float = 0.8
+var vol_music: float = 0.6
+var vol_sfx: float = 0.8
+# your account (saved on this computer for now)
+var acct_name: String = ""
+var acct_id: String = ""
+var acct_since: String = ""
+# online
+const DEFAULT_SERVER := "wss://attack-on-planets-lobby.onrender.com"
+const LOCAL_SERVER := "ws://127.0.0.1:8910"
+var server_url: String = DEFAULT_SERVER
+var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "best_min": 0.0, "last": []}
+var my_sats: int = 0           # satellites you explored yourself this match
+
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_FILE) == OK:
+		opt_fullscreen = cf.get_value("video", "fullscreen", false)
+		opt_vsync = cf.get_value("video", "vsync", true)
+		opt_fps = cf.get_value("video", "fps", false)
+		opt_shake = cf.get_value("game", "shake", true)
+		opt_hints = cf.get_value("game", "hints", true)
+		opt_tips = cf.get_value("game", "tips", true)
+		opt_fps_cap = clampi(cf.get_value("video", "fps_cap", 3), 0, FPS_CAPS.size() - 1)
+		vol_master = clampf(cf.get_value("audio", "master", 0.8), 0.0, 1.0)
+		vol_music = clampf(cf.get_value("audio", "music", 0.6), 0.0, 1.0)
+		vol_sfx = clampf(cf.get_value("audio", "sfx", 0.8), 0.0, 1.0)
+		acct_name = cf.get_value("account", "name", "")
+		acct_id = cf.get_value("account", "id", "")
+		acct_since = cf.get_value("account", "since", "")
+		server_url = cf.get_value("online", "server", DEFAULT_SERVER)
+		n_players = clampi(cf.get_value("match", "players", n_players), MIN_PLAYERS, MAX_PLAYERS)
+		len_idx = clampi(cf.get_value("match", "length", len_idx), 0, MATCH_LENGTHS.size() - 1)
+		difficulty = clampi(cf.get_value("match", "difficulty", difficulty), 0, DIFFS.size() - 1)
+		my_pick = clampi(cf.get_value("match", "planet", my_pick), 0, NAMES.size() - 1)
+	var rf := ConfigFile.new()
+	if rf.load(RECORDS_FILE) == OK:
+		for k in records.keys():
+			records[k] = rf.get_value("records", k, records[k])
+	# a new player gets a name and a player id the first time the game starts
+	if acct_id == "":
+		var r := RandomNumberGenerator.new()
+		r.randomize()
+		acct_id = "%06X" % r.randi_range(0, 0xFFFFFF)
+		acct_name = "Pilot" + str(r.randi_range(100, 999))
+		acct_since = Time.get_date_string_from_system()
+		save_settings()
+
+
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("video", "fullscreen", opt_fullscreen)
+	cf.set_value("video", "vsync", opt_vsync)
+	cf.set_value("video", "fps", opt_fps)
+	cf.set_value("game", "shake", opt_shake)
+	cf.set_value("game", "hints", opt_hints)
+	cf.set_value("game", "tips", opt_tips)
+	cf.set_value("video", "fps_cap", opt_fps_cap)
+	cf.set_value("audio", "master", vol_master)
+	cf.set_value("audio", "music", vol_music)
+	cf.set_value("audio", "sfx", vol_sfx)
+	cf.set_value("account", "name", acct_name)
+	cf.set_value("account", "id", acct_id)
+	cf.set_value("account", "since", acct_since)
+	cf.set_value("online", "server", server_url)
+	cf.set_value("match", "players", n_players)
+	cf.set_value("match", "length", len_idx)
+	cf.set_value("match", "difficulty", difficulty)
+	cf.set_value("match", "planet", my_pick)
+	cf.save(SETTINGS_FILE)
+
+
+func save_records() -> void:
+	var rf := ConfigFile.new()
+	for k in records.keys():
+		rf.set_value("records", k, records[k])
+	rf.save(RECORDS_FILE)
+
+
+func apply_video() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if opt_fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opt_vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0 if opt_vsync else FPS_CAPS[opt_fps_cap]
+
+
+## Called once when a match you played in ends.
+func record_match() -> void:
+	if me == null:
+		return
+	var won := me.alive
+	if won:
+		for o in planets:
+			if o != me and o.alive and power(o) > power(me):
+				won = false
+	var mins := clock / 60.0
+	records["played"] = int(records["played"]) + 1
+	records["wins"] = int(records["wins"]) + (1 if won else 0)
+	records["kills"] = int(records["kills"]) + me.kills
+	records["best_kills"] = maxi(int(records["best_kills"]), me.kills)
+	records["sats"] = int(records["sats"]) + my_sats
+	if me.alive:
+		records["best_min"] = maxf(float(records["best_min"]), mins)
+	var last: Array = records["last"]
+	last.push_front({"won": won, "alive": me.alive, "kills": me.kills, "min": mins, "players": planets.size(),
+		"diff": difficulty, "name": me.name, "date": Time.get_date_string_from_system()})
+	while last.size() > 6:
+		last.pop_back()
+	records["last"] = last
+	save_records()

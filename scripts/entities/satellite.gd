@@ -1,0 +1,15 @@
+## A broken satellite that pilots can explore for rare tech.
+extends RefCounted
+
+var pos: Vector2 = Vector2.ZERO
+var vel: Vector2 = Vector2.ZERO
+var rot: float = 0.0
+var rspin: float = 0.0
+var style: int = 0
+var explored: bool = false
+var claimed = null
+var loot: String = ""
+var fade: float = 1.0
+var seed: float = 0.0
+var size: float = 0.0           # drawing scale (set when first drawn)
+var broken_side: int = 1        # which solar wing snapped off

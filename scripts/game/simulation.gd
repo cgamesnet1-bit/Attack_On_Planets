@@ -1,0 +1,565 @@
+extends "res://scripts/game/bots.gd"
+## The game simulation: camera, planets, workers, ships.
+
+# =====================================================================
+# Simulation
+# =====================================================================
+func _process(delta: float) -> void:
+	t += delta
+	ui_buttons.clear()
+	mouse = get_viewport().get_mouse_position()
+	shop_anim = minf(1.0, shop_anim + delta * 5.0) if shop_open else 0.0
+	toast_t = maxf(0.0, toast_t - delta)
+	for f in feed:
+		f["t"] = float(f["t"]) - delta
+	while feed.size() > 0 and float(feed[0]["t"]) <= 0.0:
+		feed.remove_at(0)
+	if not paused:
+		update_fx(delta)
+	update_camera(delta)
+	if bench:
+		bench_step()
+	if shot_file != "" and t > 4.0:
+		var err := get_viewport().get_texture().get_image().save_png(shot_file)
+		print("screenshot ", shot_file, " -> ", error_string(err))
+		shot_file = ""
+		get_tree().quit()
+
+
+func update_camera(delta: float) -> void:
+	if state == "menu" or planets.is_empty():
+		return
+	if me != null and me.alive:
+		watch = me
+	elif watch == null or not watch.alive:
+		var al := alive_planets()
+		if not al.is_empty():
+			watch = al[0]
+	if watch == null:
+		return
+	shake = maxf(0.0, shake - delta * 18.0)
+	var jitter := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * (1.0 if opt_shake else 0.0)
+	cam.position = cam.position.lerp(watch.pos, 1.0 - exp(-10.0 * delta)) + jitter
+	cam.rotation = lerp_angle(cam.rotation, watch.theta + PI / 2.0, 1.0 - exp(-5.0 * delta))
+	var z := lerpf(cam.zoom.x, zoom_goal, 1.0 - exp(-8.0 * delta))
+	cam.zoom = Vector2(z, z)
+
+
+func _physics_process(delta: float) -> void:
+	if state != "playing" or paused:
+		return
+	clock += delta
+	match_t -= delta
+
+	var fr := field_r()
+	for rk in rocks:
+		rk.pos += rk.vel * delta
+		rk.rot += rk.rspin * delta
+		rk.hit_flash = maxf(0.0, rk.hit_flash - delta * 4.0)
+		var d: float = rk.pos.length()
+		if (d > fr and rk.vel.dot(rk.pos) > 0.0) or (d < SUN_R + 400.0 and rk.vel.dot(rk.pos) < 0.0):
+			rk.vel = rk.vel.bounce(rk.pos / d)
+		for p in planets:
+			if not p.alive:
+				continue
+			var off: Vector2 = rk.pos - p.pos
+			var lim: float = PLANET_R + rk.r + 30.0
+			if off.length_squared() < lim * lim:
+				var ol := off.length()
+				var n := off / maxf(ol, 0.01)
+				rk.pos = p.pos + n * lim
+				if rk.vel.dot(n) < 0.0:
+					rk.vel = rk.vel.bounce(n)
+	for i in range(rocks.size() - 1, -1, -1):
+		if rocks[i].dead:
+			rocks.remove_at(i)
+			spawn_rock()
+
+	for i in range(sats.size() - 1, -1, -1):
+		var s: Satellite = sats[i]
+		s.pos += s.vel * delta
+		s.rot += s.rspin * delta
+		var d := s.pos.length()
+		if (d > fr and s.vel.dot(s.pos) > 0.0) or (d < SUN_R + 600.0 and s.vel.dot(s.pos) < 0.0):
+			s.vel = s.vel.bounce(s.pos / d)
+		if s.explored:
+			s.fade -= delta / 25.0
+			if s.fade <= 0.0:
+				sats.remove_at(i)
+	sat_timer -= delta
+	if sat_timer <= 0.0:
+		sat_timer = 40.0
+		if sats.size() < SAT_COUNT:
+			spawn_sat()
+
+	for p in planets:
+		if p.alive:
+			update_planet(p, delta)
+	separate_planets(delta)
+
+	for i in range(ships.size() - 1, -1, -1):
+		update_ship(ships[i], delta)
+
+	update_bolts(delta)
+	update_carried(delta)
+
+	for i in range(pieces.size() - 1, -1, -1):
+		var pc: Dictionary = pieces[i]
+		pc["t"] = float(pc["t"]) + delta
+		pc["pos"] = pc["pos"] + pc["vel"] * delta
+		pc["vel"] = pc["vel"] * exp(-0.08 * delta)
+		pc["rot"] = float(pc["rot"]) + float(pc["rs"]) * delta
+		if rng.randf() < delta * 4.0 and float(pc["t"]) < 10.0:
+			add_smoke(pc["pos"], Color(0.3, 0.2, 0.15), 30.0)
+		if float(pc["t"]) > 16.0:
+			pieces.remove_at(i)
+
+	var al := alive_planets()
+	if report and clock >= report_t:
+		report_t += 60.0
+		print_report()
+	if match_t <= 0.0 or al.size() <= 1:
+		match_t = maxf(0.0, match_t)
+		state = "over"
+		if not demo:
+			record_match()
+		shop_open = false
+		if report:
+			print_report()
+			print("MATCH OVER")
+			get_tree().quit()
+
+
+func print_report() -> void:
+	print("--- minute %d  rocks %d  sats %d  ships %d  bolts %d  fx %d" % [int(clock / 60.0), rocks.size(), sats.size(), ships.size(), bolts.size(), fx.size()])
+	for p in planets:
+		if not p.alive:
+			print("  %-8s destroyed by %s" % [p.name, p.killed_by])
+			continue
+		print("  %-8s lane %d  E %5d (+%.1f/s)  food %4d (%+.2f)  hp %4d/%4d  ore %2d  P%d G%d F%d E%d  bld %d  tech %d  kills %d  mats %s  %s" % [
+			p.name, p.lane + 1, int(p.energy), p.energy_rate, int(p.food), p.food_rate, int(p.hp), int(p.max_hp), p.ore.size(),
+			count_w(p, "pilot"), count_w(p, "grinder"), count_w(p, "farmer"), count_w(p, "engineer"),
+			p.buildings.size(), p.tech.size(), p.kills, str(p.mats), ("firing at " + p.target.name) if p.firing and p.target != null else ""])
+
+
+func update_planet(p: Planet, delta: float) -> void:
+	p.spin += SPIN_SPEED * delta
+	p.hand_cd = maxf(0.0, p.hand_cd - delta)
+	p.flash = maxf(0.0, p.flash - delta * 2.5)
+	p.shield_flash = maxf(0.0, p.shield_flash - delta * 2.5)
+	p.weld = maxf(0.0, p.weld - delta)
+	for i in range(p.floaters.size() - 1, -1, -1):
+		p.floaters[i]["t"] = float(p.floaters[i]["t"]) - delta
+		if float(p.floaters[i]["t"]) <= 0.0:
+			p.floaters.remove_at(i)
+
+	# moving between lanes: you travel to the next lane, then snap onto it
+	var goal_r := lane_r(p.target_lane)
+	if absf(goal_r - p.orbit_r) > 0.01:
+		var dist := absf(goal_r - p.orbit_r)
+		var step := minf(LANE_MOVE_SPEED * delta * clampf(dist / 120.0 + 0.25, 0.25, 1.0), dist)
+		p.orbit_r += signf(goal_r - p.orbit_r) * step
+		if absf(goal_r - p.orbit_r) < 0.5:
+			p.orbit_r = goal_r
+			p.lane = p.target_lane
+			add_floater(p, "Now in lane %d" % (p.lane + 1), Color("ffcc80"))
+	elif p.lane != p.target_lane:
+		p.lane = p.target_lane
+	p.theta += orbit_w(p.orbit_r) * delta
+	p.pos = Vector2.from_angle(p.theta) * p.orbit_r
+	if p.shape_dirty:
+		rebuild_shape(p)
+	for c in p.cracks:
+		c["amt"] = move_toward(float(c["amt"]), float(c["goal"]), delta * 2.5)
+
+	if p.control == "bot":
+		bot_think(p, delta)
+		bot_hand(p, delta)
+
+	# workers, food and energy
+	var work := 0.5 if p.food <= 0.0 else 1.0
+	var food_before := p.food
+	var energy_before := p.energy
+	p.energy += CORE_ENERGY * delta
+	for b in p.buildings:
+		b["busy"] = maxf(0.0, float(b["busy"]) - delta)
+		b["door"] = maxf(0.0, float(b["door"]) - delta * 0.8)
+		b["built"] = minf(1.0, float(b["built"]) + delta * 0.7)
+		b["anim"] = float(b["anim"]) + delta * (1.0 if float(b["busy"]) > 0.0 else 0.15)
+	for w in p.workers:
+		update_worker(p, w, delta, work)
+	p.food -= p.workers.size() * FOOD_EAT * delta
+	if p.food <= 0.0:
+		p.food = 0.0
+		p.starving += delta
+		if p.starving >= STARVE_TIME:
+			p.starving = 0.0
+			starve_one(p)
+	else:
+		p.starving = maxf(0.0, p.starving - delta)
+	var k := 1.0 - exp(-delta / 4.0)
+	p.food_rate = lerpf(p.food_rate, (p.food - food_before) / delta, k)
+	p.energy_rate = lerpf(p.energy_rate, maxf(0.0, p.energy - energy_before) / delta, k)
+	p.pending_t -= delta
+	if p.pending_t <= 0.0 and p.pending_e > 0.0:
+		add_floater(p, "+%d energy" % int(p.pending_e), Color("ffe082"))
+		p.pending_e = 0.0
+		p.pending_t = 2.0
+
+	p.shield_hp = minf(shield_max(p), p.shield_hp + count_b(p, "shield") * SHIELD_REGEN * (1.5 if has_tech(p, "capacitor") else 1.0) * delta)
+
+	# who is in range
+	var now_in: Array = []
+	for o in planets:
+		if o != p and o.alive and p.pos.distance_to(o.pos) <= attack_range(p):
+			now_in.append(o)
+			if not p.in_range.has(o) and p == me:
+				say(p, "%s is in range! Click it to target it." % o.name, o.color.lightened(0.3))
+	p.in_range = now_in
+
+	# cannons
+	var tg = p.target
+	if tg != null and not tg.alive:
+		p.target = null
+		p.firing = false
+		tg = null
+	var tg_in := tg != null and p.in_range.has(tg)
+	var rm := reload_mult(p)
+	p.can_see = 0
+	for b in p.buildings:
+		if b["kind"] != "cannon":
+			continue
+		b["cd"] = maxf(0.0, float(b["cd"]) - delta * rm)
+		b["recoil"] = maxf(0.0, float(b["recoil"]) - delta * 3.0)
+		var want := 0.0
+		var sees := false
+		if tg != null:
+			var outward := float(b["a"]) + p.spin
+			var off := angle_difference(outward, (tg.pos - bpoint(p, b, Vector2(0, -14))).angle())
+			sees = absf(off) < 1.45
+			want = clampf(off, -1.25, 1.25)
+		b["aim"] = lerp_angle(float(b["aim"]), want, 1.0 - exp(-5.0 * delta))
+		if sees:
+			p.can_see += 1
+		if p.firing and tg_in and sees and float(b["cd"]) <= 0.0 and float(b["built"]) >= 1.0 and p.energy >= SHOT_COST:
+			fire(p, b, tg)
+
+
+func update_worker(p: Planet, w: Worker, delta: float, work: float) -> void:
+	w.anim += delta
+	w.working = false
+	if w.role == "pilot" and w.ship != null and w.ship.state != "docked":
+		w.hidden = true
+		return
+	w.hidden = false
+	var b = w.job
+	w.wt -= delta
+	if w.wt <= 0.0:
+		w.wt = rng.randf_range(2.5, 6.0)
+		w.visit = b
+		if b == null:
+			w.goal = w.ang + rng.randf_range(-0.4, 0.4)
+		elif w.role == "engineer" and rng.randf() < 0.55:
+			var opts: Array = []
+			for ob in p.buildings:
+				if ob["kind"] != "workshop":
+					opts.append(ob)
+			if not opts.is_empty():
+				w.visit = opts[rng.randi() % opts.size()]
+			w.goal = float(w.visit["a"]) + rng.randf_range(-0.07, 0.07)
+		else:
+			w.goal = float(b["a"]) + rng.randf_range(-0.09, 0.09)
+	var diff := angle_difference(w.ang, w.goal)
+	if absf(diff) > 0.003:
+		w.ang += signf(diff) * minf(absf(diff), 0.1 * delta * work)
+		w.walking = true
+		w.facing = signf(diff)
+	else:
+		w.walking = false
+	if b == null:
+		return
+	match w.role:
+		"farmer":
+			w.working = not w.walking
+			p.food += FARM_RATE * farm_mult(p) * work * delta
+			b["grow"] = float(b["grow"]) + delta * 0.02 * work
+			b["busy"] = 0.3
+			if float(b["grow"]) >= 1.0:
+				b["grow"] = 0.1
+				if p == watch:
+					add_sparks(bpoint(p, b, Vector2(0, -10)), Color("c5e1a5"), 8, 50.0)
+		"grinder":
+			if w.t > 0.0:
+				w.t -= delta * work * (1.4 if has_tech(p, "autogrind") else 1.0)
+				w.working = not w.walking
+				b["busy"] = 0.4
+				if w.t <= 0.0:
+					var gain: float = w.v * (DIFF_INCOME[difficulty] if p.control == "bot" else 1.0)
+					p.energy += gain
+					p.pending_e += gain
+					if p == watch and rng.randf() < 0.5:
+						add_smoke(bpoint(p, b, Vector2(-14, -54)), Color(0.55, 0.55, 0.6), 18.0)
+			elif not p.ore.is_empty():
+				w.v = float(p.ore.pop_front())
+				w.t = GRIND_TIME
+		"engineer":
+			w.working = not w.walking
+			if w.working and w.visit != null:
+				w.visit["busy"] = 0.3
+
+
+func starve_one(p: Planet) -> void:
+	var pick: Worker = null
+	for w in p.workers:
+		if w.role != "farmer" and not w.hidden:
+			pick = w
+	if pick == null and not p.workers.is_empty():
+		pick = p.workers[0]
+	if pick == null:
+		return
+	remove_worker(p, pick)
+	say(p, "A hungry %s left your planet! Get more farmers." % pick.role, Color("ff8a80"))
+
+
+func separate_planets(delta: float) -> void:
+	for i in planets.size():
+		var a: Planet = planets[i]
+		if not a.alive:
+			continue
+		for j in range(i + 1, planets.size()):
+			var b: Planet = planets[j]
+			if not b.alive or a.target_lane != b.target_lane:
+				continue
+			var sep := (PLANET_R * 2.0 + 160.0) / maxf(a.orbit_r, 1.0)
+			var d := angle_difference(b.theta, a.theta)
+			if absf(d) < sep:
+				var push := (sep - absf(d)) * minf(1.0, delta * 1.5) * 0.5 * signf(d if d != 0.0 else 1.0)
+				a.theta += push
+				b.theta -= push
+
+
+func update_ship(s: Ship, delta: float) -> void:
+	var p: Planet = s.owner
+	var w: Worker = s.pilot
+	var hangar = w.job
+	var work := 0.5 if p.food <= 0.0 else 1.0
+	var spd := ship_speed(p) * (0.6 if work < 1.0 else 1.0)
+	s.thrust = false
+	match s.state:
+		"docked":
+			if hangar == null:
+				s.pos = p.pos
+				return
+			s.pos = bpoint(p, hangar, Vector2(0, -30))
+			s.face = float(hangar["a"]) + p.spin
+			s.t -= delta
+			if s.t > 0.0:
+				return
+			s.t = rng.randf_range(0.6, 1.4)
+			var sq = p.explore_q
+			if sq != null and not sq.explored and sq.claimed == null and sats.has(sq):
+				p.explore_q = null
+				sq.claimed = s
+				s.target = sq
+				s.state = "explore"
+				hangar["door"] = 1.0
+				return
+			var rk = find_rock(p)
+			if rk != null:
+				s.target = rk
+				rk.claims += 1
+				s.state = "out"
+				hangar["door"] = 1.0
+		"out":
+			var rk = s.target
+			if rk == null or rk.dead or rk.chunks <= 0 or rk.pos.distance_to(p.pos) > ship_range(p) * 1.3:
+				if rk != null:
+					rk.claims = maxi(0, rk.claims - 1)
+				s.target = null
+				s.state = "back"
+				return
+			if fly(s, p, rk.pos, rk.size() + 18.0, spd, delta):
+				s.state = "mine"
+				s.t = MINE_TIME / (2.0 if has_tech(p, "drill") else 1.0)
+		"mine":
+			var rk = s.target
+			if rk == null or rk.dead or rk.chunks <= 0:
+				s.target = null
+				s.state = "back"
+				return
+			var off: Vector2 = s.pos - rk.pos
+			s.pos = rk.pos + off.normalized() * (rk.size() + 18.0)
+			s.face = lerp_angle(s.face, (rk.pos - s.pos).angle(), 1.0 - exp(-8.0 * delta))
+			s.t -= delta * work
+			if rng.randf() < delta * 10.0 and rk.pos.distance_to(view_c) < view_r + 200.0:
+				add_sparks(rk.pos + (s.pos - rk.pos).normalized() * rk.size() * 0.8, rk.color.lightened(0.3), 1, 70.0)
+			if s.t <= 0.0:
+				rk.chunks -= 1
+				s.cargo.append(rk.value)
+				var got := roll_drops(rk)
+				for m in got:
+					s.mats[m] = int(s.mats.get(m, 0)) + int(got[m])
+				s.cargo_col = rk.color
+				add_chunks(rk.pos, rk.color, 3, 60.0)
+				if rk.chunks <= 0:
+					rk.dead = true
+					add_chunks(rk.pos, rk.color, 8, 90.0)
+				if s.cargo.size() < SHIP_CARGO and not rk.dead:
+					s.t = MINE_TIME / (2.0 if has_tech(p, "drill") else 1.0)
+				else:
+					rk.claims = maxi(0, rk.claims - 1)
+					s.target = null
+					s.state = "back"
+		"explore":
+			var sat = s.target
+			if sat == null or sat.explored or not sats.has(sat):
+				s.target = null
+				s.state = "back"
+				return
+			if fly(s, p, sat.pos, 60.0, spd, delta):
+				s.state = "salvage"
+				s.t = SALVAGE_TIME
+		"salvage":
+			var sat = s.target
+			if sat == null or not sats.has(sat):
+				s.target = null
+				s.state = "back"
+				return
+			var off: Vector2 = s.pos - sat.pos
+			s.pos = sat.pos + off.normalized() * 60.0
+			s.face = lerp_angle(s.face, (sat.pos - s.pos).angle(), 1.0 - exp(-6.0 * delta))
+			s.t -= delta
+			if rng.randf() < delta * 6.0:
+				add_sparks(sat.pos + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20)), Color("80d8ff"), 1, 50.0)
+			if s.t <= 0.0:
+				s.loot = sat.loot
+				sat.explored = true
+				sat.claimed = null
+				s.target = null
+				s.state = "back"
+		"back":
+			var dest: Vector2
+			if hangar != null:
+				dest = bpoint(p, hangar, Vector2(0, -30))
+			else:
+				dest = p.pos + (s.pos - p.pos).normalized() * (PLANET_R + 30.0)
+			if fly(s, p, dest, 14.0, spd, delta):
+				for v in s.cargo:
+					p.ore.append(v)
+				s.cargo.clear()
+				add_mats(p, s.mats)
+				s.mats.clear()
+				if s.loot != "":
+					apply_loot(p, s.loot)
+					s.loot = ""
+				s.state = "docked"
+				s.t = rng.randf_range(0.4, 1.0)
+				if hangar != null:
+					hangar["door"] = 1.0
+
+
+func fly(s: Ship, p: Planet, dest: Vector2, arrive: float, spd: float, delta: float) -> bool:
+	var to := dest - s.pos
+	var d := to.length()
+	if d <= arrive:
+		return true
+	var dir := to / d
+	# fly around our own planet instead of through it
+	var rel := s.pos - p.pos
+	var rd := rel.length()
+	var lim := surface_r(p, rel.angle() - p.spin) + 40.0
+	if d > 70.0 and rd < lim + 40.0:
+		var n := rel / maxf(rd, 1.0)
+		var inward := dir.dot(n)
+		if inward < 0.0:
+			dir = dir - n * inward
+			if dir.length() < 0.1:
+				dir = n.orthogonal()
+			dir = dir.normalized()
+		if rd < lim:
+			s.pos += n * (lim - rd) * minf(1.0, delta * 6.0)
+	var step := minf(spd * delta, d)
+	s.pos += dir * step
+	s.face = lerp_angle(s.face, dir.angle(), 1.0 - exp(-10.0 * delta))
+	s.thrust = true
+	return d - step <= arrive
+
+
+func find_rock(p: Planet):
+	var best = null
+	var best_score := INF
+	var rr := ship_range(p)
+	for rk in rocks:
+		if rk.dead or rk.chunks - rk.claims <= 0:
+			continue
+		var d: float = rk.pos.distance_to(p.pos)
+		if d > rr:
+			continue
+		var score: float = d / sqrt(rk.value / 6.0)
+		if score < best_score:
+			best_score = score
+			best = rk
+	return best
+
+
+func apply_loot(p: Planet, loot: String) -> void:
+	var parts := loot.split(":")
+	var kind := parts[0]
+	var val := parts[1]
+	var where := p.pos
+	if kind == "tech":
+		if has_tech(p, val):
+			p.energy += 250.0
+			say(p, "Salvaged a spare %s: +250 energy" % TECH[val]["name"], Color("ffe082"))
+		else:
+			p.tech.append(val)
+			if val == "hull":
+				p.max_hp += 500.0
+				p.hp += 500.0
+			say(p, "SALVAGED TECH: %s! %s" % [TECH[val]["name"], TECH[val]["desc"]], Color("80d8ff"))
+			add_feed("%s salvaged %s" % [p.name, TECH[val]["name"]], p.color.lightened(0.3))
+	elif kind == "mats":
+		var got := {}
+		var parts_s: Array = []
+		for kv in val.split(","):
+			var pair := kv.split("=")
+			if int(pair[1]) > 0:
+				got[pair[0]] = int(pair[1])
+				parts_s.append("+%s %s" % [pair[1], MATS[pair[0]]["name"]])
+		add_mats(p, got)
+		say(p, "Salvaged materials: " + ", ".join(PackedStringArray(parts_s)), Color("e0e0e0"))
+	elif kind == "energy":
+		p.energy += float(val)
+		say(p, "Salvaged an energy cell: +%s energy" % val, Color("ffe082"))
+	elif kind == "food":
+		p.food += float(val)
+		say(p, "Salvaged old food rations: +%s food" % val, Color("c5e1a5"))
+	add_sparks(where, Color("80d8ff"), 20, 200.0)
+
+
+
+
+## Ore chunks knocked off rocks by hand fly home on their own, faster and faster.
+func update_carried(delta: float) -> void:
+	for i in range(carried.size() - 1, -1, -1):
+		var c: Dictionary = carried[i]
+		var p: Planet = c["p"]
+		if not p.alive:
+			carried.remove_at(i)
+			continue
+		var pos: Vector2 = c["pos"]
+		var to := p.pos - pos
+		var d := to.length()
+		if d < PLANET_R + 20.0:
+			p.ore.append(float(c["v"]))
+			var got: Dictionary = c["mats"]
+			add_mats(p, got)
+			if p == me:
+				var s := "+1 ore"
+				for m in got:
+					s += "  +%d %s" % [int(got[m]), MATS[m]["name"]]
+				add_floater(p, s, Color("eceff1"))
+			carried.remove_at(i)
+			continue
+		c["age"] = float(c["age"]) + delta
+		c["pos"] = pos + to / d * minf(d, (300.0 + float(c["age"]) * 1400.0) * delta)

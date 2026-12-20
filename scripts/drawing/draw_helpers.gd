@@ -1,0 +1,448 @@
+extends "res://scripts/game/salvage.gd"
+## Small drawing helpers shared by the world and HUD drawing.
+
+# =====================================================================
+# Drawing helpers
+# =====================================================================
+## Shade a color for the night side of a planet.
+func S(c: Color) -> Color:
+	return c.darkened(cur_dark)
+
+
+func ell(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color, n := 18) -> void:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := i * TAU / n
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	ci.draw_colored_polygon(pts, col)
+
+
+func poly(ci: CanvasItem, pts: Array, col: Color) -> void:
+	ci.draw_colored_polygon(PackedVector2Array(pts), col)
+
+
+func gear(ci: CanvasItem, c: Vector2, r: float, teeth: int, rot: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	var step := TAU / teeth
+	for i in teeth:
+		var a := rot + i * step
+		pts.append(c + Vector2.from_angle(a - step * 0.3) * r * 0.75)
+		pts.append(c + Vector2.from_angle(a - step * 0.18) * r)
+		pts.append(c + Vector2.from_angle(a + step * 0.18) * r)
+		pts.append(c + Vector2.from_angle(a + step * 0.3) * r * 0.75)
+	ci.draw_colored_polygon(pts, col)
+
+
+func on_screen(pos: Vector2, rad: float) -> bool:
+	return pos.distance_to(view_c) < view_r + rad
+
+
+func half_plane(n: Vector2, off: float) -> PackedVector2Array:
+	var tng := n.orthogonal()
+	var big := PLANET_R * 3.0
+	return PackedVector2Array([n * off + tng * big, n * off - tng * big, n * (off - big) - tng * big, n * (off - big) + tng * big])
+
+
+
+
+# ---------------------------------------------------------------------
+# Batched drawing. Every draw_polygon / draw_circle is its own draw call in the
+# Compatibility renderer, so far-away rocks are collected here as plain triangles
+# and drawn as ONE mesh (see batch_flush). Pixel-wise it is the same shapes.
+# ---------------------------------------------------------------------
+const ROCK_LOD_PX := 14.0       # rocks smaller than this on screen go into the batch (no craters/veins)
+var batch_v := PackedVector2Array()
+var batch_c := PackedColorArray()
+var unit_disc := PackedVector2Array()
+var glow_cols := PackedColorArray()
+
+
+func batch_rock(rk: Rock) -> void:
+	if rk.tri.is_empty():
+		var idx := Geometry2D.triangulate_polygon(rk.pts)
+		for j in idx:
+			rk.tri.append(rk.pts[j])
+		for col in [rk.color.darkened(0.5), rk.color.darkened(0.2), rk.color]:
+			var cols := PackedColorArray()
+			cols.resize(rk.tri.size())
+			cols.fill(col)
+			rk.tri_cols.append(cols)
+	var sc := rk.size()
+	var sd := (-rk.pos).normalized()
+	# same three layers as draw_rock: dark base, mid tone, sunlit top
+	batch_v.append_array(Transform2D(rk.rot, Vector2(sc, sc), 0.0, rk.pos) * rk.tri)
+	batch_c.append_array(rk.tri_cols[0])
+	batch_v.append_array(Transform2D(rk.rot, Vector2(sc, sc) * 0.86, 0.0, rk.pos + sd * sc * 0.08) * rk.tri)
+	batch_c.append_array(rk.tri_cols[1])
+	batch_v.append_array(Transform2D(rk.rot, Vector2(sc, sc) * 0.58, 0.0, rk.pos + sd * sc * 0.27) * rk.tri)
+	batch_c.append_array(rk.tri_cols[2])
+	if rk.kind == "gold":
+		if unit_disc.is_empty():
+			for k in 32:
+				unit_disc.append_array(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(TAU * k / 32.0), Vector2.from_angle(TAU * (k + 1) / 32.0)]))
+			glow_cols.resize(unit_disc.size())
+		glow_cols.fill(Color(1.0, 0.85, 0.3, 0.07 + 0.03 * sin(t * 3.0)))
+		batch_v.append_array(Transform2D(0.0, Vector2(sc, sc) * 1.5, 0.0, rk.pos) * unit_disc)
+		batch_c.append_array(glow_cols)
+
+
+## Draws everything collected by batch_* as one mesh (one draw call).
+func batch_flush(ci: CanvasItem) -> void:
+	if batch_v.is_empty():
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = batch_v
+	arrays[Mesh.ARRAY_COLOR] = batch_c
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ci.draw_mesh(mesh, null)
+	ci.get_meta(&"kept").append(mesh)
+	batch_v = PackedVector2Array()
+	batch_c = PackedColorArray()
+
+
+# ---------------------------------------------------------------------
+# Mesh builder: collects shapes (as triangles) into one ArrayMesh that is kept
+# and drawn with one draw call until what it shows changes.
+# ---------------------------------------------------------------------
+var mb_v := PackedVector2Array()
+var mb_c := PackedColorArray()
+
+
+func mb_poly(pts: PackedVector2Array, col: Color) -> void:
+	for j in Geometry2D.triangulate_polygon(pts):
+		mb_v.append(pts[j])
+		mb_c.append(col)
+
+
+func mb_poly_cols(pts: PackedVector2Array, cols: PackedColorArray) -> void:
+	for j in Geometry2D.triangulate_polygon(pts):
+		mb_v.append(pts[j])
+		mb_c.append(cols[j])
+
+
+func mb_disc(c: Vector2, r: float, col: Color, segs := 24) -> void:
+	for k in segs:
+		mb_v.append_array(PackedVector2Array([c, c + Vector2.from_angle(TAU * k / segs) * r, c + Vector2.from_angle(TAU * (k + 1) / segs) * r]))
+		mb_c.append_array(PackedColorArray([col, col, col]))
+
+
+func mb_ell(c: Vector2, rx: float, ry: float, col: Color, n := 18) -> void:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := i * TAU / n
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	mb_poly(pts, col)
+
+
+## Turns everything collected since the last call into a mesh (null if nothing).
+func mb_take() -> ArrayMesh:
+	if mb_v.is_empty():
+		return null
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = mb_v
+	arrays[Mesh.ARRAY_COLOR] = mb_c
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mb_v = PackedVector2Array()
+	mb_c = PackedColorArray()
+	return mesh
+
+
+
+## Call at the start of a layer's _draw: drops the meshes it kept from its last redraw.
+func batch_begin(ci: CanvasItem) -> void:
+	ci.set_meta(&"kept", [])
+## A filled circle, added to the per-frame batch (a cached unit circle, scaled and moved natively).
+var unit_discs: Dictionary = {}
+var dot_cols: Dictionary = {}
+
+
+func batch_dot(c: Vector2, r: float, col: Color, segs := 12) -> void:
+	if not unit_discs.has(segs):
+		var d := PackedVector2Array()
+		for k in segs:
+			d.append_array(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(TAU * k / segs), Vector2.from_angle(TAU * (k + 1) / segs)]))
+		unit_discs[segs] = d
+		var cols := PackedColorArray()
+		cols.resize(d.size())
+		dot_cols[segs] = cols
+	var dc: PackedColorArray = dot_cols[segs]
+	dc.fill(col)
+	batch_v.append_array(Transform2D(0.0, Vector2(r, r), 0.0, c) * (unit_discs[segs] as PackedVector2Array))
+	batch_c.append_array(dc)
+
+
+## A filled four-corner shape, added to the per-frame batch.
+func batch_quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
+	batch_v.append_array(PackedVector2Array([a, b, c, a, c, d]))
+	batch_c.append_array(PackedColorArray([col, col, col, col, col, col]))
+
+
+## A small picture of a material, centered at c (s = scale, about 1 = 14 px).
+func mat_icon(ci: CanvasItem, c: Vector2, s: float, m: String) -> void:
+	var col: Color = MATS[m]["color"]
+	var tw := 0.5 + 0.5 * sin(t * 3.0 + c.x * 0.05)
+	match m:
+		"metal":   # a stamped ingot with a shine
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-7.5, 4.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(-5.5, -2.5) * s]), col.darkened(0.35))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-5.5, -2.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(4.2, -5.5) * s, c + Vector2(-4.2, -5.5) * s]), col.lightened(0.35))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(5.5, -2.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(6.0, 4.5) * s, c + Vector2(4.2, -5.5) * s]), col.darkened(0.5))
+			ci.draw_rect(Rect2(c + Vector2(-2.5, 0.2) * s, Vector2(5.0, 2.4) * s), col.darkened(0.55), false, maxf(0.8, 0.7 * s))
+			ci.draw_line(c + Vector2(-3.5, -4.6) * s, c + Vector2(1.0, -4.6) * s, Color(1, 1, 1, 0.5 + 0.4 * tw), maxf(1.0, 0.8 * s))
+		"copper":  # a coil of wire with a loose end and a shiny turn
+			ci.draw_arc(c, 6.0 * s, 0.0, TAU, 20, col.darkened(0.35), 3.4 * s)
+			ci.draw_arc(c, 6.0 * s, 0.0, TAU, 20, col, 2.2 * s)
+			ci.draw_arc(c, 3.6 * s, 0.0, TAU, 14, col.darkened(0.15), 2.0 * s)
+			ci.draw_arc(c, 1.4 * s, 0.0, TAU, 10, col.darkened(0.3), 1.4 * s)
+			ci.draw_arc(c, 6.0 * s, PI * 1.1, PI * 1.5, 6, col.lightened(0.45), 1.2 * s)
+			ci.draw_line(c + Vector2(6.0, 0) * s, c + Vector2(9.0, 3.5) * s, col, 1.6 * s)
+			ci.draw_circle(c + Vector2(9.0, 3.5) * s, 0.9 * s, col.lightened(0.3))
+		"crystal": # a faceted cluster that sparkles
+			ci.draw_circle(c, 7.5 * s, Color(col, 0.12 + 0.08 * tw))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4.5, 6) * s, c + Vector2(-6.5, -1) * s, c + Vector2(-4, -4) * s, c + Vector2(-2, 6) * s]), col.darkened(0.25))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(2.5, 6) * s, c + Vector2(-2.5, 6) * s, c + Vector2(-3.5, -1) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(0.5, 1) * s]), col.lightened(0.55))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(4.5, 6) * s, c + Vector2(6.5, 1) * s, c + Vector2(4.5, -2) * s, c + Vector2(3, 6) * s]), col.darkened(0.1))
+			if tw > 0.7:
+				ci.draw_line(c + Vector2(-2.2, -6) * s, c + Vector2(1.2, -6) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
+				ci.draw_line(c + Vector2(-0.5, -7.7) * s, c + Vector2(-0.5, -4.3) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
+		"gold":    # shiny nuggets with a glint
+			ci.draw_circle(c, 8.0 * s, Color(col, 0.1))
+			ci.draw_circle(c + Vector2(-2.5, 1.8) * s, 4.2 * s, col.darkened(0.3))
+			ci.draw_circle(c + Vector2(-3.0, 1.2) * s, 3.2 * s, col.darkened(0.1))
+			ci.draw_circle(c + Vector2(2.8, 0.8) * s, 3.6 * s, col.darkened(0.15))
+			ci.draw_circle(c + Vector2(2.4, 0.2) * s, 2.7 * s, col)
+			ci.draw_circle(c + Vector2(0.4, -3.0) * s, 2.8 * s, col.lightened(0.2))
+			ci.draw_circle(c + Vector2(-0.4, -3.8) * s, 1.0 * s, Color(1, 1, 0.9, 0.85))
+			if tw > 0.75:
+				var g := c + Vector2(3.2, -1.2) * s
+				ci.draw_line(g - Vector2(2.5, 0) * s, g + Vector2(2.5, 0) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
+				ci.draw_line(g - Vector2(0, 2.5) * s, g + Vector2(0, 2.5) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
+		_:         # alien alloy: a glowing hexagon with circuit lines
+			var pulse := 0.6 + 0.4 * sin(t * 4.0)
+			ci.draw_circle(c, 8.5 * s, Color(col, 0.15 * pulse))
+			var hx := PackedVector2Array()
+			var hi := PackedVector2Array()
+			for i in 6:
+				hx.append(c + Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 6.8 * s)
+				hi.append(c + Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 4.6 * s)
+			ci.draw_colored_polygon(hx, col.darkened(0.45))
+			ci.draw_colored_polygon(hi, col.darkened(0.1))
+			for i in 3:
+				var a := i * TAU / 3.0 + PI / 2.0
+				ci.draw_line(c + Vector2.from_angle(a) * 1.6 * s, c + Vector2.from_angle(a) * 4.4 * s, Color(col.lightened(0.6), pulse), maxf(0.8, 0.7 * s))
+			ci.draw_circle(c, 1.8 * s, Color(1, 0.9, 1, pulse))
+
+
+# ---------------------------------------------------------------------
+# UI helpers: text, panels, buttons, bars and small icons (used by the HUD and the satellite view)
+# ---------------------------------------------------------------------
+func text(ci: CanvasItem, pos: Vector2, s: String, fs: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	var outline: int = maxi(3, fs / 5)
+	ci.draw_string_outline(font, pos, s, align, width, fs, outline, Color(0, 0, 0, 0.75 * col.a))
+	ci.draw_string(font, pos, s, align, width, fs, col)
+
+
+func ctext(ci: CanvasItem, pos: Vector2, s: String, fs: int, col: Color) -> void:
+	text(ci, pos - Vector2(800, 0), s, fs, col, HORIZONTAL_ALIGNMENT_CENTER, 1600.0)
+
+
+## A dark box. It also stops clicks from going through to the world.
+## Panels and buttons are built once into a mesh for each size and state, then reused,
+## so a whole detailed panel costs one draw instead of dozens.
+var ui_mesh_cache: Dictionary = {}
+
+
+## A line as two triangles in the mesh builder.
+func mb_line(a: Vector2, b: Vector2, w: float, col: Color) -> void:
+	var n := (b - a).normalized().orthogonal() * w * 0.5
+	mb_v.append_array(PackedVector2Array([a + n, b + n, b - n, a + n, b - n, a - n]))
+	mb_c.append_array(PackedColorArray([col, col, col, col, col, col]))
+
+
+func mb_rect(r: Rect2, col: Color) -> void:
+	mb_v.append_array(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, r.position, r.end, Vector2(r.position.x, r.end.y)]))
+	mb_c.append_array(PackedColorArray([col, col, col, col, col, col]))
+
+
+func mb_hline(x0: float, x1: float, y: float, w: float, col: Color) -> void:
+	mb_rect(Rect2(x0, y - w * 0.5, x1 - x0, w), col)
+
+
+func mb_vline(x: float, y0: float, y1: float, w: float, col: Color) -> void:
+	mb_rect(Rect2(x - w * 0.5, y0, w, y1 - y0), col)
+
+
+func mb_frame(r: Rect2, w: float, col: Color) -> void:
+	mb_rect(Rect2(r.position, Vector2(r.size.x, w)), col)
+	mb_rect(Rect2(r.position.x, r.end.y - w, r.size.x, w), col)
+	mb_rect(Rect2(r.position.x, r.position.y + w, w, r.size.y - 2 * w), col)
+	mb_rect(Rect2(r.end.x - w, r.position.y + w, w, r.size.y - 2 * w), col)
+
+
+func cached_ui(ci: CanvasItem, key: String, build: Callable) -> void:
+	var m: ArrayMesh = ui_mesh_cache.get(key)
+	if m == null:
+		if ui_mesh_cache.size() > 400:
+			ui_mesh_cache.clear()
+		build.call()
+		m = mb_take()
+		ui_mesh_cache[key] = m
+	if m != null:
+		ci.draw_mesh(m, null)
+
+
+func panel(ci: CanvasItem, r: Rect2, a := 0.8) -> void:
+	cached_ui(ci, "p%s|%.2f" % [r, a], build_panel.bind(r, a))
+	ui_buttons.append({"r": r, "id": "block", "arg": null, "on": false})
+
+
+## A solid metal console: hard drop shadow, bevelled gunmetal frame with screws, and a dark
+## screen inset into it. Everything has crisp edges (no see-through glass, so nothing looks smudged).
+func build_panel(r: Rect2, a: float) -> void:
+	var fw := clampf(minf(r.size.x, r.size.y) * 0.05, 3.0, 6.0)
+	mb_rect(Rect2(r.position + Vector2(4, 5), r.size), Color(0, 0, 0, 0.45))
+	mb_rect(Rect2(r.position + Vector2(2, 2), r.size), Color(0, 0, 0, 0.35))
+	mb_rect(r, Color(0.17, 0.19, 0.23))
+	var y := r.position.y + 1.0
+	while y < r.end.y:   # brushed metal lines
+		mb_hline(r.position.x, r.end.x, y, 1.0, Color(1, 1, 1, 0.025))
+		y += 4.0
+	mb_hline(r.position.x, r.end.x, r.position.y + 0.5, 1.0, Color(0.55, 0.6, 0.68))
+	mb_vline(r.position.x + 0.5, r.position.y, r.end.y, 1.0, Color(0.42, 0.46, 0.53))
+	mb_hline(r.position.x, r.end.x, r.end.y - 0.5, 1.0, Color(0.05, 0.06, 0.08))
+	mb_vline(r.end.x - 0.5, r.position.y, r.end.y, 1.0, Color(0.07, 0.08, 0.1))
+	var sr := r.grow(-fw)
+	mb_rect(sr.grow(1.0), Color(0.03, 0.035, 0.05))
+	var bands := 8
+	for j in bands:
+		var bh := sr.size.y / bands
+		var l := 0.028 - j * 0.0032
+		mb_rect(Rect2(sr.position.x, sr.position.y + j * bh, sr.size.x, bh + 0.5), Color(0.035 + l * 0.5, 0.045 + l * 0.7, 0.075 + l, maxf(a, 0.97)))
+	var gx := sr.position.x + 24.0
+	while gx < sr.end.x:
+		mb_vline(gx, sr.position.y, sr.end.y, 1.0, Color(0.5, 0.7, 1.0, 0.025))
+		gx += 24.0
+	var gy := sr.position.y + 24.0
+	while gy < sr.end.y:
+		mb_hline(sr.position.x, sr.end.x, gy, 1.0, Color(0.5, 0.7, 1.0, 0.025))
+		gy += 24.0
+	mb_hline(sr.position.x, sr.end.x, sr.position.y + 1.0, 2.0, Color(0, 0, 0, 0.7))
+	mb_vline(sr.position.x + 0.5, sr.position.y, sr.end.y, 1.0, Color(0, 0, 0, 0.5))
+	mb_hline(sr.position.x, sr.end.x, sr.end.y - 0.5, 1.0, Color(0.6, 0.7, 0.85, 0.18))
+	var gw := minf(sr.size.x * 0.35, 220.0)
+	var gh := minf(sr.size.y, 90.0)
+	mb_poly(PackedVector2Array([sr.position + Vector2(0, 2), sr.position + Vector2(gw, 2), sr.position + Vector2(gw * 0.55, gh), sr.position + Vector2(0, gh)]), Color(1, 1, 1, 0.022))
+	if fw >= 4.5 and r.size.x > 120.0 and r.size.y > 60.0:
+		for cpos in [r.position + Vector2(fw * 0.5 + 4.0, fw * 0.5 + 0.5), Vector2(r.end.x - fw * 0.5 - 4.0, r.position.y + fw * 0.5 + 0.5),
+				Vector2(r.position.x + fw * 0.5 + 4.0, r.end.y - fw * 0.5 - 0.5), r.end - Vector2(fw * 0.5 + 4.0, fw * 0.5 + 0.5)]:
+			var cp: Vector2 = cpos
+			mb_disc(cp, 2.4, Color(0.08, 0.09, 0.11), 10)
+			mb_disc(cp - Vector2(0.3, 0.3), 1.9, Color(0.62, 0.66, 0.72), 10)
+			mb_line(cp + Vector2(-1.3, 1.0), cp + Vector2(1.3, -1.0), 0.9, Color(0.2, 0.22, 0.26))
+	var c := minf(12.0, minf(sr.size.x, sr.size.y) * 0.25)
+	var bc := Color(1.0, 0.78, 0.35, 0.6)
+	for corner in [sr.position + Vector2(3, 3), Vector2(sr.end.x - 3, sr.position.y + 3), sr.end - Vector2(3, 3), Vector2(sr.position.x + 3, sr.end.y - 3)]:
+		var cv: Vector2 = corner
+		var sx := 1.0 if cv.x < sr.get_center().x else -1.0
+		var sy := 1.0 if cv.y < sr.get_center().y else -1.0
+		mb_rect(Rect2(cv - Vector2(0, 1), Vector2(c * sx, 2)).abs(), bc)
+		mb_rect(Rect2(cv - Vector2(1, 0), Vector2(2, c * sy)).abs(), bc)
+
+
+## A physical push button: bevelled cap in the accent color, lit top edge, dark bottom lip.
+## Hovering lights it up with a crisp outline; it looks pressed in while the mouse is down.
+func button(ci: CanvasItem, r: Rect2, label: String, id: String, arg = null, on := true, accent := Color("5c6bc0"), fs := 15) -> void:
+	var hov := on and r.has_point(mouse)
+	var down := hov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var st := (1 if on else 0) + (2 if hov else 0) + (4 if down else 0)
+	cached_ui(ci, "b%s|%s|%d" % [r, accent.to_html(), st], build_button.bind(r, accent, on, hov, down))
+	var cap := r if not down else Rect2(r.position + Vector2(0, 1.5), r.size - Vector2(0, 1.5))
+	if label != "":
+		var ly := cap.position.y + cap.size.y * 0.5 + fs * 0.36 - (1.0 if not down else 0.0)
+		ctext(ci, Vector2(cap.get_center().x, ly + 1.0), label, fs, Color(0, 0, 0, 0.55))   # engraved shadow
+		ctext(ci, Vector2(cap.get_center().x, ly), label, fs, Color.WHITE if on else Color(1, 1, 1, 0.4))
+	ui_buttons.append({"r": r, "id": id, "arg": arg, "on": on})
+
+
+func build_button(r: Rect2, accent: Color, on: bool, hov: bool, down: bool) -> void:
+	var base := accent.darkened(0.55) if on else Color(0.13, 0.14, 0.17)
+	if hov:
+		base = accent.darkened(0.3)
+	if hov:
+		mb_frame(r.grow(3.0), 1.0, Color(accent.lightened(0.4), 0.8))
+	mb_rect(r.grow(1.0), Color(0.02, 0.02, 0.03))
+	var cap := r if not down else Rect2(r.position + Vector2(0, 1.5), r.size - Vector2(0, 1.5))
+	var bands := 5
+	for j in bands:
+		var bh := cap.size.y / bands
+		var f := float(j) / (bands - 1)
+		mb_rect(Rect2(cap.position.x, cap.position.y + j * bh, cap.size.x, bh + 0.5), base.lightened(0.14 * (1.0 - f)).darkened(0.12 * f))
+	if not down:
+		mb_rect(Rect2(cap.position.x, cap.end.y - 3.0, cap.size.x, 3.0), base.darkened(0.45))
+	mb_hline(cap.position.x + 1, cap.end.x - 1, cap.position.y + 1.5, 1.0, Color(1, 1, 1, 0.3 if on else 0.08))
+	mb_vline(cap.position.x + 1.5, cap.position.y + 1, cap.end.y - 3, 1.0, Color(1, 1, 1, 0.12 if on else 0.04))
+	mb_frame(cap, 2.0 if hov else 1.5, accent.lightened(0.25) if hov else (accent.darkened(0.1) if on else Color(1, 1, 1, 0.12)))
+
+
+## A gauge sunk into the panel: recessed track, glossy fill with a lit top, segment ticks and a end cap.
+func bar(ci: CanvasItem, r: Rect2, frac: float, col: Color) -> void:
+	ci.draw_rect(r.grow(1.0), Color(0.3, 0.34, 0.4))
+	ci.draw_rect(r, Color(0.02, 0.025, 0.035))
+	ci.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0, 0, 0, 0.9), 1.0)
+	var w := r.size.x * clampf(frac, 0.0, 1.0)
+	if w > 0.5:
+		var fr := Rect2(r.position + Vector2(0, 1), Vector2(w, r.size.y - 1))
+		ci.draw_rect(fr, col.darkened(0.25))
+		ci.draw_rect(Rect2(fr.position, Vector2(w, fr.size.y * 0.55)), col)
+		ci.draw_rect(Rect2(fr.position, Vector2(w, maxf(1.0, fr.size.y * 0.2))), col.lightened(0.35))
+		ci.draw_line(Vector2(fr.end.x, fr.position.y), Vector2(fr.end.x, fr.end.y), col.lightened(0.6), 1.0)
+		if w > 8.0:
+			var sx := r.position.x + fposmod(t * 0.35, 1.0) * w
+			ci.draw_rect(Rect2(sx, fr.position.y, minf(6.0, r.position.x + w - sx), fr.size.y * 0.55), Color(1, 1, 1, 0.22))
+	var n := int(r.size.x / 18.0)
+	if n > 1:
+		var ticks := PackedVector2Array()
+		for k in range(1, n):
+			var x := floorf(r.position.x + k * r.size.x / n) + 0.5
+			ticks.append_array(PackedVector2Array([Vector2(x, r.position.y + 1), Vector2(x, r.end.y)]))
+		ci.draw_multiline(ticks, Color(0, 0, 0, 0.45), 1.0)
+	ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(1, 1, 1, 0.15), 1.0)
+
+
+func hp_col(f: float) -> Color:
+	return Color("66bb6a").lerp(Color("ef5350"), 1.0 - f)
+
+
+func bolt(ci: CanvasItem, pos: Vector2, s: float, col: Color) -> void:
+	poly(ci, [pos + Vector2(2, -10) * s, pos + Vector2(-6, 2) * s, pos + Vector2(0, 2) * s,
+		pos + Vector2(-2, 10) * s, pos + Vector2(6, -2) * s, pos + Vector2(0, -2) * s], col)
+
+
+func apple(ci: CanvasItem, pos: Vector2, s: float) -> void:
+	ci.draw_circle(pos + Vector2(-2.5, 1) * s, 5.5 * s, Color("e53935"))
+	ci.draw_circle(pos + Vector2(2.5, 1) * s, 5.5 * s, Color("e53935"))
+	ci.draw_circle(pos + Vector2(-3, -1) * s, 1.8 * s, Color(1, 1, 1, 0.5))
+	ci.draw_line(pos + Vector2(0, -4) * s, pos + Vector2(1, -8) * s, Color("6d4c41"), 1.5 * s)
+	ell(ci, pos + Vector2(4, -7) * s, 3.0 * s, 1.5 * s, Color("7cb342"), 8)
+
+
+func ore_icon(ci: CanvasItem, pos: Vector2, s: float) -> void:
+	poly(ci, [pos + Vector2(-7, 2) * s, pos + Vector2(-4, -6) * s, pos + Vector2(3, -7) * s, pos + Vector2(8, -1) * s, pos + Vector2(5, 6) * s, pos + Vector2(-3, 7) * s], Color("5d554e"))
+	poly(ci, [pos + Vector2(-5, 1) * s, pos + Vector2(-3, -5) * s, pos + Vector2(3, -6) * s, pos + Vector2(6, -1) * s, pos + Vector2(2, 2) * s], Color("8d8478"))
+	poly(ci, [pos + Vector2(-3, -5) * s, pos + Vector2(3, -6) * s, pos + Vector2(1, -3) * s], Color("b0a69b"))
+	ci.draw_circle(pos + Vector2(2, 2) * s, 1.8 * s, Color("ffd54f"))
+	ci.draw_circle(pos + Vector2(-3, 3) * s, 1.2 * s, Color("80deea"))
+	ci.draw_circle(pos + Vector2(1.5, 1.4) * s, 0.6 * s, Color(1, 1, 1, 0.8))
+
+
+func arrow_icon(ci: CanvasItem, c: Vector2, s: float, up: bool, col: Color) -> void:
+	var d := -1.0 if up else 1.0
+	poly(ci, [c + Vector2(0, 9 * d) * s, c + Vector2(-8, 0) * s, c + Vector2(8, 0) * s], col)
+	var y0 := 0.0 if up else -8.0
+	ci.draw_rect(Rect2(c + Vector2(-3, y0) * s, Vector2(6, 8) * s), col)
+
+

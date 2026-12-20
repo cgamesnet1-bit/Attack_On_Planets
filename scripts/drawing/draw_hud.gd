@@ -1,0 +1,574 @@
+extends "res://scripts/drawing/draw_shop.gd"
+## Drawing the HUD: stats, minimap, lanes, target, results.
+
+# =====================================================================
+# Drawing: HUD
+# =====================================================================
+func draw_hud(ci: CanvasItem) -> void:
+	if state == "menu" or planets.is_empty() or watch == null:
+		return
+	var size := ci.get_viewport_rect().size
+	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
+	var xf := ci.get_viewport().get_canvas_transform()
+	var P: Planet = watch
+	var ctl := can_control() and not paused
+	var z := cam.zoom.x
+	var screen := Rect2(Vector2.ZERO, size)
+
+	# inside a satellite: that view replaces the HUD
+	if inside_active() and state == "playing":
+		draw_salvage(ci, size, u)
+		if paused:
+			ci.draw_rect(screen, Color(0, 0, 0, 0.6))
+			ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "PAUSED", int(56 * u), Color.WHITE)
+			button(ci, Rect2(size.x / 2.0 - 160 * u, size.y * 0.46, 150 * u, 50 * u), "Resume", "resume", null, true, Color("66bb6a"), int(18 * u))
+			button(ci, Rect2(size.x / 2.0 + 10 * u, size.y * 0.46, 150 * u, 50 * u), "Quit to menu", "menu", null, true, Color("ef5350"), int(18 * u))
+		return
+
+	# ---- labels on planets, arrows to planets off screen ----
+	var arrow_labels: Array[Rect2] = []
+	for o in planets:
+		if not o.alive:
+			continue
+		var sp: Vector2 = xf * o.pos
+		var rad := PLANET_R * z
+		var top_m := 120.0 * u
+		var bot_m := 120.0 * u
+		var inner := Rect2(Vector2(40 * u, top_m), size - Vector2(80 * u, top_m + bot_m))
+		var in_rng: bool = me != null and me.alive and o != me and me.in_range.has(o)
+		if screen.grow(rad * 0.5).has_point(sp):
+			var ly := sp.y - rad - 34.0 * u
+			if o == P:
+				# the watched planet fills the view and its name is in the stats panel
+				pass
+			else:
+				var tag := ""
+				if me != null and me.target == o:
+					tag = "  [TARGET]"
+				var nw := font.get_string_size(o.name + tag, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * u)).x + 20 * u
+				var nr := Rect2(sp.x - maxf(nw, 110 * u) / 2.0, ly - 19 * u, maxf(nw, 110 * u), 36 * u)
+				ci.draw_rect(Rect2(nr.position + Vector2(2, 3), nr.size), Color(0, 0, 0, 0.45))
+				ci.draw_rect(nr, Color(0.05, 0.06, 0.09))
+				ci.draw_rect(Rect2(nr.position, Vector2(nr.size.x, 2 * u)), o.color)
+				ci.draw_rect(nr, Color(o.color, 0.5), false, 1.0)
+				ctext(ci, Vector2(sp.x, ly), o.name + tag, int(16 * u), o.color.lightened(0.35))
+				bar(ci, Rect2(sp.x - 50 * u, ly + 6 * u, 100 * u, 7 * u), o.hp_frac(), hp_col(o.hp_frac()))
+				if in_rng:
+					ctext(ci, Vector2(sp.x, ly + 28 * u), "in range", int(12 * u), Color("ff8a80"))
+		elif o != P:
+			var mid := inner.get_center()
+			var dir := (sp - mid).normalized()
+			var half := inner.size * 0.5
+			var edge: Vector2 = mid + dir * minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+			var col: Color = o.color
+			var tri := PackedVector2Array([edge + dir * 15 * u, edge + dir.rotated(2.4) * 12 * u, edge + dir.rotated(-2.4) * 12 * u])
+			if in_rng:
+				ci.draw_circle(edge, 18 * u, Color(1, 0.3, 0.3, 0.25 + 0.15 * sin(t * 6.0)))
+			ci.draw_colored_polygon(tri, col)
+			var dist := P.pos.distance_to(o.pos)
+			# stack labels that would overlap a label already placed
+			var lp := edge - dir * 28 * u + Vector2(0, 5 * u)
+			for tries in 6:
+				var lr := Rect2(lp - Vector2(52, 14) * u, Vector2(104, 18) * u)
+				var hit := false
+				for r in arrow_labels:
+					if r.intersects(lr):
+						hit = true
+						break
+				if not hit:
+					break
+				lp.y += (-17.0 if dir.y > 0.0 else 17.0) * u
+			arrow_labels.append(Rect2(lp - Vector2(52, 14) * u, Vector2(104, 18) * u))
+			ctext(ci, lp, "%s %.1fk" % [o.name, dist / 1000.0], int(13 * u), col.lightened(0.3))
+			if ctl:
+				ui_buttons.append({"r": Rect2(edge - Vector2(30, 22) * u, Vector2(60, 44) * u), "id": "target", "arg": o.id, "on": true})
+
+	# satellite markers and hover tooltips
+	var tip := ""
+	for s in sats:
+		if s.explored:
+			continue
+		var sp: Vector2 = xf * s.pos
+		if not screen.has_point(sp):
+			continue
+		var mk := sp + Vector2(0, -minf(150.0 * z, 120.0 * u) - 14 * u)
+		ci.draw_circle(mk, 11 * u, Color(0.2, 0.6, 1.0, 0.85))
+		ctext(ci, mk + Vector2(0, 6 * u), "?", int(16 * u), Color.WHITE)
+		if sp.distance_to(mouse) < maxf(90.0 * z, 30.0 * u) and me != null and me.alive:
+			var d := me.pos.distance_to(s.pos)
+			if s.claimed != null:
+				tip = "Broken satellite\nSomeone is already exploring it"
+			elif d > explore_range(me):
+				tip = "Broken satellite\nToo far: %.1fk away, you can reach %.1fk" % [d / 1000.0, explore_range(me) / 1000.0]
+			else:
+				tip = "Broken satellite\nClick to fly inside and search it for loot"
+
+	# floating text over planets
+	for o in planets:
+		if not o.alive:
+			continue
+		var sp: Vector2 = xf * o.pos
+		if not screen.has_point(sp):
+			continue
+		var i := 0
+		for f in o.floaters:
+			var life: float = float(f["t"]) / 1.8
+			var fp := sp + Vector2(float(f["x"]) * u, -PLANET_R * z * 0.5 - (1.0 - life) * 70 * u - i * 4 * u)
+			var fc: Color = f["col"]
+			ctext(ci, fp, f["text"], int(18 * u), Color(fc, minf(1.0, life * 2.0)))
+			i += 1
+
+	draw_stats_panel(ci, P, u, ctl)
+	draw_top_center(ci, size, u)
+	if not (shop_open and ctl and shop_rect(size, u).position.y < 190 * u):
+		draw_minimap(ci, size, u, ctl)
+	if ctl:
+		draw_lane_panel(ci, size, u)
+		draw_target_panel(ci, size, u)
+		draw_shop_button(ci, size, u)
+		if shop_open:
+			draw_shop(ci, size, u)
+	elif me == null and state == "playing":
+		ctext(ci, Vector2(size.x / 2.0, size.y - 24 * u), "Watching the bots play. Scroll to zoom. ESC to pause.", int(15 * u), Color(1, 1, 1, 0.6))
+
+	if tip != "":
+		var lines := tip.split("\n")
+		var w := 0.0
+		for ln in lines:
+			w = maxf(w, font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, int(14 * u)).x)
+		var r := Rect2(mouse + Vector2(18, 10) * u, Vector2(w + 20 * u, lines.size() * 20 * u + 10 * u))
+		if r.end.x > size.x:
+			r.position.x = mouse.x - r.size.x - 10 * u
+		ci.draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0, 0, 0, 0.5))
+		ci.draw_rect(r, Color(0.05, 0.07, 0.11))
+		ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 3 * u)), Color("4fc3f7"))
+		ci.draw_rect(r, Color(0.4, 0.8, 1.0, 0.6), false, 1.0)
+		for li in lines.size():
+			text(ci, r.position + Vector2(10 * u, 22 * u + li * 20 * u), lines[li], int(14 * u), Color("80d8ff") if li == 0 else Color.WHITE)
+
+	# overlays
+	if state == "over":
+		draw_results(ci, size, u)
+	elif paused:
+		ci.draw_rect(screen, Color(0, 0, 0, 0.6))
+		ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "PAUSED", int(56 * u), Color.WHITE)
+		button(ci, Rect2(size.x / 2.0 - 160 * u, size.y * 0.46, 150 * u, 50 * u), "Resume", "resume", null, true, Color("66bb6a"), int(18 * u))
+		button(ci, Rect2(size.x / 2.0 + 10 * u, size.y * 0.46, 150 * u, 50 * u), "Quit to menu", "menu", null, true, Color("ef5350"), int(18 * u))
+	elif me != null and not me.alive and not dead_seen:
+		var r := Rect2(size.x / 2.0 - 280 * u, size.y * 0.3, 560 * u, 190 * u)
+		ci.draw_rect(screen, Color(0.2, 0, 0, 0.35))
+		panel(ci, r, 0.92)
+		ctext(ci, Vector2(size.x / 2.0, r.position.y + 50 * u), "YOUR PLANET WAS DESTROYED", int(30 * u), Color("ff8a80"))
+		ctext(ci, Vector2(size.x / 2.0, r.position.y + 86 * u), "%s took it down and grabbed your loot." % me.killed_by, int(17 * u), Color(1, 1, 1, 0.85))
+		button(ci, Rect2(size.x / 2.0 - 200 * u, r.position.y + 116 * u, 190 * u, 50 * u), "Keep watching", "watch", null, true, Color("5c6bc0"), int(17 * u))
+		button(ci, Rect2(size.x / 2.0 + 10 * u, r.position.y + 116 * u, 190 * u, 50 * u), "Main menu", "menu", null, true, Color("ef5350"), int(17 * u))
+
+
+func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
+	var px := 14 * u
+	var py := 14 * u
+	var pw := 340 * u
+	var ph := (332 if (ctl and P.hp < P.max_hp - 1.0) else 302) * u
+	panel(ci, Rect2(px, py, pw, ph))
+	var x := px + 16 * u
+	var w := pw - 32 * u
+	var y := py + 30 * u
+	sphere_icon(ci, Vector2(x + 9 * u, y - 7 * u), 10 * u, P.color)
+	var who := "(you)" if P == me else "(watching)"
+	text(ci, Vector2(x + 26 * u, y), "%s  %s" % [P.name, who], int(20 * u), Color.WHITE)
+	text(ci, Vector2(px + pw - 126 * u, y), "Lane %d / %d" % [P.lane + 1, n_lanes], int(15 * u), P.color.lightened(0.3), HORIZONTAL_ALIGNMENT_RIGHT, 106 * u)
+	y += 12 * u
+	# energy and food in two read-out boxes
+	var hungry := P.food <= 0.0
+	var e_box := Rect2(x, y, w * 0.5 - 4 * u, 48 * u)
+	var f_box := Rect2(x + w * 0.5 + 4 * u, y, w * 0.5 - 4 * u, 48 * u)
+	lcd_box(ci, e_box, u)
+	lcd_box(ci, f_box, u)
+	bolt(ci, e_box.position + Vector2(16, 20) * u, 1.25 * u, Color("ffd54f"))
+	text(ci, e_box.position + Vector2(32, 29) * u, "%d" % int(P.energy), int(25 * u), Color("ffe082"))
+	text(ci, e_box.position + Vector2(32, 43) * u, "ENERGY  +%.1f/s" % P.energy_rate, int(10 * u), Color(1, 0.85, 0.4, 0.65))
+	apple(ci, f_box.position + Vector2(16, 20) * u, 1.15 * u)
+	var fcol := Color("ff5252") if hungry else Color("c5e1a5")
+	text(ci, f_box.position + Vector2(32, 29) * u, "%d" % int(P.food), int(25 * u), fcol)
+	var rate_col := Color("a5d6a7") if P.food_rate >= 0.0 else Color("ff8a80")
+	text(ci, f_box.position + Vector2(32, 43) * u, "FOOD  %+.2f/s" % P.food_rate, int(10 * u), Color(rate_col, 0.8))
+	if hungry:
+		ci.draw_rect(f_box.grow(2.0), Color(1, 0.3, 0.3, 0.5 + 0.5 * sin(t * 8.0)), false, 1.5)
+	y += 70 * u
+	# materials
+	divider(ci, x, y, w, "STORES", u)
+	y += 8 * u
+	var sw := (w - 4 * 4 * u) / 5.0
+	for i in MAT_ORDER.size():
+		var m: String = MAT_ORDER[i]
+		var have := int(P.mats.get(m, 0))
+		var sr := Rect2(x + i * (sw + 4 * u), y, sw, 28 * u)
+		ci.draw_rect(sr, Color(0.02, 0.03, 0.05))
+		ci.draw_line(sr.position, Vector2(sr.end.x, sr.position.y), Color(0, 0, 0, 1), 1.0)
+		ci.draw_rect(sr, Color(1, 1, 1, 0.09), false, 1.0)
+		mat_icon(ci, sr.position + Vector2(12, 14) * u, u, m)
+		text(ci, sr.position + Vector2(24, 20) * u, str(have), int(14 * u), (MATS[m]["color"] as Color).lightened(0.3) if have > 0 else Color(1, 1, 1, 0.3))
+	y += 46 * u
+	ore_icon(ci, Vector2(x + 8 * u, y - 5 * u), 1.1 * u)
+	text(ci, Vector2(x + 22 * u, y), "Ore waiting: %d" % P.ore.size(), int(13 * u), Color(1, 1, 1, 0.85))
+	text(ci, Vector2(x + w * 0.5 + 8 * u, y), "Power: %d" % power(P), int(13 * u), Color(0.75, 0.85, 1.0, 0.9))
+	y += 12 * u
+	# health and shield
+	var hpf := P.hp_frac()
+	bar(ci, Rect2(x, y, w, 16 * u), hpf, hp_col(hpf))
+	ctext(ci, Vector2(x + w / 2.0, y + 13 * u), "HULL  %d / %d" % [int(P.hp), int(P.max_hp)], int(12 * u), Color(0, 0, 0, 0.7))
+	ctext(ci, Vector2(x + w / 2.0, y + 12 * u), "HULL  %d / %d" % [int(P.hp), int(P.max_hp)], int(12 * u), Color.WHITE)
+	y += 20 * u
+	var sm := shield_max(P)
+	if sm > 0.0:
+		bar(ci, Rect2(x, y, w, 7 * u), P.shield_hp / sm, Color("4fc3f7"))
+		text(ci, Vector2(x + w - 120 * u, y + 19 * u), "Shield %d/%d" % [int(P.shield_hp), int(sm)], int(11 * u), Color("80d8ff"), HORIZONTAL_ALIGNMENT_RIGHT, 120 * u)
+	y += 10 * u
+	if ctl and P.hp < P.max_hp - 1.0:
+		var rc := repair_cost(P)
+		var on := P.energy >= 10.0 * REPAIR_COST and can_repair_now(P)
+		button(ci, Rect2(x, y, 196 * u, 26 * u), "REPAIR (R)   %d energy" % rc, "repair", null, on, Color("66bb6a"), int(13 * u))
+		if not can_repair_now(P):
+			text(ci, Vector2(x + 204 * u, y + 18 * u), "under fire!", int(12 * u), Color("ff8a80"))
+		elif P.energy < rc:
+			text(ci, Vector2(x + 204 * u, y + 18 * u), "(partial)", int(12 * u), Color(1, 1, 1, 0.55))
+		y += 44 * u
+	else:
+		y += 14 * u
+	# crew: one badge per job with a little alien head, how many, and how many fit
+	divider(ci, x, y, w, "CREW", u)
+	y += 8 * u
+	var roles := [["pilot", "Pilots"], ["grinder", "Grinders"], ["farmer", "Farmers"], ["engineer", "Engineers"]]
+	var bw := (w - 3 * 4 * u) / 4.0
+	var no_job := 0
+	for i in roles.size():
+		var role: String = roles[i][0]
+		var n := count_w(P, role)
+		var cap := capacity(P, role)
+		var rc2: Color = ROLE_SUIT[role]
+		var br := Rect2(x + i * (bw + 4 * u), y, bw, 34 * u)
+		ci.draw_rect(br, rc2.darkened(0.72))
+		ci.draw_rect(Rect2(br.position, Vector2(br.size.x, 2 * u)), rc2)
+		ci.draw_rect(br, Color(rc2, 0.45), false, 1.0)
+		var hc := br.position + Vector2(13, 19) * u
+		ci.draw_circle(hc, 8 * u, Color("8bc34a").lerp(P.color, 0.35))
+		ci.draw_circle(hc + Vector2(-3, -1) * u, 2.2 * u, Color.WHITE)
+		ci.draw_circle(hc + Vector2(3, -1) * u, 2.2 * u, Color.WHITE)
+		ci.draw_circle(hc + Vector2(-3, -1) * u, 1.1 * u, Color.BLACK)
+		ci.draw_circle(hc + Vector2(3, -1) * u, 1.1 * u, Color.BLACK)
+		ci.draw_line(hc + Vector2(-4, -7) * u, hc + Vector2(-6, -11) * u, Color("8bc34a"), 1.2 * u)
+		ci.draw_line(hc + Vector2(4, -7) * u, hc + Vector2(6, -11) * u, Color("8bc34a"), 1.2 * u)
+		ci.draw_rect(Rect2(hc + Vector2(-8, -8) * u, Vector2(16, 4) * u), rc2.lightened(0.1))
+		text(ci, br.position + Vector2(26, 16) * u, "%d/%d" % [n, cap], int(13 * u), Color.WHITE if n > 0 else Color(1, 1, 1, 0.5))
+		text(ci, br.position + Vector2(26, 29) * u, roles[i][1], int(9 * u), rc2.lightened(0.35))
+		no_job += n - staffed(P, role)
+	y += 56 * u
+	if hungry:
+		var a := 0.6 + 0.4 * sin(t * 8.0)
+		text(ci, Vector2(x, y), "STARVING! Workers are slow. Hire Farmers!", int(13 * u), Color(1, 0.35, 0.3, a))
+		y += 18 * u
+	elif no_job > 0:
+		text(ci, Vector2(x, y), "%d worker(s) have no building to work in" % no_job, int(13 * u), Color("ffab91"))
+		y += 18 * u
+	elif P.food_rate < 0.0:
+		text(ci, Vector2(x, y), "Food is going down. Get more Farmers.", int(13 * u), Color("ffcc80"))
+		y += 18 * u
+	var tnames: Array = []
+	for id in P.tech:
+		tnames.append(TECH[id]["name"])
+	var tline := "Salvaged tech: " + (", ".join(PackedStringArray(tnames)) if not tnames.is_empty() else "none yet (explore satellites!)")
+	ci.draw_multiline_string(font, Vector2(x, y), tline, HORIZONTAL_ALIGNMENT_LEFT, w, int(12 * u), 2, Color("80d8ff"))
+
+
+## An engraved section line with a small label, like the markings on a control panel.
+func divider(ci: CanvasItem, x: float, y: float, w: float, label: String, u: float) -> void:
+	var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(9 * u)).x
+	text(ci, Vector2(x, y - 4 * u), label, int(9 * u), Color(1, 0.8, 0.45, 0.7))
+	ci.draw_line(Vector2(x + lw + 8 * u, y - 7 * u), Vector2(x + w, y - 7 * u), Color(0, 0, 0, 0.8), 1.0)
+	ci.draw_line(Vector2(x + lw + 8 * u, y - 6 * u), Vector2(x + w, y - 6 * u), Color(1, 1, 1, 0.1), 1.0)
+
+
+## A tiny shaded ball in a planet's color.
+func sphere_icon(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	ci.draw_circle(c, r + 1.5, Color(0, 0, 0, 0.6))
+	ci.draw_circle(c, r, col.darkened(0.45))
+	ci.draw_circle(c - Vector2(r, r) * 0.15, r * 0.82, col.darkened(0.1))
+	ci.draw_circle(c - Vector2(r, r) * 0.3, r * 0.5, col.lightened(0.2))
+	ci.draw_circle(c - Vector2(r, r) * 0.42, r * 0.18, Color(1, 1, 1, 0.8))
+
+
+func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
+	var mins := int(match_t) / 60
+	var secs := int(match_t) % 60
+	var mx := size.x / 2.0
+	var shopping := shop_open and can_control()
+	if shopping:
+		mx = (354 * u + shop_rect(size, u).position.x) / 2.0
+	var tr := Rect2(mx - 120 * u, 6 * u, 240 * u, 66 * u)
+	panel(ci, tr, 1.0)
+	var lr := Rect2(tr.position + Vector2(52, 10) * u, Vector2(136, 34) * u)
+	lcd_box(ci, lr, u)
+	var tcol := Color("80deea") if match_t > 60 else Color("ff8a80")
+	ctext(ci, Vector2(mx, lr.position.y + 28 * u), "%d:%02d" % [mins, secs], int(26 * u), tcol)
+	text(ci, tr.position + Vector2(14, 31) * u, "TIME", int(9 * u), Color(1, 0.8, 0.45, 0.7))
+	var alive_n := alive_planets().size()
+	for i in planets.size():   # one light per planet still alive
+		var lp := Vector2(mx - (planets.size() - 1) * 7.0 * u + i * 14.0 * u, tr.end.y - 14 * u)
+		var lit: bool = (planets[i] as Planet).alive
+		ci.draw_circle(lp, 4.5 * u, Color(0, 0, 0))
+		ci.draw_circle(lp, 3.5 * u, (planets[i] as Planet).color if lit else Color(0.2, 0.2, 0.22))
+		if lit:
+			ci.draw_circle(lp - Vector2(1, 1) * u, 1.3 * u, Color(1, 1, 1, 0.7))
+	text(ci, Vector2(tr.end.x - 46 * u, tr.position.y + 31 * u), "%d/%d" % [alive_n, planets.size()], int(12 * u), Color(1, 1, 1, 0.75))
+	var y := 88 * u
+	# getting started: what to click, until a pilot and a grinder do it for you
+	if opt_hints and me != null and me.alive and state == "playing" and (count_w(me, "pilot") == 0 or count_w(me, "grinder") == 0):
+		var step := ""
+		var need_p := count_w(me, "pilot") == 0
+		var need_g := count_w(me, "grinder") == 0
+		if me.ore.is_empty() and carried.is_empty() and me.energy < 45.0:
+			step = "STEP 1:  Click floating rocks inside the dashed circle (3 clicks break off a chunk of ore)"
+		elif not me.ore.is_empty() and me.energy < 45.0:
+			step = "STEP 2:  Click your Grinder Mill to grind ore into energy (4 clicks per ore)"
+		else:
+			step = "STEP 3:  Open the SHOP and hire a %s so this happens by itself" % ("Pilot" if need_p else "Grinder")
+			if need_p and need_g:
+				step = "STEP 3:  Open the SHOP and hire a Pilot and a Grinder so this happens by itself"
+		if shopping:
+			step = "Not enough energy yet: mine rocks and grind ore" if me.energy < 45.0 else "STEP 3:  Hire a Pilot and a Grinder"
+		var w := font.get_string_size(step, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u)).x + 30 * u
+		var pulse := 0.75 + 0.25 * sin(t * 4.0)
+		var sr := Rect2(mx - w / 2.0, y - 18 * u, w, 26 * u)
+		ci.draw_rect(Rect2(sr.position + Vector2(3, 4), sr.size), Color(0, 0, 0, 0.5))
+		ci.draw_rect(sr, Color(0.04, 0.1, 0.06))
+		ci.draw_rect(Rect2(sr.position, Vector2(4 * u, sr.size.y)), Color(0.5, 1.0, 0.6, pulse))
+		ci.draw_rect(sr, Color(0.5, 1.0, 0.6, 0.5 * pulse), false, 1.5)
+		ctext(ci, Vector2(mx, y), step, int(15 * u), Color(0.75, 1.0, 0.8, pulse))
+		y += 32 * u
+	for f in feed:
+		var fc: Color = f["col"]
+		ctext(ci, Vector2(mx, y), f["text"], int(15 * u), Color(fc, minf(1.0, float(f["t"]))))
+		y += 20 * u
+	if toast_t > 0.0:
+		var a := minf(1.0, toast_t * 1.5)
+		var w := font.get_string_size(toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(18 * u)).x + 40 * u
+		var ty := size.y * 0.27
+		var room := shop_rect(size, u).position.x - 380 * u
+		if shopping and w > room:
+			# too long to fit beside the shop: wrap it
+			var th := font.get_multiline_string_size(toast_text, HORIZONTAL_ALIGNMENT_CENTER, room - 20 * u, int(16 * u)).y
+			var wr := Rect2(mx - room / 2.0, ty - 24 * u, room, th + 14 * u)
+			ci.draw_rect(Rect2(wr.position + Vector2(3, 4), wr.size), Color(0, 0, 0, 0.5 * a))
+			ci.draw_rect(wr, Color(0.05, 0.06, 0.1, a))
+			ci.draw_rect(wr, Color(toast_col, 0.6 * a), false, 1.5)
+			ci.draw_rect(Rect2(wr.position, Vector2(wr.size.x, 3 * u)), Color(toast_col, a))
+			ci.draw_multiline_string(font, Vector2(mx - room / 2.0 + 10 * u, ty - 2 * u), toast_text, HORIZONTAL_ALIGNMENT_CENTER, room - 20 * u, int(16 * u), -1, Color(toast_col, a))
+			return
+		ci.draw_rect(Rect2(mx - w / 2.0 + 3, ty - 21 * u, w, 34 * u), Color(0, 0, 0, 0.5 * a))
+		ci.draw_rect(Rect2(mx - w / 2.0, ty - 24 * u, w, 34 * u), Color(0.05, 0.06, 0.1, a))
+		ci.draw_rect(Rect2(mx - w / 2.0, ty - 24 * u, w, 34 * u), Color(toast_col, 0.6 * a), false, 1.5)
+		ci.draw_rect(Rect2(mx - w / 2.0, ty - 24 * u, w, 3 * u), Color(toast_col, a))
+		ctext(ci, Vector2(mx, ty), toast_text, int(18 * u), Color(toast_col, a))
+
+
+func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
+	var mr := 82.0 * u
+	var mc := Vector2(size.x - mr - 16 * u, 16 * u + mr)
+	# radar housing: metal bezel with tick marks and screws, a dark screen and a sweeping beam
+	cached_ui(ci, "r%s|%.2f" % [mc, mr], build_radar.bind(mc, mr, u))
+	var sa := fposmod(t * 1.2, TAU)
+	var wedge := PackedVector2Array([mc])
+	var wcols := PackedColorArray([Color(0.3, 1.0, 0.7, 0.22)])
+	for k in 9:
+		var wa := sa - k * 0.09
+		wedge.append(mc + Vector2.from_angle(wa) * mr)
+		wcols.append(Color(0.3, 1.0, 0.7, 0.2 * (1.0 - k / 8.0)))
+	ci.draw_polygon(wedge, wcols)
+	ci.draw_line(mc, mc + Vector2.from_angle(sa) * mr, Color(0.5, 1.0, 0.8, 0.6), 1.5, true)
+	ui_buttons.append({"r": Rect2(mc - Vector2(mr, mr), Vector2(mr, mr) * 2.0), "id": "block", "arg": null, "on": false})
+	var msc := mr / field_r()
+	var rot := -cam.rotation
+	ci.draw_circle(mc, SUN_R * msc + 2.0, Color("ffb300"))
+	for i in n_lanes:
+		ci.draw_arc(mc, lane_r(i) * msc, 0, TAU, 64, Color(1, 1, 1, 0.1), 1.0, true)
+	for s in sats:
+		if not s.explored:
+			ci.draw_circle(mc + s.pos.rotated(rot) * msc, 2.0 * u, Color(0.4, 0.8, 1.0, 0.8))
+	if me != null and me.alive:
+		ci.draw_arc(mc + me.pos.rotated(rot) * msc, attack_range(me) * msc, 0, TAU, 32, Color(1, 0.4, 0.4, 0.3), 1.0, true)
+	for o in planets:
+		if not o.alive:
+			continue
+		var pp: Vector2 = mc + o.pos.rotated(rot) * msc
+		ci.draw_circle(pp, (5.0 if o == watch else 3.5) * u, o.color)
+		if o == watch:
+			ci.draw_arc(pp, 8.0 * u, 0, TAU, 16, Color.WHITE, 1.5, true)
+		if me != null and me.target == o:
+			ci.draw_arc(pp, 8.0 * u, 0, TAU, 16, Color(1, 0.3, 0.3), 1.5, true)
+	if shop_open and ctl:
+		return
+	# list of every planet (click one to target it)
+	var y := mc.y + mr + 16 * u
+	var rx := size.x - 214 * u
+	panel(ci, Rect2(rx, y, 200 * u, planets.size() * 22 * u + 10 * u))
+	y += 18 * u
+	for o in planets:
+		var row := Rect2(rx + 2 * u, y - 15 * u, 196 * u, 21 * u)
+		if ctl and o != me and o.alive:
+			if row.has_point(mouse):
+				ci.draw_rect(row, Color(1, 1, 1, 0.08))
+			ui_buttons.append({"r": row, "id": "target", "arg": o.id, "on": true})
+		var a := 1.0 if o.alive else 0.35
+		ci.draw_circle(Vector2(rx + 14 * u, y - 5 * u), 6 * u, Color(o.color, a))
+		var nm: String = o.name + (" (you)" if o == me else "")
+		if me != null and me.target == o:
+			nm += " *"
+		text(ci, Vector2(rx + 26 * u, y), nm, int(13 * u), Color(1, 1, 1, a))
+		if o.alive:
+			bar(ci, Rect2(rx + 118 * u, y - 10 * u, 72 * u, 7 * u), o.hp_frac(), hp_col(o.hp_frac()))
+		else:
+			text(ci, Vector2(rx + 118 * u, y), "destroyed", int(12 * u), Color(1, 0.5, 0.5, 0.6))
+		y += 22 * u
+
+
+func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
+	var r := Rect2(14 * u, size.y - 106 * u, 300 * u, 92 * u)
+	panel(ci, r)
+	var title := "ORBIT LANE %d of %d" % [me.lane + 1, n_lanes]
+	if me.moving():
+		title = "Moving to lane %d..." % (me.target_lane + 1)
+	text(ci, r.position + Vector2(12, 24) * u, title, int(16 * u), Color("ffcc80"))
+	text(ci, r.position + Vector2(168, 24) * u, "%d energy a move" % int(LANE_MOVE_COST), int(11 * u), Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 120 * u)
+	var can := not me.moving() and me.energy >= LANE_MOVE_COST
+	var b1 := Rect2(r.position + Vector2(10, 36) * u, Vector2(136, 44) * u)
+	var b2 := Rect2(r.position + Vector2(154, 36) * u, Vector2(136, 44) * u)
+	var out_ok := can and me.lane < n_lanes - 1
+	var in_ok := can and me.lane > 0
+	button(ci, b1, "", "lane_out", null, out_ok, Color("ffa726"))
+	button(ci, b2, "", "lane_in", null, in_ok, Color("ffa726"))
+	arrow_icon(ci, b1.position + Vector2(24, 22) * u, 1.1 * u, true, Color(1, 1, 1, 1.0 if out_ok else 0.35))
+	text(ci, b1.position + Vector2(44, 28) * u, "OUT  (W)", int(15 * u), Color(1, 1, 1, 1.0 if out_ok else 0.4))
+	arrow_icon(ci, b2.position + Vector2(24, 22) * u, 1.1 * u, false, Color(1, 1, 1, 1.0 if in_ok else 0.35))
+	text(ci, b2.position + Vector2(44, 28) * u, "IN  (S)", int(15 * u), Color(1, 1, 1, 1.0 if in_ok else 0.4))
+
+
+func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
+	var tw := 460 * u
+	var r := Rect2(size.x / 2.0 - tw / 2.0, size.y - 106 * u, tw, 92 * u)
+	panel(ci, r)
+	var x := r.position.x + 14 * u
+	if me.target == null:
+		text(ci, Vector2(x, r.position.y + 26 * u), "NO TARGET", int(17 * u), Color(1, 1, 1, 0.8))
+		text(ci, Vector2(x, r.position.y + 48 * u), "Click an enemy planet (or its arrow) to target it.  T: next in range", int(12 * u), Color(1, 1, 1, 0.6))
+		if me.in_range.is_empty():
+			text(ci, Vector2(x, r.position.y + 76 * u), "Nobody is in range right now. Keep building!", int(13 * u), Color(0.75, 0.85, 1.0, 0.8))
+		else:
+			text(ci, Vector2(x, r.position.y + 78 * u), "In range:", int(13 * u), Color("ff8a80"))
+			var bx := x + 70 * u
+			for o in me.in_range:
+				if bx > r.end.x - 90 * u:
+					break
+				button(ci, Rect2(bx, r.position.y + 58 * u, 84 * u, 26 * u), o.name, "target", o.id, true, o.color, int(13 * u))
+				bx += 90 * u
+		return
+	var o: Planet = me.target
+	ci.draw_circle(Vector2(x + 8 * u, r.position.y + 20 * u), 8 * u, o.color)
+	text(ci, Vector2(x + 22 * u, r.position.y + 27 * u), "TARGET: %s" % o.name, int(17 * u), o.color.lightened(0.35))
+	bar(ci, Rect2(x, r.position.y + 36 * u, 270 * u, 10 * u), o.hp_frac(), hp_col(o.hp_frac()))
+	var d := me.pos.distance_to(o.pos)
+	var status := ""
+	var scol := Color.WHITE
+	var cannons := count_b(me, "cannon")
+	if cannons == 0:
+		status = "You have no Laser Cannons (Shop > Defense)"
+		scol = Color("ff8a80")
+	elif d > attack_range(me):
+		status = "Out of range  (%.1fk away, you reach %.1fk)" % [d / 1000.0, attack_range(me) / 1000.0]
+		scol = Color("ffcc80")
+	elif me.can_see == 0:
+		status = "In range, but no cannon faces it. Wait for your planet to turn."
+		scol = Color("ffcc80")
+	else:
+		status = "In range. %d of %d cannons can see it." % [me.can_see, cannons]
+		scol = Color("a5d6a7")
+	ci.draw_multiline_string(font, Vector2(x, r.position.y + 64 * u), status, HORIZONTAL_ALIGNMENT_LEFT, 285 * u, int(12 * u), 1, scol)
+	text(ci, Vector2(x, r.position.y + 84 * u), "Each shot costs %d energy.  Its health: %d / %d" % [int(SHOT_COST), int(o.hp), int(o.max_hp)], int(11 * u), Color(1, 1, 1, 0.5))
+	var br := Rect2(r.end.x - 150 * u, r.position.y + 14 * u, 138 * u, 64 * u)
+	if me.firing:
+		var pulse := 0.5 + 0.5 * sin(t * 8.0)
+		button(ci, br, "STOP (F)", "attack", null, true, Color(1.0, 0.3 + 0.2 * pulse, 0.3), int(18 * u))
+	else:
+		button(ci, br, "ATTACK (F)", "attack", null, cannons > 0, Color("ef5350"), int(18 * u))
+
+
+## The dark read-out box used for numbers (looks like a little LCD sunk into the panel).
+func lcd_box(ci: CanvasItem, r: Rect2, u: float) -> void:
+	cached_ui(ci, "l%s" % r, build_lcd.bind(r))
+
+
+func build_lcd(r: Rect2) -> void:
+	mb_rect(r.grow(2.0), Color(0.32, 0.35, 0.4))
+	mb_rect(r.grow(1.0), Color(0.0, 0.0, 0.0))
+	mb_rect(r, Color(0.06, 0.05, 0.02))
+	var y := r.position.y + 2.0
+	while y < r.end.y:   # scan lines
+		mb_hline(r.position.x, r.end.x, y, 1.0, Color(0, 0, 0, 0.35))
+		y += 3.0
+	mb_hline(r.position.x, r.end.x, r.position.y + 1.0, 2.0, Color(0, 0, 0, 0.9))
+
+
+func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
+	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.08, 0.85))
+	var ranked := planets.duplicate()
+	ranked.sort_custom(func(a, b):
+		if a.alive != b.alive:
+			return a.alive
+		if not a.alive:
+			return a.death_order > b.death_order
+		return power(a) > power(b))
+	var w: Planet = ranked[0]
+	var mx := size.x / 2.0
+	var head := "%s WINS!" % w.name
+	if w == me:
+		head = "YOU WIN!"
+	ctext(ci, Vector2(mx, 110 * u), head, int(56 * u), w.color.lightened(0.2))
+	var why := "Last planet standing" if alive_planets().size() <= 1 else "Time is up: highest Power wins"
+	ctext(ci, Vector2(mx, 148 * u), why, int(17 * u), Color(1, 1, 1, 0.65))
+	var y := 200 * u
+	for i in ranked.size():
+		var p: Planet = ranked[i]
+		ci.draw_circle(Vector2(mx - 300 * u, y - 8 * u), 12 * u, p.color)
+		text(ci, Vector2(mx - 276 * u, y), "%d.  %s%s" % [i + 1, p.name, " (you)" if p == me else ""], int(22 * u), Color.WHITE)
+		var info := "destroyed by %s" % p.killed_by
+		if p.alive:
+			info = "Power %d   Kills %d   Tech %d" % [power(p), p.kills, p.tech.size()]
+		text(ci, Vector2(mx + 20 * u, y), info, int(17 * u), Color(1, 1, 1, 0.75) if p.alive else Color(1, 0.6, 0.6, 0.7))
+		y += 38 * u
+	button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Play again", "play", null, true, Color("66bb6a"), int(18 * u))
+	button(ci, Rect2(mx + 10 * u, y + 20 * u, 160 * u, 50 * u), "Main menu", "menu", null, true, Color("5c6bc0"), int(18 * u))
+
+
+
+
+func build_radar(mc: Vector2, mr: float, u: float) -> void:
+	mb_disc(mc + Vector2(3, 4), mr + 12 * u, Color(0, 0, 0, 0.45))
+	mb_disc(mc, mr + 12 * u, Color(0.12, 0.13, 0.16))
+	mb_disc(mc, mr + 11 * u, Color(0.22, 0.24, 0.29))
+	for k in 36:
+		var ta := k * TAU / 36.0
+		mb_line(mc + Vector2.from_angle(ta) * (mr + 3 * u), mc + Vector2.from_angle(ta) * (mr + (8.0 if k % 3 == 0 else 5.5) * u), 1.0, Color(0.6, 0.65, 0.72, 0.8 if k % 3 == 0 else 0.4))
+	for k in 24:   # lit edge of the bezel
+		var a0 := PI * 1.05 + k * PI * 0.55 / 24.0
+		mb_line(mc + Vector2.from_angle(a0) * (mr + 10.5 * u), mc + Vector2.from_angle(a0 + PI * 0.55 / 24.0) * (mr + 10.5 * u), 1.5, Color(1, 1, 1, 0.25))
+	for k in 4:
+		var sp := mc + Vector2.from_angle(PI / 4.0 + k * PI / 2.0) * (mr + 8.5 * u)
+		mb_disc(sp, 2.6 * u, Color(0.06, 0.07, 0.09))
+		mb_disc(sp - Vector2(0.4, 0.4), 2.0 * u, Color(0.6, 0.64, 0.7))
+	mb_disc(mc, mr + 2 * u, Color(0, 0, 0))
+	mb_disc(mc, mr, Color(0.02, 0.05, 0.06))
+	for k in 3:
+		var rr := mr * (k + 1) / 3.0
+		for j in 64:
+			mb_line(mc + Vector2.from_angle(j * TAU / 64.0) * rr, mc + Vector2.from_angle((j + 1) * TAU / 64.0) * rr, 1.0, Color(0.3, 0.9, 0.7, 0.08))
+	mb_line(mc - Vector2(mr, 0), mc + Vector2(mr, 0), 1.0, Color(0.3, 0.9, 0.7, 0.08))
+	mb_line(mc - Vector2(0, mr), mc + Vector2(0, mr), 1.0, Color(0.3, 0.9, 0.7, 0.08))

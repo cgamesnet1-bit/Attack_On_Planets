@@ -1,0 +1,500 @@
+extends "res://scripts/drawing/draw_online.gd"
+## ATTACK ON PLANETS
+## Every player owns a planet that orbits the sun on one of the orbit lanes (one lane per player).
+## Pilots fly mining ships out to space rocks and bring the ore home, grinders turn ore into energy,
+## farmers grow the food every worker eats, and engineers speed up cannons and repairs.
+## Broken satellites drift through space: send a ship to explore one for rare tech.
+## When another planet comes in range you can attack it. Every hit dents and cracks the planet,
+## destroying a planet gives you part of its loot, and repairing your own planet costs energy.
+##
+## Multiplayer note: every planet has a `control` ("human" or "bot"). Every action goes through
+## the do_* functions (do_buy, do_lane, do_target, do_attack, do_repair, do_explore), so online
+## players can later be added as another kind of control that calls the same functions.
+##
+##
+## The code is split into layers that build on each other:
+##   game/config -> effects -> setup -> actions -> combat -> bots -> simulation
+##   -> drawing/draw_helpers -> draw_world -> draw_salvage -> draw_shop -> draw_hud -> draw_menu -> draw_online
+##   -> main (this file). Also: net/lobby_client.gd (talks to server/lobby_server.gd) and audio/sound.gd.
+## Tuning numbers are in scripts/game/config.gd.
+
+func _ready() -> void:
+	rng.randomize()
+	if "--bench" in OS.get_cmdline_user_args():
+		rng.seed = 12345
+	font = ThemeDB.fallback_font
+	load_settings()
+	sound = preload("res://scripts/audio/sound.gd").new()
+	add_child(sound)
+	apply_volumes()
+	for i in 320:
+		stars.append(Vector3(rng.randf(), rng.randf(), rng.randf()))
+	for i in 7:
+		nebulae.append({"x": rng.randf(), "y": rng.randf(), "r": rng.randf_range(0.25, 0.6),
+			"col": [Color("5c3d99"), Color("1f5f8b"), Color("8b2f5c"), Color("2f7a6b")][i % 4]})
+	for i in 90:
+		sun_cells.append(Vector3(rng.randf() * TAU, sqrt(rng.randf()) * 0.92, rng.randf()))
+
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = -10
+	add_child(bg_layer)
+	setup_fancy(bg_layer)
+	make_view("world", self)
+	cam = Camera2D.new()
+	cam.ignore_rotation = false
+	add_child(cam)
+	cam.make_current()
+	var hud_layer := CanvasLayer.new()
+	hud_layer.layer = 5
+	add_child(hud_layer)
+	make_view("hud", hud_layer)
+	var menu_layer := CanvasLayer.new()
+	menu_layer.layer = 10
+	add_child(menu_layer)
+	menu_fx_setup(menu_layer)
+	make_view("menu", menu_layer)
+
+	# Run with `-- --demo` to watch bots play, `-- --fast` to speed time up (for testing)
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--players="):
+			n_players = clampi(int(a.substr(10)), MIN_PLAYERS, MAX_PLAYERS)
+	if "--fast" in args:
+		Engine.time_scale = 12.0
+		Engine.max_physics_steps_per_frame = 24
+	report = "--report" in args
+	if "--demo" in args:
+		demo = true
+		start_match()
+	# testing helpers: --play (skip the menu), --shop, --hits=N (damage your planet), --zoom=Z, --shot=FILE
+	if "--play" in args:
+		start_match()
+	for a in args:
+		if a.begins_with("--hits=") and not planets.is_empty():
+			var p: Planet = planets[0]
+			var o: Planet = planets[1]
+			for i in int(a.substr(7)):
+				var ang := rng.randf_range(-1.2, 1.2) - PI / 2.0 + p.theta + PI / 2.0
+				apply_hit(p, o, CANNON_DMG, p.pos + Vector2.from_angle(ang) * PLANET_R)
+			p.last_hit_t = -99.0
+		elif a.begins_with("--zoom="):
+			zoom_goal = float(a.substr(7))
+			cam.zoom = Vector2(zoom_goal, zoom_goal)
+		elif a.begins_with("--shot="):
+			shot_file = a.substr(7)
+	shop_open = shop_open or "--shop" in args
+	for a in args:
+		if a.begins_with("--menu="):
+			var parts := a.substr(7).split(",")
+			menu_open(parts[0])
+			if parts.size() > 1:
+				how_page = int(parts[1])
+	if "--sat" in args and me != null and not sats.is_empty():
+		sv_auto = "--satauto" in args
+		sv_enter(me, sats[0])
+	if shot_file == "" and not bench_flag(args):
+		apply_video()
+	if "--bench" in args:
+		bench = true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	menu_net_update(delta)
+
+
+func make_view(role: String, parent: Node) -> Node2D:
+	var v: Node2D = VIEW_SCRIPT.new()
+	v.game = self
+	v.role = role
+	parent.add_child(v)
+	return v
+
+
+# =====================================================================
+# Input
+# =====================================================================
+func _input(event: InputEvent) -> void:
+	# typing into a text box in the menu
+	if state == "menu" and mn_edit != "" and event is InputEventKey and event.pressed:
+		edit_key(event as InputEventKey)
+		return
+	# inside a satellite: left click shoots, right click drags boxes (buttons first), the wheel does nothing
+	if inside_active() and state == "playing" and event is InputEventMouseButton:
+		var sb := event as InputEventMouseButton
+		var on_button := ui_buttons.any(func(b): return (b["r"] as Rect2).has_point(sb.position))
+		if sb.button_index == MOUSE_BUTTON_LEFT:
+			if sb.pressed and (on_button or paused):
+				click(sb.position)
+			else:
+				sv_trigger(sb.pressed)
+		elif sb.button_index == MOUSE_BUTTON_RIGHT:
+			if not sb.pressed:
+				sv_release()
+			elif not on_button and not paused:
+				sv_grab(sv_to_map(sb.position))
+		return
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			click(mb.position)
+		elif state == "menu" and menu_page == "servers" and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			mn_scroll += -1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and state != "menu" and not over_shop(mb.position):
+			zoom_goal = clampf(zoom_goal * 1.12, 0.08, 2.4)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and state != "menu" and not over_shop(mb.position):
+			zoom_goal = clampf(zoom_goal / 1.12, 0.08, 2.4)
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = (event as InputEventKey).physical_keycode
+	if state == "menu":
+		if k == KEY_ESCAPE or k == KEY_BACKSPACE:
+			menu_go_back()
+		elif menu_page == "main":
+			if k == KEY_UP or k == KEY_W:
+				menu_sel = (menu_sel + MAIN_ITEMS.size() - 1) % MAIN_ITEMS.size()
+			elif k == KEY_DOWN or k == KEY_S:
+				menu_sel = (menu_sel + 1) % MAIN_ITEMS.size()
+			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
+				press(MAIN_ITEMS[menu_sel][2], null)
+		elif menu_page == "play":
+			if k == KEY_LEFT or k == KEY_A:
+				n_players = maxi(MIN_PLAYERS, n_players - 1)
+			elif k == KEY_RIGHT or k == KEY_D:
+				n_players = mini(MAX_PLAYERS, n_players + 1)
+			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
+				save_settings()
+				start_match()
+		elif menu_page == "settings":
+			if k == KEY_UP or k == KEY_W:
+				set_tab = (set_tab + SET_TABS.size() - 1) % SET_TABS.size()
+			elif k == KEY_DOWN or k == KEY_S:
+				set_tab = (set_tab + 1) % SET_TABS.size()
+		elif menu_page == "how":
+			if k == KEY_LEFT or k == KEY_A:
+				how_page = maxi(0, how_page - 1)
+			elif k == KEY_RIGHT or k == KEY_D:
+				how_page = mini(4, how_page + 1)
+		return
+	if state == "over":
+		if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
+			go_to_menu()
+		return
+	# playing
+	if k == KEY_ESCAPE:
+		if shop_open:
+			shop_open = false
+		else:
+			paused = not paused
+		return
+	if k == KEY_EQUAL or k == KEY_KP_ADD:
+		zoom_goal = clampf(zoom_goal * 1.2, 0.08, 2.4)
+	elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+		zoom_goal = clampf(zoom_goal / 1.2, 0.08, 2.4)
+	if paused or not can_control():
+		return
+	if inside_active():
+		# inside a satellite: WASD moves (see sv_move_dir), E uses things, L finds the way out;
+		# F, R and T still work so you can defend your planet
+		if k == KEY_E:
+			sv_use()
+		elif k == KEY_L:
+			sv_request_leave()
+		elif k == KEY_F:
+			do_attack(me, not me.firing)
+		elif k == KEY_R:
+			do_repair(me)
+		elif k == KEY_T:
+			cycle_target()
+		return
+	if k == KEY_W or k == KEY_UP:
+		do_lane(me, 1)
+	elif k == KEY_S or k == KEY_DOWN:
+		do_lane(me, -1)
+	elif k == KEY_B or k == KEY_TAB:
+		shop_open = not shop_open
+	elif k == KEY_F:
+		do_attack(me, not me.firing)
+	elif k == KEY_R:
+		do_repair(me)
+	elif k == KEY_T:
+		cycle_target()
+	elif shop_open and k >= KEY_1 and k <= KEY_4:
+		shop_tab = k - KEY_1
+	elif shop_open and (k == KEY_A or k == KEY_LEFT):
+		shop_tab = (shop_tab + SHOP_TABS.size() - 1) % SHOP_TABS.size()
+	elif shop_open and (k == KEY_D or k == KEY_RIGHT):
+		shop_tab = (shop_tab + 1) % SHOP_TABS.size()
+	elif shop_open and k in [KEY_Z, KEY_X, KEY_C, KEY_V]:
+		var row: int = [KEY_Z, KEY_X, KEY_C, KEY_V].find(k)
+		var items := shop_items(shop_tab)
+		if row < items.size():
+			shop_buy(items[row]["id"])
+
+
+func shop_buy(id: String) -> void:
+	var was := shop_unlocked(me)
+	if do_buy(me, id):
+		shop_flash[id] = t
+		if not was and shop_unlocked(me):
+			say(me, "The whole shop is unlocked!", Color("b9f6ca"))
+	else:
+		shop_shake[id] = t
+
+
+func over_shop(pos: Vector2) -> bool:
+	for b in ui_buttons:
+		if b["id"] == "block" and (b["r"] as Rect2).has_point(pos):
+			return true
+	return false
+
+
+func click(pos: Vector2) -> void:
+	if mn_edit != "":
+		var on_field := false
+		for b in ui_buttons:
+			if b["id"] == "edit" and b["arg"] == mn_edit and (b["r"] as Rect2).has_point(pos):
+				on_field = true
+		if not on_field:
+			edit_commit()
+	for i in range(ui_buttons.size() - 1, -1, -1):
+		var b: Dictionary = ui_buttons[i]
+		if (b["r"] as Rect2).has_point(pos):
+			if b["on"]:
+				press(b["id"], b["arg"])
+			return
+	if state != "playing" or paused or not can_control():
+		return
+	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos
+	# hand work: click your Grinder Mill to grind ore, click a rock to mine it
+	var mill = pick_mill(me, wp)
+	if mill != null:
+		do_hand_grind(me, mill)
+		return
+	var rk = pick_rock(wp)
+	if rk != null:
+		do_hand_mine(me, rk)
+		return
+	var sat = pick_sat(wp)
+	if sat != null:
+		do_explore(me, sat)
+		return
+	var o = pick_planet(wp)
+	if o != null and o != me:
+		do_target(me, o)
+
+
+func pick_sat(wp: Vector2):
+	var best = null
+	var best_d := 90.0 / maxf(cam.zoom.x, 0.3)
+	for s in sats:
+		var d: float = s.pos.distance_to(wp)
+		if d < best_d and not s.explored:
+			best_d = d
+			best = s
+	return best
+
+
+func pick_planet(wp: Vector2):
+	var best = null
+	var best_d := PLANET_R + 60.0 / maxf(cam.zoom.x, 0.1)
+	for p in planets:
+		var d: float = p.pos.distance_to(wp)
+		if p.alive and d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+func press(id: String, arg) -> void:
+	if sound != null and id != "slider":
+		sound.click()
+	match id:
+		"m_offline":
+			menu_open("play")
+		"m_account":
+			menu_open("account")
+		"set_tab":
+			set_tab = int(arg)
+		"o_cap":
+			opt_fps_cap = int(arg)
+			apply_video()
+			save_settings()
+		"hints":
+			opt_hints = not opt_hints
+			save_settings()
+		"tips":
+			opt_tips = not opt_tips
+			save_settings()
+		"slider":
+			mn_slider = str(arg)
+			slide_to(mn_slider, mouse.x)
+		"edit":
+			edit_start(str(arg))
+		"net_retry":
+			net_connect()
+		"net_refresh":
+			lobby.refresh()
+		"net_default", "net_local":
+			server_url = DEFAULT_SERVER if id == "net_default" else LOCAL_SERVER
+			save_settings()
+			net_connect()
+		"net_host":
+			lobby.host({"name": acct_name + "'s game", "max": n_players, "len": len_idx, "diff": difficulty, "bots": true})
+		"net_join":
+			lobby.join(str(arg))
+		"net_leave":
+			lobby.leave()
+			menu_open("servers")
+		"net_ready":
+			lobby.set_ready(not lobby.me_in_room().get("ready", false))
+		"net_start":
+			lobby.start()
+		"net_kick":
+			lobby.kick(str(arg))
+		"lb_max":
+			lobby.set_room({"max": clampi(int(lobby.room.get("max", 6)) + int(arg), 4, 8)})
+		"lb_len":
+			lobby.set_room({"len": (int(lobby.room.get("len", 1)) + 1) % MATCH_LENGTHS.size()})
+		"lb_diff":
+			lobby.set_room({"diff": (int(lobby.room.get("diff", 1)) + 1) % DIFFS.size()})
+		"lb_bots":
+			lobby.set_room({"bots": not lobby.room.get("bots", true)})
+	match id:
+		"players-":
+			n_players = maxi(MIN_PLAYERS, n_players - 1)
+		"players+":
+			n_players = mini(MAX_PLAYERS, n_players + 1)
+		"len":
+			len_idx = int(arg)
+		"m_play":
+			menu_open("servers")
+		"m_how":
+			how_from = "settings" if menu_page == "settings" else "main"
+			menu_open("how")
+		"m_settings":
+			menu_open("settings")
+		"m_records":
+			menu_open("records")
+		"m_back":
+			menu_go_back()
+		"m_quit":
+			save_settings()
+			get_tree().quit()
+		"m_pick":
+			my_pick = int(arg)
+			save_settings()
+			lobby.profile(acct_name, my_pick)
+		"m_diff":
+			difficulty = int(arg)
+		"m_howtab":
+			how_page = int(arg)
+		"m_howprev":
+			how_page = maxi(0, how_page - 1)
+		"m_hownext":
+			how_page = mini(4, how_page + 1)
+		"o_full":
+			opt_fullscreen = not opt_fullscreen
+			apply_video()
+			save_settings()
+		"o_vsync":
+			opt_vsync = not opt_vsync
+			apply_video()
+			save_settings()
+		"o_fps":
+			opt_fps = not opt_fps
+			save_settings()
+		"o_shake":
+			opt_shake = not opt_shake
+			save_settings()
+		"play":
+			save_settings()
+			start_match()
+		"menu":
+			go_to_menu()
+		"resume":
+			paused = false
+		"watch":
+			dead_seen = true
+		"shop":
+			shop_open = not shop_open
+		"tab":
+			shop_tab = int(arg)
+		"buy":
+			shop_buy(str(arg))
+		"shop_go":
+			shop_tab = int(shop_item(str(arg))["tab"])
+			shop_flash[str(arg)] = t
+		"lane_out":
+			do_lane(me, 1)
+		"lane_in":
+			do_lane(me, -1)
+		"attack":
+			do_attack(me, not me.firing)
+		"repair":
+			do_repair(me)
+		"target":
+			for p in planets:
+				if p.id == int(arg):
+					do_target(me, p)
+		"sv_leave":
+			if inside_active():
+				sv_request_leave()
+		"zoom+":
+			zoom_goal = clampf(zoom_goal * 1.25, 0.08, 2.4)
+		"zoom-":
+			zoom_goal = clampf(zoom_goal / 1.25, 0.08, 2.4)
+
+
+func cycle_target() -> void:
+	var opts: Array = []
+	for o in planets:
+		if o != me and o.alive and me.pos.distance_to(o.pos) <= attack_range(me):
+			opts.append(o)
+	if opts.is_empty():
+		say(me, "No planets in range", Color(1, 1, 1, 0.8))
+		return
+	var i := opts.find(me.target)
+	do_target(me, opts[(i + 1) % opts.size()])
+
+
+
+func go_to_menu() -> void:
+	state = "menu"
+	menu_open("main")
+	paused = false
+	shop_open = false
+	planets.clear()
+	rocks.clear()
+	sats.clear()
+	ships.clear()
+	bolts.clear()
+	fx.clear()
+	pieces.clear()
+	feed.clear()
+	me = null
+	watch = null
+	demo = false
+
+
+
+
+func bench_flag(args: PackedStringArray) -> bool:
+	return "--bench" in args or "--report" in args
+
+
+## BACK (or Esc) on a menu page.
+func menu_go_back() -> void:
+	match menu_page:
+		"how":
+			menu_open(how_from)
+		"lobby":
+			lobby.leave()
+			menu_open("servers")
+		"play":
+			menu_open("servers")
+		_:
+			menu_open("main")

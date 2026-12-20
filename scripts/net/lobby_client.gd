@@ -1,0 +1,185 @@
+extends RefCounted
+## Talks to the lobby server (server/lobby_server.gd) over a WebSocket.
+## The menu calls poll() every frame and reads `status`, `rooms`, `room` and `my_id`.
+## Free servers on Render go to sleep when nobody uses them, and the first connection wakes
+## them up, which can take up to a minute. That is the "waking" status.
+
+var url: String = ""
+var ws: WebSocketPeer = null
+var status: String = "off"    # off, connecting, waking, online, error
+var error: String = ""        # why we could not connect, or the last error from the server
+var error_t: float = 0.0      # how long ago the error came in
+var my_id: String = ""
+var motd: String = ""
+var rooms: Array = []
+var room: Dictionary = {}     # the game you are in, or {}
+var started: Dictionary = {}  # set when the host starts the match (the menu picks it up)
+var left_why: String = ""     # set when you are removed from a game
+var t_try: float = 0.0        # time since we started connecting
+var t_list: float = 0.0
+var ping_ms: int = -1
+var ping_sent: int = 0
+var name: String = "Player"
+var planet: int = 0
+
+
+func connect_to(u: String) -> void:
+	close()
+	url = u
+	ws = WebSocketPeer.new()
+	ws.inbound_buffer_size = 1 << 18
+	var err := ws.connect_to_url(url)
+	if err != OK:
+		status = "error"
+		error = "That server address doesn't look right."
+		ws = null
+		return
+	status = "connecting"
+	error = ""
+	t_try = 0.0
+
+
+func close() -> void:
+	if ws != null:
+		ws.close()
+	ws = null
+	status = "off"
+	room = {}
+	rooms = []
+	my_id = ""
+	ping_ms = -1
+
+
+func online() -> bool:
+	return status == "online"
+
+
+func poll(delta: float) -> void:
+	error_t += delta
+	if ws == null:
+		return
+	ws.poll()
+	var st := ws.get_ready_state()
+	if st == WebSocketPeer.STATE_CONNECTING:
+		t_try += delta
+		if t_try > 4.0:
+			status = "waking"   # most likely a sleeping free server starting up
+		if t_try > 75.0:
+			fail("The server didn't answer.")
+		return
+	if st == WebSocketPeer.STATE_CLOSED:
+		var was_online := status == "online"
+		fail("Lost the connection to the server." if was_online else "Couldn't reach the server.")
+		return
+	if st != WebSocketPeer.STATE_OPEN:
+		return
+	if status != "online" and my_id == "" and t_try >= 0.0:
+		t_try = -1.0
+		send({"t": "hello", "name": name, "planet": planet, "ver": 1})
+		ping_sent = Time.get_ticks_msec()
+	while ws.get_available_packet_count() > 0:
+		var msg = JSON.parse_string(ws.get_packet().get_string_from_utf8())
+		if msg is Dictionary:
+			handle(msg)
+	# refresh the list every few seconds while browsing
+	t_list += delta
+	if online() and room.is_empty() and t_list > 5.0:
+		t_list = 0.0
+		ping_sent = Time.get_ticks_msec()
+		send({"t": "list"})
+
+
+func handle(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"welcome":
+			my_id = str(m.get("id", ""))
+			motd = str(m.get("motd", ""))
+			status = "online"
+			ping_ms = Time.get_ticks_msec() - ping_sent
+		"rooms":
+			rooms = m.get("list", [])
+			if ping_sent > 0:
+				ping_ms = Time.get_ticks_msec() - ping_sent
+				ping_sent = 0
+		"room":
+			error = ""
+			room = m.get("room", {})
+		"left":
+			room = {}
+			left_why = str(m.get("why", ""))
+		"started":
+			room = m.get("room", {})
+			started = room
+		"error":
+			error = str(m.get("msg", ""))
+			error_t = 0.0
+		"ping":
+			pass
+
+
+func fail(why: String) -> void:
+	status = "error"
+	error = why
+	error_t = 0.0
+	if ws != null:
+		ws.close()
+	ws = null
+	room = {}
+	my_id = ""
+
+
+func send(m: Dictionary) -> void:
+	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.send_text(JSON.stringify(m))
+
+
+func refresh() -> void:
+	t_list = 0.0
+	ping_sent = Time.get_ticks_msec()
+	send({"t": "list"})
+
+
+func host(settings: Dictionary) -> void:
+	send({"t": "host", "room": settings})
+
+
+func join(id: String) -> void:
+	send({"t": "join", "id": id})
+
+
+func leave() -> void:
+	send({"t": "leave"})
+	room = {}
+
+
+func set_ready(on: bool) -> void:
+	send({"t": "ready", "on": on})
+
+
+func set_room(settings: Dictionary) -> void:
+	send({"t": "set", "room": settings})
+
+
+func kick(id: String) -> void:
+	send({"t": "kick", "id": id})
+
+
+func start() -> void:
+	send({"t": "start"})
+
+
+func profile(n: String, p: int) -> void:
+	name = n
+	planet = p
+	send({"t": "profile", "name": n, "planet": p})
+
+
+func is_host() -> bool:
+	return not room.is_empty() and str(room.get("host", "")) == my_id
+
+
+func me_in_room() -> Dictionary:
+	for p in room.get("players", []):
+		if str(p["id"]) == my_id:
+			return p
+	return {}
