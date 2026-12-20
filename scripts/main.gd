@@ -403,6 +403,17 @@ func press(id: String, arg) -> void:
 		"m_quit":
 			save_settings()
 			get_tree().quit()
+		"lb_pick":
+			lb_pick_open = true
+		"lb_pick_close":
+			lb_pick_open = false
+		"lb_noop":
+			pass
+		"lb_planet":
+			lb_pick_open = false
+			my_pick = int(arg)
+			save_settings()
+			lobby.profile(acct_name, my_pick)
 		"m_pick":
 			my_pick = int(arg)
 			save_settings()
@@ -511,6 +522,9 @@ func menu_go_back() -> void:
 		"how":
 			menu_open(how_from)
 		"lobby":
+			if lb_pick_open:
+				lb_pick_open = false
+				return
 			lobby.leave()
 			menu_open("servers")
 		"play":

@@ -20,6 +20,7 @@ var mn_note_t: float = 0.0
 var mn_bind: String = ""          # the action waiting for a new key in Settings > Controls
 var mn_bind_note: String = ""     # what the last key change did
 var mn_bind_note_t: float = 0.0
+var lb_pick_open: bool = false    # the planet picker in the lobby is open
 const EDIT_MAX := {"name": 16, "server": 80, "room": 24}
 
 
@@ -463,11 +464,23 @@ func set_online(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	var y := cr.position.y + 30 * u
 	text(ci, Vector2(cr.position.x, y), "Game server address", int(17 * u), Color(1, 1, 1, fade))
 	text(ci, Vector2(cr.position.x, y + 20 * u), "The lobby server lists the games people host. Ours runs on Render.", int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
-	draw_field(ci, Rect2(cr.position.x, y + 34 * u, cr.size.x, 42 * u), "server", server_url, "wss://...", u, fade)
+	var fr := Rect2(cr.position.x, y + 34 * u, cr.size.x - 52 * u, 42 * u)
+	draw_field(ci, fr, "server", server_url, "wss://...", u, fade)
+	# reset button at the right end of the box: puts the normal server address back
+	var rb := Rect2(fr.end.x + 10 * u, fr.position.y, 42 * u, 42 * u)
+	var changed := server_url != DEFAULT_SERVER
+	button(ci, rb, "", "net_default", null, changed, Color("26c6da"), int(14 * u))
+	reset_icon(ci, rb.get_center(), 11 * u, Color(1, 1, 1, fade if changed else 0.35 * fade))
+	if rb.has_point(mouse):
+		var tip := "Reset to the normal server" if changed else "Already using the normal server"
+		var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * u)).x + 16 * u
+		var tr := Rect2(rb.end.x - tw, rb.position.y - 30 * u, tw, 24 * u)
+		ci.draw_rect(tr, Color(0.05, 0.07, 0.11, fade))
+		ci.draw_rect(tr, Color(0.4, 0.8, 1.0, 0.6 * fade), false, 1.0)
+		text(ci, tr.position + Vector2(8, 17) * u, tip, int(12 * u), Color(1, 1, 1, fade))
 	y += 96 * u
-	button(ci, Rect2(cr.position.x, y, 220 * u, 36 * u), "Use the Render server", "net_default", null, server_url != DEFAULT_SERVER, Color("26c6da"), int(14 * u))
-	button(ci, Rect2(cr.position.x + 232 * u, y, 250 * u, 36 * u), "Use this computer (testing)", "net_local", null, server_url != LOCAL_SERVER, Color("5c6bc0"), int(14 * u))
-	button(ci, Rect2(cr.position.x + 494 * u, y, 140 * u, 36 * u), "Reconnect", "net_retry", null, true, Color("66bb6a"), int(14 * u))
+	button(ci, Rect2(cr.position.x, y, 250 * u, 36 * u), "Use this computer (testing)", "net_local", null, server_url != LOCAL_SERVER, Color("5c6bc0"), int(14 * u))
+	button(ci, Rect2(cr.position.x + 262 * u, y, 140 * u, 36 * u), "Reconnect", "net_retry", null, true, Color("66bb6a"), int(14 * u))
 	y += 70 * u
 	var st := net_status_text()
 	ci.draw_circle(Vector2(cr.position.x + 8 * u, y - 5 * u), 6 * u, Color(st[1], fade))
@@ -721,6 +734,45 @@ func draw_menu_lobby(ci: CanvasItem, size: Vector2, u: float, fade: float) -> vo
 		var me_p: Dictionary = lobby.me_in_room()
 		var rd: bool = me_p.get("ready", false)
 		menu_button(ci, Rect2(r.end.x - 300 * u, by, 272 * u, 60 * u), "NOT READY" if rd else "READY", "Click when you're set" if not rd else "Click to wait", "net_ready", false, Color("78909c") if rd else Color("66bb6a"), u, fade)
+	if lb_pick_open:
+		lobby_planet_picker(ci, r, players, u, fade)
+
+
+## A box over the lobby where you pick another planet. Planets other players have are taken.
+func lobby_planet_picker(ci: CanvasItem, r: Rect2, players: Array, u: float, fade: float) -> void:
+	ci.draw_rect(r, Color(0, 0, 0, 0.55 * fade))
+	ui_buttons.append({"r": Rect2(Vector2.ZERO, Vector2(99999, 99999)), "id": "lb_pick_close", "arg": null, "on": true})
+	var box := Rect2(r.get_center() - Vector2(320, 150) * u, Vector2(640, 300) * u)
+	ci.draw_rect(Rect2(box.position + Vector2(0, 6 * u), box.size), Color(0, 0, 0, 0.5 * fade))
+	ci.draw_rect(box, Color(0.04, 0.06, 0.13, 0.98 * fade))
+	ci.draw_rect(box, Color(0.16, 0.71, 0.96, 0.6 * fade), false, 2.0 * u)
+	menu_brackets(ci, box.grow(4 * u), u, Color(1.0, 0.75, 0.3, 0.8 * fade))
+	ui_buttons.append({"r": box, "id": "lb_noop", "arg": null, "on": true})
+	text(ci, box.position + Vector2(22 * u, 36 * u), "CHANGE YOUR PLANET", int(20 * u), Color(1.0, 0.85, 0.4, fade))
+	text(ci, box.position + Vector2(22 * u, 56 * u), "Planets other players have are taken.", int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
+	button(ci, Rect2(box.end.x - 46 * u, box.position.y + 14 * u, 32 * u, 32 * u), "x", "lb_pick_close", null, true, Color("78909c"), int(15 * u))
+	var mine: int = int(lobby.me_in_room().get("planet", my_pick))
+	var owner := {}
+	for p in players:
+		if str(p["id"]) != lobby.my_id:
+			owner[int(p["planet"])] = str(p.get("name", ""))
+	var tw := (box.size.x - 44 * u) / 4.0
+	for i in NAMES.size():
+		var tr := Rect2(box.position.x + 22 * u + (i % 4) * tw, box.position.y + 74 * u + (i / 4) * 104 * u, tw - 10 * u, 96 * u)
+		var taken := owner.has(i)
+		var sel := i == mine
+		var hov := not taken and tr.has_point(mouse)
+		ci.draw_rect(tr, Color(COLORS[i].darkened(0.75), 0.9 * fade) if sel else (Color(0.1, 0.12, 0.2, 0.9 * fade) if hov else Color(0.05, 0.07, 0.13, 0.8 * fade)))
+		ci.draw_rect(tr, Color(COLORS[i], (1.0 if sel else (0.6 if hov else 0.2)) * fade), false, 2.0 * u if sel else 1.0)
+		var ball := tr.position + Vector2(tr.size.x * 0.5, 38 * u - (3 * u if hov else 0.0))
+		draw_menu_ball(ci, ball, 24 * u, Color(COLORS[i], 0.35) if taken else COLORS[i], Vector2(0.7, -0.7))
+		ctext(ci, tr.position + Vector2(tr.size.x * 0.5, 78 * u), NAMES[i], int(14 * u), Color(1, 1, 1, (0.35 if taken else (1.0 if sel else 0.75)) * fade))
+		if taken:
+			draw_padlock(ci, ball, 1.0 * u, Color(0.85, 0.88, 0.95, 0.85 * fade))
+			ctext(ci, tr.position + Vector2(tr.size.x * 0.5, 92 * u), str(owner[i]), int(11 * u), Color(1.0, 0.7, 0.6, 0.8 * fade))
+		elif sel:
+			ctext(ci, tr.position + Vector2(tr.size.x * 0.5, 92 * u), "you", int(11 * u), Color(0.5, 1.0, 0.6, fade))
+		ui_buttons.append({"r": tr, "id": "lb_planet", "arg": i, "on": not taken})
 
 
 func lobby_seat(ci: CanvasItem, sr: Rect2, p: Dictionary, room: Dictionary, u: float, fade: float) -> void:
@@ -748,6 +800,11 @@ func lobby_seat(ci: CanvasItem, sr: Rect2, p: Dictionary, room: Dictionary, u: f
 		text(ci, Vector2(tag_x + 28 * u, sr.get_center().y + 5 * u), "READY", int(14 * u), Color(0.5, 1.0, 0.6, fade))
 	else:
 		text(ci, Vector2(tag_x + 6 * u, sr.get_center().y + 5 * u), "Not ready", int(14 * u), Color(1, 1, 1, 0.45 * fade))
+	# you can change your planet without leaving
+	if is_me:
+		var cb := Rect2(sr.end.x - 250 * u, sr.get_center().y - 15 * u, 122 * u, 30 * u)
+		button(ci, cb, "Change planet", "lb_pick", null, true, Color("29b6f6"), int(13 * u))
+		ui_buttons.append({"r": Rect2(bc - Vector2(20, 20) * u, Vector2(40, 40) * u), "id": "lb_pick", "arg": null, "on": true})
 	# the host can remove other players
 	if lobby.is_host() and not is_me:
 		button(ci, Rect2(sr.end.x - 34 * u, sr.position.y + 6 * u, 26 * u, 26 * u), "x", "net_kick", str(p["id"]), true, Color("ef5350"), int(13 * u))
@@ -891,4 +948,16 @@ func menu_open(page: String) -> void:
 	if mn_edit != "":
 		edit_commit()
 	menu_page = page
+	lb_pick_open = false
 	menu_t = t
+
+
+## A circular "redo" arrow: most of a circle with an arrow head at its end.
+func reset_icon(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var a0 := -PI * 0.35
+	var a1 := a0 + PI * 1.6
+	ci.draw_arc(c, r, a0, a1, 24, col, maxf(2.0, r * 0.24), true)
+	var tip := c + Vector2.from_angle(a1) * r
+	var tang := Vector2.from_angle(a1 + PI * 0.5)
+	var nrm := Vector2.from_angle(a1)
+	ci.draw_colored_polygon(PackedVector2Array([tip + tang * r * 0.55, tip + nrm * r * 0.5 - tang * r * 0.15, tip - nrm * r * 0.5 - tang * r * 0.15]), col)
