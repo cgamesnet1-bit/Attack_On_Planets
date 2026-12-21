@@ -1,6 +1,7 @@
 ## A broken satellite that pilots can explore for rare tech.
 extends RefCounted
 
+var uid: int = 0
 var pos: Vector2 = Vector2.ZERO
 var vel: Vector2 = Vector2.ZERO
 var rot: float = 0.0

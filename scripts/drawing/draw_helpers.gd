@@ -1,4 +1,4 @@
-extends "res://scripts/game/salvage.gd"
+extends "res://scripts/game/netplay.gd"
 ## Small drawing helpers shared by the world and HUD drawing.
 
 # =====================================================================

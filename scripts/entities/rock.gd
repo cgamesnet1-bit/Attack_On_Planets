@@ -1,6 +1,7 @@
 ## A space rock that ships mine for ore.
 extends RefCounted
 
+var uid: int = 0
 var pos: Vector2 = Vector2.ZERO
 var vel: Vector2 = Vector2.ZERO
 var r: float = 30.0

@@ -153,6 +153,13 @@ var t: float = 0.0
 var deaths: int = 0
 var sat_timer: float = 0.0
 var rng := RandomNumberGenerator.new()
+var vrng := RandomNumberGenerator.new()   # for looks only (sparks, smoke, camera shake, satellite insides), never the match itself
+# online matches (see netplay.gd): every computer runs the same match from the same seed
+var net_on: bool = false
+var net_match: bool = false     # this match came from an online lobby (stays true when the host leaves)
+var net_host: bool = false
+var net_seats: Array = []       # set before start_match for an online match: [planet look index, control, player name]
+var uid_next: int = 1           # every rock and satellite gets a number, so actions can name them
 var font: Font
 var stars: Array = []
 var nebulae: Array = []

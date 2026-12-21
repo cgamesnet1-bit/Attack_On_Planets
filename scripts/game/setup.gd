@@ -19,11 +19,20 @@ func start_match() -> void:
 	match_len = float(MATCH_LENGTHS[len_idx]) * 60.0
 	match_t = match_len
 	clock = 0.0
+	uid_next = 1
 	var lanes: Array = range(n_lanes)
-	lanes.shuffle()
+	for i in range(lanes.size() - 1, 0, -1):   # shuffle with the match's own random numbers (the same on every computer online)
+		var j := rng.randi_range(0, i)
+		var tmp = lanes[i]
+		lanes[i] = lanes[j]
+		lanes[j] = tmp
 	var a0 := rng.randf() * TAU
 	var order: Array = range(NAMES.size())
-	if not demo:
+	if not net_seats.is_empty():   # online: the players' planets first, in lobby order, then the bots
+		order.clear()
+		for st in net_seats:
+			order.append(int(st[0]))
+	elif not demo:
 		order.erase(my_pick)
 		order.push_front(my_pick)
 	my_sats = 0
@@ -32,7 +41,11 @@ func start_match() -> void:
 		p.id = i
 		p.name = NAMES[order[i]]
 		p.color = COLORS[order[i]]
-		p.control = "human" if (i == 0 and not demo) else "bot"
+		if not net_seats.is_empty():
+			p.control = str(net_seats[i][1])
+			p.player = str(net_seats[i][2])
+		else:
+			p.control = "human" if (i == 0 and not demo) else "bot"
 		p.lane = lanes[i]
 		p.target_lane = p.lane
 		p.orbit_r = lane_r(p.lane)
@@ -55,7 +68,12 @@ func start_match() -> void:
 		for role in ["farmer", "farmer"]:
 			add_worker(p, role)
 	me = null if demo else planets[0]
-	watch = planets[0]
+	if not net_seats.is_empty():
+		me = null
+		for p in planets:
+			if p.control == "human":
+				me = p
+	watch = me if me != null else planets[0]
 	var area := PI * (pow(field_r(), 2) - pow(SUN_R + 500.0, 2))
 	var n_rocks := int(area * ROCK_DENSITY)
 	for i in n_rocks:
@@ -251,6 +269,8 @@ func assign_jobs(p: Planet) -> void:
 
 func spawn_rock(at := Vector2.INF, rich := false) -> Rock:
 	var rk := Rock.new()
+	rk.uid = uid_next
+	uid_next += 1
 	if at != Vector2.INF:
 		rk.pos = at
 	else:
@@ -306,6 +326,8 @@ func spawn_rock(at := Vector2.INF, rich := false) -> Rock:
 
 func spawn_sat() -> void:
 	var s := Satellite.new()
+	s.uid = uid_next
+	uid_next += 1
 	var ang := rng.randf() * TAU
 	var dist := rng.randf_range(LANE0 - 400.0, field_r() - 300.0)
 	s.pos = Vector2.from_angle(ang) * dist

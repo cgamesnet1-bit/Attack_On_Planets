@@ -4,6 +4,8 @@ extends RefCounted
 ## Free servers on Render go to sleep when nobody uses them, and the first connection wakes
 ## them up, which can take up to a minute. That is the "waking" status.
 
+const VERSION := 2   # the same number as in server/lobby_server.gd
+
 var url: String = ""
 var ws: WebSocketPeer = null
 var status: String = "off"    # off, connecting, waking, online, error
@@ -14,6 +16,8 @@ var motd: String = ""
 var rooms: Array = []
 var room: Dictionary = {}     # the game you are in, or {}
 var started: Dictionary = {}  # set when the host starts the match (the menu picks it up)
+var started_seed: int = 0     # the seed of that match (every computer builds the same world from it)
+var game_msgs: Array = []      # [from lobby id, message] during an online match
 var left_why: String = ""     # set when you are removed from a game
 var t_try: float = 0.0        # time since we started connecting
 var t_list: float = 0.0
@@ -75,7 +79,7 @@ func poll(delta: float) -> void:
 		return
 	if status != "online" and my_id == "" and t_try >= 0.0:
 		t_try = -1.0
-		send({"t": "hello", "name": name, "planet": planet, "ver": 1})
+		send({"t": "hello", "name": name, "planet": planet, "ver": VERSION})
 		ping_sent = Time.get_ticks_msec()
 	while ws.get_available_packet_count() > 0:
 		var msg = JSON.parse_string(ws.get_packet().get_string_from_utf8())
@@ -110,11 +114,16 @@ func handle(m: Dictionary) -> void:
 		"started":
 			room = m.get("room", {})
 			started = room
+			started_seed = int(m.get("seed", 1))
+			game_msgs.clear()
+		"g":
+			if game_msgs.size() < 4000:
+				game_msgs.append([str(m.get("from", "")), m.get("d")])
 		"error":
 			error = str(m.get("msg", ""))
 			error_t = 0.0
 		"ping":
-			pass
+			send({"t": "pong"})   # so the server knows we are still here
 
 
 func fail(why: String) -> void:
@@ -130,7 +139,7 @@ func fail(why: String) -> void:
 
 func send(m: Dictionary) -> void:
 	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		ws.send_text(JSON.stringify(m))
+		ws.send_text(JSON.stringify(m, "", false, true))
 
 
 func refresh() -> void:
@@ -150,6 +159,11 @@ func join(id: String) -> void:
 func leave() -> void:
 	send({"t": "leave"})
 	room = {}
+
+
+## Back from a finished match: the room opens again for the next one.
+func again() -> void:
+	send({"t": "again"})
 
 
 func set_ready(on: bool) -> void:
@@ -183,3 +197,14 @@ func me_in_room() -> Dictionary:
 		if str(p["id"]) == my_id:
 			return p
 	return {}
+
+
+## Send a match message: the host's go to everyone, a player's go to the host.
+func send_game(d: Dictionary) -> void:
+	send({"t": "g", "d": d})
+
+
+func take_game_msgs() -> Array:
+	var out := game_msgs
+	game_msgs = []
+	return out

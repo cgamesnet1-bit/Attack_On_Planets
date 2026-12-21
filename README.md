@@ -1,8 +1,8 @@
 # Attack On Planets (Godot 4)
 
-A slow, strategic space-builder for 4 to 8 players. Right now matches are against bots, and the online lobby is ready. The code
-is built so online players can be added later: every action goes through a `do_*` function, and
-each planet is controlled by either `"human"` or `"bot"`.
+A slow, strategic space-builder for up to 8 players, online with friends or offline against bots. Every
+action goes through `act()`, and each planet is controlled by `"human"` (you), `"remote"` (another
+player online) or `"bot"`.
 
 Every planet circles the sun on its own **orbit lane**. There is one lane per player.
 Your aliens fly ships out to mine space rocks, grind the ore into energy, grow food, build
@@ -22,8 +22,7 @@ out first, the highest **Power** wins.
   and can rename the game. Below that is a seat for every player with their name, planet and
   Ready check. The host can remove players and presses **Start match** once everyone is ready.
   If the host leaves, the player who has waited longest becomes host.
-  *Online matches themselves are the next step:* for now Start gives everyone a match against bots
-  with the lobby's settings.
+  After a match, **Back to lobby** takes everyone back to the same lobby to play again.
 - **Account**: your player name (click to type a new one), your player ID, your planet (pick one
   of the eight) and the planet customizing slots that are coming later. Your stats are in Records. It is saved on
   this computer for now.
@@ -34,6 +33,20 @@ out first, the highest **Power** wins.
 
 The music is a slow space tune made by code when the game starts (`scripts/audio/sound.gd`), so
 there are no sound files.
+
+## Online matches
+Every computer runs the same match from the same seed, and only what players do is sent
+(`scripts/game/netplay.gd`). The host collects everyone's actions into a turn, ten times a second,
+and the server passes it on, so an action takes a moment before it happens.
+
+- If a player leaves, a bot takes over their planet. If the host leaves, everyone else carries on
+  alone against bots.
+- Pausing doesn't stop an online match.
+- **Everyone needs the same version of the game.** When you change the match rules or the messages,
+  raise `VERSION` in both `server/lobby_server.gd` and `scripts/net/lobby_client.gd`. The server
+  then tells players with another version to update.
+- Code that runs inside a match step must be the same on every computer: use `rng` there, and
+  `vrng` for anything only you see. Drawing code must never use `rng`, not even through a helper.
 
 ## Online lobby server (Render)
 `server/lobby_server.gd` is the lobby server. It is a small Godot script that runs without a
@@ -184,6 +197,7 @@ scripts/
     bots.gd                 how bots decide what to buy, fight and where to move
     simulation.gd           the per-frame update: camera, planets, workers, ships
     salvage.gd              the inside of a satellite: rooms, hitboxes, boxes, enemies, loot
+    netplay.gd              online matches: turns, players leaving, keeping everyone the same
   drawing/
     draw_helpers.gd         small shared drawing functions and material icons
     art.gd                  detailed drawings: aliens, ships, rocks, satellites, small icons
@@ -200,7 +214,7 @@ server/
   Dockerfile                how Render builds it (see also render.yaml)
 ```
 The game scripts are layers: each one `extends` the one before it, in the order
-config → effects → setup → actions → combat → bots → simulation → salvage → draw_helpers →
+config → effects → setup → actions → combat → bots → simulation → salvage → netplay → draw_helpers →
 draw_world → draw_salvage → draw_shop → draw_hud → draw_menu → draw_online → main. A file can use anything from the files before
 it, so if you add a function that an earlier file needs, put it in that earlier file
 (or in `config.gd`).

@@ -48,7 +48,7 @@ func buy_block(p: Planet, id: String) -> String:
 			var hname: String = shop_item(home)["name"]
 			return ("Build a %s first" % hname) if count_b(p, home) == 0 else ("Needs another %s" % hname)
 	elif it["kind"] == "building":
-		if pick_slot(p, id) < 0:
+		if p.buildings.size() >= NSLOT:   # no random numbers here: the shop asks this while drawing, and online every computer must use the same ones
 			return "No room left on your planet"
 	var cost := item_cost(p, id)
 	if p.energy < cost:
@@ -237,3 +237,14 @@ func do_hand_grind(p: Planet, b: Dictionary) -> bool:
 		add_floater(p, "+%d energy" % int(v), Color("ffe082"))
 		add_smoke(bpoint(p, b, Vector2(-14, -54)), Color(0.55, 0.55, 0.6), 18.0)
 	return true
+
+
+## Everything you do in a match goes through act(): ["buy", id], ["lane", 1], ["mine", rock uid] ...
+## Offline it happens right away. Online (netplay.gd) it goes to the host first, so every computer
+## does it at the same moment. run_cmd() does it (filled in by netplay.gd).
+func act(cmd: Array) -> void:
+	run_cmd(me, cmd)
+
+
+func run_cmd(_p: Planet, _cmd: Array) -> void:
+	pass

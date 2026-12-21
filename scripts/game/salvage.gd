@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 
 ## Players go inside the satellite themselves; bots send a pilot (the old way).
 func do_explore(p: Planet, s: Satellite) -> bool:
-	if p == null or p.control != "human" or s == null or not p.alive:
+	if p == null or not (p.control in ["human", "remote"]) or s == null or not p.alive:
 		return super(p, s)
 	if s.explored or s.claimed != null:
 		say(p, "Someone is already exploring that satellite", Color(1, 1, 1, 0.8))
@@ -51,6 +51,11 @@ func do_explore(p: Planet, s: Satellite) -> bool:
 	var d := p.pos.distance_to(s.pos)
 	if d > explore_range(p):
 		say(p, "Too far away (%.1fk). You can reach %.1fk." % [d / 1000.0, explore_range(p) / 1000.0], Color("ff8a80"))
+		return false
+	if p.control == "remote":   # another player online: they explore it on their own computer
+		s.claimed = p
+		return true
+	if p != me:
 		return false
 	sv_enter(p, s)
 	return true
@@ -76,11 +81,11 @@ func sv_enter(p: Planet, s: Satellite) -> void:
 
 func sv_build(s: Satellite) -> void:
 	var n_rooms: int = [4, 5, 3][s.style % 3]
-	var cells: Array = [Vector2i(0, rng.randi_range(0, 1))]
+	var cells: Array = [Vector2i(0, vrng.randi_range(0, 1))]
 	var links: Array = []
 	while cells.size() < n_rooms:
 		# grow from the newest room most of the time, sometimes branch from an older one
-		var from: Vector2i = cells[cells.size() - 1] if rng.randf() < 0.7 else cells[rng.randi() % cells.size()]
+		var from: Vector2i = cells[cells.size() - 1] if vrng.randf() < 0.7 else cells[vrng.randi() % cells.size()]
 		var free: Array = []
 		for dv in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var c: Vector2i = from + dv
@@ -88,14 +93,14 @@ func sv_build(s: Satellite) -> void:
 				free.append(c)
 		if free.is_empty():
 			continue
-		var nc: Vector2i = free[rng.randi() % free.size()]
+		var nc: Vector2i = free[vrng.randi() % free.size()]
 		links.append([cells.find(from), cells.size()])
 		cells.append(nc)
 	# sometimes an extra door makes a loop
 	for i in cells.size():
 		for j in range(i + 1, cells.size()):
 			var dd: Vector2i = (cells[i] as Vector2i) - (cells[j] as Vector2i)
-			if absi(dd.x) + absi(dd.y) == 1 and not (links.has([i, j]) or links.has([j, i])) and rng.randf() < 0.35:
+			if absi(dd.x) + absi(dd.y) == 1 and not (links.has([i, j]) or links.has([j, i])) and vrng.randf() < 0.35:
 				links.append([i, j])
 	var rooms: Array = []
 	for c in cells:
@@ -112,17 +117,17 @@ func sv_build(s: Satellite) -> void:
 	for l in links:
 		var ca: Vector2i = cells[l[0]]
 		var cb: Vector2i = cells[l[1]]
-		var d := {"a": int(l[0]), "b": int(l[1]), "blocked": rng.randf() < 0.65}
+		var d := {"a": int(l[0]), "b": int(l[1]), "blocked": vrng.randf() < 0.65}
 		if ca.y == cb.y:   # side by side: the wall between them is vertical
 			d["vert"] = true
-			d["c"] = Vector2(maxi(ca.x, cb.x) * SV_CELL.x, ca.y * SV_CELL.y + rng.randf_range(110.0, SV_CELL.y - 110.0))
+			d["c"] = Vector2(maxi(ca.x, cb.x) * SV_CELL.x, ca.y * SV_CELL.y + vrng.randf_range(110.0, SV_CELL.y - 110.0))
 		else:
 			d["vert"] = false
-			d["c"] = Vector2(ca.x * SV_CELL.x + rng.randf_range(120.0, SV_CELL.x - 120.0), maxi(ca.y, cb.y) * SV_CELL.y)
+			d["c"] = Vector2(ca.x * SV_CELL.x + vrng.randf_range(120.0, SV_CELL.x - 120.0), maxi(ca.y, cb.y) * SV_CELL.y)
 		doors.append(d)
 	# always at least one covered doorway
 	if not doors.is_empty() and not doors.any(func(x): return x["blocked"]):
-		doors[rng.randi() % doors.size()]["blocked"] = true
+		doors[vrng.randi() % doors.size()]["blocked"] = true
 	salv["doors"] = doors
 	sv_build_walls()
 
@@ -145,19 +150,19 @@ func sv_build(s: Satellite) -> void:
 		if i == last and rooms.size() > 1:
 			boxes.append(sv_make_box("vault", sv_wall_spot(room, 54.0), s))
 		else:
-			for k in (2 if rng.randf() < 0.4 else 1):
+			for k in (2 if vrng.randf() < 0.4 else 1):
 				boxes.append(sv_make_box("locker", sv_wall_spot(room, 38.0), s))
-		for k in rng.randi_range(4, 6):
-			var metal := rng.randf() < 0.3
+		for k in vrng.randi_range(4, 6):
+			var metal := vrng.randf() < 0.3
 			var pos := sv_free_spot(room, 64.0)
 			if pos == Vector2.INF:
 				continue
-			var sz := Vector2.ONE * (rng.randf_range(78.0, 90.0) if metal else rng.randf_range(54.0, 68.0))
+			var sz := Vector2.ONE * (vrng.randf_range(78.0, 90.0) if metal else vrng.randf_range(54.0, 68.0))
 			# wooden boxes have it inside, metal ones sometimes stand on top of it
-			var hide := sv_loot_item(pos) if rng.randf() < (0.35 if metal else 0.7) else {}
+			var hide := sv_loot_item(pos) if vrng.randf() < (0.35 if metal else 0.7) else {}
 			objs.append({"k": "metal" if metal else "wood", "pos": pos, "home": pos, "size": sz, "hide": hide,
 				"hp": 0 if metal else SV_WOOD_HP, "hurt": 0.0})
-		if i > 0 and rng.randf() < 0.6:
+		if i > 0 and vrng.randf() < 0.6:
 			vents.append({"pos": sv_wall_spot(room, 26.0), "t": 0.0})
 	if vents.is_empty() and rooms.size() > 1:
 		vents.append({"pos": sv_wall_spot(rooms[last], 26.0), "t": 0.0})
@@ -207,7 +212,7 @@ func sv_spot_ok(pos: Vector2, gap: float, deep := 226.0) -> bool:
 ## A random free spot in a room, or Vector2.INF if the room is full.
 func sv_free_spot(room: Rect2, margin: float) -> Vector2:
 	for attempt in 40:
-		var pos := Vector2(rng.randf_range(room.position.x + margin, room.end.x - margin), rng.randf_range(room.position.y + margin, room.end.y - margin))
+		var pos := Vector2(vrng.randf_range(room.position.x + margin, room.end.x - margin), vrng.randf_range(room.position.y + margin, room.end.y - margin))
 		if sv_spot_ok(pos, 105.0):
 			return pos
 	return Vector2.INF
@@ -217,8 +222,8 @@ func sv_free_spot(room: Rect2, margin: float) -> Vector2:
 func sv_wall_spot(room: Rect2, inset: float) -> Vector2:
 	var pos := room.get_center()
 	for attempt in 120:
-		var f := rng.randf_range(0.15, 0.85)
-		match rng.randi() % 4:
+		var f := vrng.randf_range(0.15, 0.85)
+		match vrng.randi() % 4:
 			0: pos = Vector2(lerpf(room.position.x, room.end.x, f), room.position.y + inset)
 			1: pos = Vector2(lerpf(room.position.x, room.end.x, f), room.end.y - inset)
 			2: pos = Vector2(room.position.x + inset, lerpf(room.position.y, room.end.y, f))
@@ -240,11 +245,11 @@ func sv_make_box(kind: String, pos: Vector2, s: Satellite) -> Dictionary:
 					loot.append({"m": pair[0], "n": int(pair[1])})
 		else:
 			loot.append({"m": "energy", "n": 150})
-		loot.append({"m": "alloy", "n": rng.randi_range(1, 2)})
-		loot.append({"m": "gold", "n": rng.randi_range(1, 3)})
-		loot.append({"m": "crystal", "n": rng.randi_range(1, 3)})
+		loot.append({"m": "alloy", "n": vrng.randi_range(1, 2)})
+		loot.append({"m": "gold", "n": vrng.randi_range(1, 3)})
+		loot.append({"m": "crystal", "n": vrng.randi_range(1, 3)})
 	else:
-		for k in rng.randi_range(2, 3):
+		for k in vrng.randi_range(2, 3):
 			loot.append(sv_roll_loot())
 	return {"k": kind, "pos": pos, "open": 0.0, "opening": false, "done": false, "loot": loot,
 		"time": 2.0 if kind == "vault" else 0.8}
@@ -252,20 +257,20 @@ func sv_make_box(kind: String, pos: Vector2, s: Satellite) -> Dictionary:
 
 ## One random thing found in a box or under a crate.
 func sv_roll_loot() -> Dictionary:
-	var r := rng.randf()
+	var r := vrng.randf()
 	if r < 0.38:
-		return {"m": "metal", "n": rng.randi_range(2, 4)}
+		return {"m": "metal", "n": vrng.randi_range(2, 4)}
 	elif r < 0.6:
-		return {"m": "copper", "n": rng.randi_range(1, 3)}
+		return {"m": "copper", "n": vrng.randi_range(1, 3)}
 	elif r < 0.75:
-		return {"m": "crystal", "n": rng.randi_range(1, 2)}
+		return {"m": "crystal", "n": vrng.randi_range(1, 2)}
 	elif r < 0.85:
-		return {"m": "gold", "n": rng.randi_range(1, 2)}
+		return {"m": "gold", "n": vrng.randi_range(1, 2)}
 	elif r < 0.9:
 		return {"m": "alloy", "n": 1}
 	elif r < 0.97:
-		return {"m": "energy", "n": rng.randi_range(40, 90)}
-	return {"m": "food", "n": rng.randi_range(20, 40)}
+		return {"m": "energy", "n": vrng.randi_range(40, 90)}
+	return {"m": "food", "n": vrng.randi_range(20, 40)}
 
 
 func sv_loot_item(pos: Vector2) -> Dictionary:
@@ -594,8 +599,8 @@ func sv_hit_enemy(e: Dictionary, dir: Vector2) -> void:
 		salv["enemies"].erase(e)
 		salv["kills"] = int(salv["kills"]) + 1
 		sv_sparks(ep, Color("ffab40"), 18)
-		if rng.randf() < 0.35:
-			salv["pickups"].append({"m": "metal" if rng.randf() < 0.6 else "copper", "n": 1, "pos": ep, "vel": Vector2.from_angle(rng.randf() * TAU) * 120.0, "t": 0.0})
+		if vrng.randf() < 0.35:
+			salv["pickups"].append({"m": "metal" if vrng.randf() < 0.6 else "copper", "n": 1, "pos": ep, "vel": Vector2.from_angle(vrng.randf() * TAU) * 120.0, "t": 0.0})
 
 
 func sv_hit_wood(o: Dictionary, at: Vector2) -> void:
@@ -656,7 +661,7 @@ func sv_request_leave() -> void:
 
 func sv_sparks(pos: Vector2, col: Color, n: int) -> void:
 	for i in n:
-		salv["sfx"].append({"pos": pos, "vel": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(60.0, 260.0), "life": rng.randf_range(0.3, 0.7), "col": col})
+		salv["sfx"].append({"pos": pos, "vel": Vector2.from_angle(vrng.randf() * TAU) * vrng.randf_range(60.0, 260.0), "life": vrng.randf_range(0.3, 0.7), "col": col})
 
 
 # ---------------------------------------------------------------------
@@ -721,8 +726,8 @@ func sv_update(delta: float) -> void:
 			o["pos"] = sv_move(op, (o["size"] as Vector2) * 0.5, mv, solids)
 			if op.distance_to(o["pos"]) > 0.3:
 				salv["nav_dirty"] = true
-				if rng.randf() < delta * 12.0:
-					sv_sparks(op + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20)), Color(0.7, 0.7, 0.75), 1)
+				if vrng.randf() < delta * 12.0:
+					sv_sparks(op + Vector2(vrng.randf_range(-20, 20), vrng.randf_range(-20, 20)), Color(0.7, 0.7, 0.75), 1)
 		# a box moved off its spot shows what was hidden underneath
 		var hide: Dictionary = o["hide"]
 		if not hide.is_empty() and (o["pos"] as Vector2).distance_to(o["home"]) > (o["size"] as Vector2).x * 0.75:
@@ -749,7 +754,7 @@ func sv_update(delta: float) -> void:
 				for it in b["loot"]:
 					var item: Dictionary = (it as Dictionary).duplicate()
 					item["pos"] = bp
-					item["vel"] = out.rotated(rng.randf_range(-0.9, 0.9)) * rng.randf_range(140.0, 260.0)
+					item["vel"] = out.rotated(vrng.randf_range(-0.9, 0.9)) * vrng.randf_range(140.0, 260.0)
 					item["t"] = 0.0
 					salv["pickups"].append(item)
 				sv_sparks(bp, Color("fff59d"), 16)
@@ -809,18 +814,18 @@ func sv_update_enemies(delta: float, yp: Vector2) -> void:
 	salv["spawn_t"] = float(salv["spawn_t"]) - delta
 	var t_in := float(salv["t"])
 	if float(salv["spawn_t"]) <= 0.0:
-		salv["spawn_t"] = maxf(3.0, 9.0 - t_in * 0.05) * rng.randf_range(0.8, 1.2)
+		salv["spawn_t"] = maxf(3.0, 9.0 - t_in * 0.05) * vrng.randf_range(0.8, 1.2)
 		if enemies.size() < 4 + int(t_in / 35.0):
 			var at: Vector2 = salv["airlock"] + Vector2(40, 0)
 			var vents: Array = salv["vents"]
-			if not vents.is_empty() and rng.randf() < 0.75:
-				var v: Dictionary = vents[rng.randi() % vents.size()]
+			if not vents.is_empty() and vrng.randf() < 0.75:
+				var v: Dictionary = vents[vrng.randi() % vents.size()]
 				at = v["pos"]
 				v["t"] = 1.0
-			var drone := rng.randf() < 0.25 + minf(0.25, t_in / 400.0)
+			var drone := vrng.randf() < 0.25 + minf(0.25, t_in / 400.0)
 			enemies.append({"k": "drone" if drone else "mite", "pos": at, "hp": 4.0 if drone else 2.0,
 				"r": 22.0 if drone else 16.0, "spd": 95.0 if drone else 150.0, "dmg": 16.0 if drone else 10.0,
-				"path": [], "repath": 0.0, "hurt": 0.0, "anim": rng.randf() * 10.0, "born": 0.6, "face": 0.0})
+				"path": [], "repath": 0.0, "hurt": 0.0, "anim": vrng.randf() * 10.0, "born": 0.6, "face": 0.0})
 	for v in salv["vents"]:
 		v["t"] = maxf(0.0, float(v["t"]) - delta)
 
@@ -890,33 +895,47 @@ func sv_leave(why: String) -> void:
 
 
 func sv_finish() -> void:
-	var p: Planet = salv["p"]
 	var s: Satellite = salv["sat"]
 	var bag: Dictionary = salv["bag"]
 	var got := {}
-	var parts: Array = []
 	for m in MAT_ORDER:
 		if int(bag.get(m, 0)) > 0:
 			got[m] = int(bag[m])
-			parts.append("+%d %s" % [int(bag[m]), MATS[m]["name"]])
-	add_mats(p, got)
-	if int(bag.get("energy", 0)) > 0:
-		p.energy += int(bag["energy"])
-		parts.append("+%d energy" % int(bag["energy"]))
-	if int(bag.get("food", 0)) > 0:
-		p.food += int(bag["food"])
-		parts.append("+%d food" % int(bag["food"]))
-	s.explored = true
-	if p == me:
-		my_sats += 1
-	s.claimed = null
 	var why: String = salv["end"]
 	if sv_auto:
 		print("SAT finished: ", why, "  bag ", bag, "  tech ", salv["bag_tech"], "  kills ", salv["kills"], "  time %.0fs" % float(salv["t"]))
-	var techs: Array = salv["bag_tech"]
+	var techs: Array = (salv["bag_tech"] as Array).duplicate()
+	if salv["p"] == me:
+		my_sats += 1
 	salv = {}
-	for id in techs:
-		apply_loot(p, "tech:" + str(id))
+	# what you found is added through act(), so online every computer adds it at the same moment
+	act(["sv_done", s.uid if s != null else 0, got, int(bag.get("energy", 0)), int(bag.get("food", 0)), techs, why])
+
+
+## Add what a player brought home from a satellite (from act(["sv_done", ...])).
+func sv_apply(p: Planet, s: Satellite, got: Dictionary, energy: int, food: int, techs: Array, why: String) -> void:
+	if p == null:
+		return
+	var gain := {}
+	var parts: Array = []
+	for m in MAT_ORDER:
+		if int(got.get(m, 0)) > 0:
+			gain[m] = int(got[m])
+			parts.append("+%d %s" % [int(got[m]), MATS[m]["name"]])
+	if p.alive:
+		add_mats(p, gain)
+		if energy > 0:
+			p.energy += energy
+			parts.append("+%d energy" % energy)
+		if food > 0:
+			p.food += food
+			parts.append("+%d food" % food)
+	if s != null:
+		s.explored = true
+		s.claimed = null
+	if p.alive:
+		for id in techs:
+			apply_loot(p, "tech:" + str(id))
 	if why == "ok":
 		say(p, "Back home! " + (", ".join(PackedStringArray(parts)) if not parts.is_empty() else "The satellite was empty."), Color("b9f6ca"))
 	else:
@@ -926,9 +945,9 @@ func sv_finish() -> void:
 ## Throw everything away (your planet was destroyed, or the match ended).
 func sv_abort() -> void:
 	var s: Satellite = salv["sat"]
-	if s != null:
-		s.claimed = null
 	salv = {}
+	if s != null:
+		act(["sv_abort", s.uid])
 
 
 # ---------------------------------------------------------------------

@@ -208,9 +208,9 @@ func _input(event: InputEvent) -> void:
 		elif key_is(k, "light"):
 			sv_request_leave()
 		elif key_is(k, "fire"):
-			do_attack(me, not me.firing)
+			act(["fire", not me.firing])
 		elif key_is(k, "repair"):
-			do_repair(me)
+			act(["repair"])
 		elif key_is(k, "target"):
 			cycle_target()
 		return
@@ -231,27 +231,26 @@ func _input(event: InputEvent) -> void:
 	elif shop_open and (key_is(k, "tab_next") or k == KEY_RIGHT):
 		shop_tab = (shop_tab + 1) % SHOP_TABS.size()
 	elif key_is(k, "lane_out") or k == KEY_UP:
-		do_lane(me, 1)
+		act(["lane", 1])
 	elif key_is(k, "lane_in") or k == KEY_DOWN:
-		do_lane(me, -1)
+		act(["lane", -1])
 	elif key_is(k, "shop") or k == KEY_TAB:
 		shop_open = not shop_open
 	elif key_is(k, "fire"):
-		do_attack(me, not me.firing)
+		act(["fire", not me.firing])
 	elif key_is(k, "repair"):
-		do_repair(me)
+		act(["repair"])
 	elif key_is(k, "target"):
 		cycle_target()
 
 
 func shop_buy(id: String) -> void:
-	var was := shop_unlocked(me)
-	if do_buy(me, id):
+	# the shop shows right away whether it worked; the buying itself goes through act()
+	if buy_block(me, id) == "":
 		shop_flash[id] = t
-		if not was and shop_unlocked(me):
-			say(me, "The whole shop is unlocked!", Color("b9f6ca"))
 	else:
 		shop_shake[id] = t
+	act(["buy", id])
 
 
 func over_shop(pos: Vector2) -> bool:
@@ -281,19 +280,19 @@ func click(pos: Vector2) -> void:
 	# hand work: click your Grinder Mill to grind ore, click a rock to mine it
 	var mill = pick_mill(me, wp)
 	if mill != null:
-		do_hand_grind(me, mill)
+		act(["grind", me.buildings.find(mill)])
 		return
 	var rk = pick_rock(wp)
 	if rk != null:
-		do_hand_mine(me, rk)
+		act(["mine", rk.uid])
 		return
 	var sat = pick_sat(wp)
 	if sat != null:
-		do_explore(me, sat)
+		act(["explore", sat.uid])
 		return
 	var o = pick_planet(wp)
 	if o != null and o != me:
-		do_target(me, o)
+		act(["target", o.id])
 
 
 func pick_sat(wp: Vector2):
@@ -442,7 +441,10 @@ func press(id: String, arg) -> void:
 			save_settings()
 		"play":
 			save_settings()
+			net_stop()
 			start_match()
+		"to_lobby":
+			go_to_menu(not lobby.room.is_empty())
 		"menu":
 			go_to_menu()
 		"resume":
@@ -459,17 +461,17 @@ func press(id: String, arg) -> void:
 			shop_tab = int(shop_item(str(arg))["tab"])
 			shop_flash[str(arg)] = t
 		"lane_out":
-			do_lane(me, 1)
+			act(["lane", 1])
 		"lane_in":
-			do_lane(me, -1)
+			act(["lane", -1])
 		"attack":
-			do_attack(me, not me.firing)
+			act(["fire", not me.firing])
 		"repair":
-			do_repair(me)
+			act(["repair"])
 		"target":
 			for p in planets:
 				if p.id == int(arg):
-					do_target(me, p)
+					act(["target", p.id])
 		"sv_leave":
 			if inside_active():
 				sv_request_leave()
@@ -488,13 +490,20 @@ func cycle_target() -> void:
 		say(me, "No planets in range", Color(1, 1, 1, 0.8))
 		return
 	var i := opts.find(me.target)
-	do_target(me, opts[(i + 1) % opts.size()])
+	act(["target", opts[(i + 1) % opts.size()].id])
 
 
 
-func go_to_menu() -> void:
+## keep_room: stay in the online lobby you are in (after a match).
+func go_to_menu(keep_room := false) -> void:
+	if keep_room:
+		net_stop()
+		lobby.again()
+	elif net_on or not lobby.room.is_empty():   # leaving an online match: leave its room too
+		net_stop()
+		lobby.leave()
 	state = "menu"
-	menu_open("main")
+	menu_open("lobby" if keep_room else "main")
 	paused = false
 	shop_open = false
 	planets.clear()

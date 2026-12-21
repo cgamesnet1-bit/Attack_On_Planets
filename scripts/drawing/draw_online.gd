@@ -879,6 +879,7 @@ func menu_net_update(delta: float) -> void:
 	lobby.poll(delta)
 	mn_note_t = maxf(0.0, mn_note_t - delta)
 	mn_bind_note_t = maxf(0.0, mn_bind_note_t - delta)
+	net_update()
 	if mn_bind != "" and (state != "menu" or menu_page != "settings" or set_tab != 3):
 		mn_bind = ""
 	if state != "menu":
@@ -905,23 +906,48 @@ func menu_net_update(delta: float) -> void:
 			save_settings()
 
 
-## The host pressed START. Online matches are the next step, so for now everyone plays the
-## lobby's settings against bots.
+## The host pressed START: everyone builds the same match from the room and the seed.
 func start_from_lobby(room: Dictionary) -> void:
 	var keep := [n_players, len_idx, difficulty, my_pick]
-	n_players = clampi(int(room.get("max", 6)), MIN_PLAYERS, MAX_PLAYERS)
-	len_idx = clampi(int(room.get("len", 1)), 0, MATCH_LENGTHS.size() - 1)
-	difficulty = clampi(int(room.get("diff", 1)), 0, DIFFS.size() - 1)
-	var mine: Dictionary = lobby.me_in_room()
-	my_pick = clampi(int(mine.get("planet", my_pick)), 0, NAMES.size() - 1)
-	lobby.leave()
-	start_match()
+	net_start(room, lobby.started_seed, lobby.my_id)
 	n_players = keep[0]
 	len_idx = keep[1]
 	difficulty = keep[2]
 	my_pick = keep[3]
 	if me != null:
-		say(me, "Online matches are coming soon! For now, the other planets are played by bots.", Color("80d8ff"))
+		say(me, "The match has started! Click the floating rocks near your planet to mine ore.", Color("b9f6ca"))
+
+
+## During an online match: pass the host's turns and the players' actions on, and notice who left.
+func net_update() -> void:
+	if not net_on and lobby.started.is_empty():
+		lobby.take_game_msgs()
+		return
+	if not net_on:
+		return
+	for gm in lobby.take_game_msgs():
+		net_receive(str(gm[0]), gm[1])
+	if state != "playing":
+		return
+	var room: Dictionary = lobby.room
+	if lobby.status != "online" or room.is_empty():
+		net_go_offline("Lost the connection to the server. The other players' planets are bots now.")
+		net_match = false
+		return
+	if str(room.get("host", "")) != net_host_id:
+		net_go_offline("The host left the match. The other players' planets are bots now.")
+		return
+	if net_host:
+		var here := {}
+		for p in room.get("players", []):
+			here[str(p["id"])] = true
+		for lid in net_seat_ids.keys():
+			if not here.has(lid) and lid != lobby.my_id:
+				net_player_gone(lid)
+
+
+func net_send(d: Dictionary) -> void:
+	lobby.send_game(d)
 
 
 func draw_menu_extra(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:

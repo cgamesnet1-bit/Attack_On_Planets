@@ -20,7 +20,9 @@ func draw_hud(ci: CanvasItem) -> void:
 		draw_salvage(ci, size, u)
 		if paused:
 			ci.draw_rect(screen, Color(0, 0, 0, 0.6))
-			ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "PAUSED", int(56 * u), Color.WHITE)
+			ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "MENU" if net_on else "PAUSED", int(56 * u), Color.WHITE)
+			if net_on:
+				ctext(ci, Vector2(size.x / 2.0, size.y * 0.42), "Online matches keep going while this is open.", int(16 * u), Color(1, 1, 1, 0.7))
 			button(ci, Rect2(size.x / 2.0 - 160 * u, size.y * 0.46, 150 * u, 50 * u), "Resume", "resume", null, true, Color("66bb6a"), int(18 * u))
 			button(ci, Rect2(size.x / 2.0 + 10 * u, size.y * 0.46, 150 * u, 50 * u), "Quit to menu", "menu", null, true, Color("ef5350"), int(18 * u))
 		return
@@ -42,9 +44,9 @@ func draw_hud(ci: CanvasItem) -> void:
 				# the watched planet fills the view and its name is in the stats panel
 				pass
 			else:
-				var tag := ""
+				var tag: String = " · " + o.player if o.control == "remote" and o.player != "" else ""
 				if me != null and me.target == o:
-					tag = "  [TARGET]"
+					tag += "  [TARGET]"
 				var nw := font.get_string_size(o.name + tag, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * u)).x + 20 * u
 				var nr := Rect2(sp.x - maxf(nw, 110 * u) / 2.0, ly - 19 * u, maxf(nw, 110 * u), 36 * u)
 				ci.draw_rect(Rect2(nr.position + Vector2(2, 3), nr.size), Color(0, 0, 0, 0.45))
@@ -151,7 +153,9 @@ func draw_hud(ci: CanvasItem) -> void:
 		draw_results(ci, size, u)
 	elif paused:
 		ci.draw_rect(screen, Color(0, 0, 0, 0.6))
-		ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "PAUSED", int(56 * u), Color.WHITE)
+		ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "MENU" if net_on else "PAUSED", int(56 * u), Color.WHITE)
+		if net_on:
+			ctext(ci, Vector2(size.x / 2.0, size.y * 0.42), "Online matches keep going while this is open.", int(16 * u), Color(1, 1, 1, 0.7))
 		button(ci, Rect2(size.x / 2.0 - 160 * u, size.y * 0.46, 150 * u, 50 * u), "Resume", "resume", null, true, Color("66bb6a"), int(18 * u))
 		button(ci, Rect2(size.x / 2.0 + 10 * u, size.y * 0.46, 150 * u, 50 * u), "Quit to menu", "menu", null, true, Color("ef5350"), int(18 * u))
 	elif me != null and not me.alive and not dead_seen:
@@ -420,7 +424,12 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 			ui_buttons.append({"r": row, "id": "target", "arg": o.id, "on": true})
 		var a := 1.0 if o.alive else 0.35
 		ci.draw_circle(Vector2(rx + 14 * u, y - 5 * u), 6 * u, Color(o.color, a))
+		# other players show their own name (the dot is their planet's color), cut short to fit beside the bar
 		var nm: String = o.name + (" (you)" if o == me else "")
+		if o.control == "remote" and o.player != "":
+			nm = o.player
+			while nm.length() > 3 and font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u)).x > 80 * u:
+				nm = nm.trim_suffix("…").left(-1) + "…"
 		if me != null and me.target == o:
 			nm += " *"
 		text(ci, Vector2(rx + 26 * u, y), nm, int(13 * u), Color(1, 1, 1, a))
@@ -538,13 +547,16 @@ func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
 	for i in ranked.size():
 		var p: Planet = ranked[i]
 		ci.draw_circle(Vector2(mx - 300 * u, y - 8 * u), 12 * u, p.color)
-		text(ci, Vector2(mx - 276 * u, y), "%d.  %s%s" % [i + 1, p.name, " (you)" if p == me else ""], int(22 * u), Color.WHITE)
+		text(ci, Vector2(mx - 276 * u, y), "%d.  %s%s" % [i + 1, p.name, " (you)" if p == me else (" · " + p.player if p.player != "" else "")], int(22 * u), Color.WHITE)
 		var info := "destroyed by %s" % p.killed_by
 		if p.alive:
 			info = "Power %d   Kills %d   Tech %d" % [power(p), p.kills, p.tech.size()]
 		text(ci, Vector2(mx + 20 * u, y), info, int(17 * u), Color(1, 1, 1, 0.75) if p.alive else Color(1, 0.6, 0.6, 0.7))
 		y += 38 * u
-	button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Play again", "play", null, true, Color("66bb6a"), int(18 * u))
+	if net_match:
+		button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Back to lobby", "to_lobby", null, true, Color("66bb6a"), int(18 * u))
+	else:
+		button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Play again", "play", null, true, Color("66bb6a"), int(18 * u))
 	button(ci, Rect2(mx + 10 * u, y + 20 * u, 160 * u, 50 * u), "Main menu", "menu", null, true, Color("5c6bc0"), int(18 * u))
 
 

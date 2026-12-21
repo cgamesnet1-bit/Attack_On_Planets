@@ -4,7 +4,8 @@ extends RefCounted
 var id: int = 0
 var name: String = ""
 var color: Color = Color.WHITE
-var control: String = "bot"      # "human" or "bot" (later: online players)
+var control: String = "bot"      # "human" (you), "remote" (another player online) or "bot"
+var player: String = ""          # the online player's name
 var alive: bool = true
 var lane: int = 0
 var target_lane: int = 0

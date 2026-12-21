@@ -21,10 +21,10 @@ extends SceneTree
 ## Messages to a player:
 ##   welcome {id, motd, ver}  rooms {list}  room {room}  left {why}  started {room}  error {msg}  ping
 
-const VERSION := 1
+const VERSION := 2          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
 const MAX_ROOMS := 60
 const MAX_CLIENTS := 400
-const MAX_MSG := 4096
+const MAX_MSG := 16384
 const N_PLANETS := 8
 const MOTD := "Welcome to Attack On Planets!"
 
@@ -49,6 +49,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	print("Lobby server listening on port ", port)
+	Engine.max_fps = 240   # plenty for passing messages on, without using a whole CPU
 
 
 func _process(delta: float) -> bool:
@@ -109,7 +110,7 @@ func _process(delta: float) -> bool:
 func send(id: String, msg: Dictionary) -> void:
 	var c = clients.get(id)
 	if c != null and (c["ws"] as WebSocketPeer).get_ready_state() == WebSocketPeer.STATE_OPEN:
-		(c["ws"] as WebSocketPeer).send_text(JSON.stringify(msg))
+		(c["ws"] as WebSocketPeer).send_text(JSON.stringify(msg, "", false, true))
 
 
 func handle(id: String, m: Dictionary) -> void:
@@ -119,6 +120,7 @@ func handle(id: String, m: Dictionary) -> void:
 			c["name"] = clean_name(m.get("name", "Player"))
 			c["planet"] = clampi(int(m.get("planet", 0)), 0, N_PLANETS - 1)
 			c["hello"] = true
+			c["ver"] = int(m.get("ver", 1))
 			send(id, {"t": "welcome", "id": id, "motd": MOTD, "ver": VERSION})
 			send(id, {"t": "rooms", "list": room_list()})
 		"list":
@@ -135,6 +137,8 @@ func handle(id: String, m: Dictionary) -> void:
 		"host":
 			if not c["hello"]:
 				return
+			if too_old(id):
+				return
 			leave(id, "")
 			if rooms.size() >= MAX_ROOMS:
 				send(id, {"t": "error", "msg": "The server is full of games right now. Try again soon."})
@@ -149,6 +153,8 @@ func handle(id: String, m: Dictionary) -> void:
 			rooms[rid] = room
 			add_player(rid, id)
 		"join":
+			if too_old(id):
+				return
 			var rid := str(m.get("id", ""))
 			if not rooms.has(rid):
 				send(id, {"t": "error", "msg": "That game is gone."})
@@ -184,6 +190,27 @@ func handle(id: String, m: Dictionary) -> void:
 			var who := str(m.get("id", ""))
 			if rid != "" and rooms[rid]["host"] == id and who != id and find_player(rooms[rid], who) != null:
 				leave(who, "The host removed you from the game.")
+		"g":   # match messages: the host's go to every other player, a player's go to the host
+			var rid: String = c["room"]
+			if rid == "" or rooms[rid]["state"] != "playing":
+				return
+			var room: Dictionary = rooms[rid]
+			var out := {"t": "g", "from": id, "d": m.get("d")}
+			if room["host"] == id:
+				for p in room["players"]:
+					if str(p["id"]) != id:
+						send(str(p["id"]), out)
+			else:
+				send(str(room["host"]), out)
+		"again":   # the match is over and somebody went back to the lobby: open the room for the next one
+			var rid: String = c["room"]
+			if rid != "" and rooms[rid]["state"] == "playing":
+				rooms[rid]["state"] = "waiting"
+				for p in rooms[rid]["players"]:
+					p["ready"] = false
+				room_changed(rid)
+		"pong":
+			pass
 		"start":
 			var rid: String = c["room"]
 			if rid == "" or rooms[rid]["host"] != id:
@@ -194,9 +221,18 @@ func handle(id: String, m: Dictionary) -> void:
 					send(id, {"t": "error", "msg": "Wait until everyone is ready."})
 					return
 			room["state"] = "playing"
+			var seed_n := randi() % 2000000000 + 1
 			for p in room["players"]:
-				send(str(p["id"]), {"t": "started", "room": public_room(room)})
+				send(str(p["id"]), {"t": "started", "room": public_room(room), "seed": seed_n})
 			dirty_list = true
+
+
+## Every player in a match runs the same simulation, so everyone needs the same version of the game.
+func too_old(id: String) -> bool:
+	if int(clients[id].get("ver", 1)) == VERSION:
+		return false
+	send(id, {"t": "error", "msg": "Your game is a different version. Everyone needs the newest one to play online."})
+	return true
 
 
 func apply_settings(room: Dictionary, s) -> void:

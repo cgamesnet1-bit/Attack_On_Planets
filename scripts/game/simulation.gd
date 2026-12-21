@@ -38,7 +38,7 @@ func update_camera(delta: float) -> void:
 	if watch == null:
 		return
 	shake = maxf(0.0, shake - delta * 18.0)
-	var jitter := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * (1.0 if opt_shake else 0.0)
+	var jitter := Vector2(vrng.randf_range(-1, 1), vrng.randf_range(-1, 1)) * shake * (1.0 if opt_shake else 0.0)
 	cam.position = cam.position.lerp(watch.pos, 1.0 - exp(-10.0 * delta)) + jitter
 	cam.rotation = lerp_angle(cam.rotation, watch.theta + PI / 2.0, 1.0 - exp(-5.0 * delta))
 	var z := lerpf(cam.zoom.x, zoom_goal, 1.0 - exp(-8.0 * delta))
@@ -46,7 +46,18 @@ func update_camera(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if state != "playing" or paused:
+	net_frame(delta)
+
+
+## Runs the match one step. Online matches (netplay.gd) decide when each step may run.
+func net_frame(delta: float) -> void:
+	sim_step(delta)
+
+
+## One step of the match (1/60 of a second). Online, every computer runs exactly the same steps,
+## so nothing here may depend on the screen, the mouse or which planet is yours.
+func sim_step(delta: float) -> void:
+	if state != "playing" or (paused and not net_on):
 		return
 	clock += delta
 	match_t -= delta
@@ -297,7 +308,7 @@ func update_worker(p: Planet, w: Worker, delta: float, work: float) -> void:
 					var gain: float = w.v * (DIFF_INCOME[difficulty] if p.control == "bot" else 1.0)
 					p.energy += gain
 					p.pending_e += gain
-					if p == watch and rng.randf() < 0.5:
+					if p == watch and vrng.randf() < 0.5:
 						add_smoke(bpoint(p, b, Vector2(-14, -54)), Color(0.55, 0.55, 0.6), 18.0)
 			elif not p.ore.is_empty():
 				w.v = float(p.ore.pop_front())
