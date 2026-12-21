@@ -197,7 +197,7 @@ func _input(event: InputEvent) -> void:
 		cam_off = Vector2.ZERO
 	if paused or not can_control():
 		return
-	# the arrow keys, Tab and 1-4 always work too
+	# the arrow keys and Tab always work too
 	var buys := ["buy1", "buy2", "buy3", "buy4", "buy5"]
 	var row := -1
 	for i in buys.size():
@@ -207,8 +207,6 @@ func _input(event: InputEvent) -> void:
 		var items := shop_items(shop_tab)
 		if row < items.size():
 			shop_buy(items[row]["id"])
-	elif shop_open and k >= KEY_1 and k <= KEY_4:
-		shop_tab = k - KEY_1
 	elif shop_open and (key_is(k, "tab_prev") or k == KEY_LEFT):
 		shop_tab = (shop_tab + SHOP_TABS.size() - 1) % SHOP_TABS.size()
 	elif shop_open and (key_is(k, "tab_next") or k == KEY_RIGHT):
@@ -217,15 +215,6 @@ func _input(event: InputEvent) -> void:
 		act(["lane", 1])
 	elif key_is(k, "lane_in") or k == KEY_DOWN:
 		act(["lane", -1])
-	elif key_is(k, "explore"):
-		if sat_sel != 0:
-			sat_sel = 0
-		else:
-			step_sat(0)
-	elif sat_sel != 0 and key_is(k, "sat_prev"):
-		step_sat(-1)
-	elif sat_sel != 0 and key_is(k, "sat_next"):
-		step_sat(1)
 	elif key_is(k, "shop") or k == KEY_TAB:
 		shop_open = not shop_open
 		sat_sel = 0
@@ -294,7 +283,7 @@ func open_sat(uid: int) -> void:
 	shop_open = false
 
 
-## The explore window: dir 0 opens the closest free satellite, 1 and -1 go to the next and previous one (by distance).
+## The arrows in the explore window: 1 and -1 go to the next and previous one (by distance).
 func step_sat(dir: int) -> void:
 	var list: Array = sats.filter(func(s): return not s.explored and (s.claimed == null or s.uid == sat_sel))
 	if list.is_empty():

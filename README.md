@@ -70,23 +70,23 @@ Play wakes it up, which can take up to a minute; the game shows "Waking up the s
 
 ## Controls
 These are the starting keys. Every keyboard key can be changed in Settings > Controls (saved in `settings.cfg`
-under `[keys]`). The arrow keys, Tab, 1-4 and Esc always work as well.
+under `[keys]`). The arrow keys, Tab and Esc always work as well.
 
 | Key | What it does |
 |---|---|
 | W / Up | Move one lane **out** (away from the sun). Costs 40 energy. |
 | S / Down | Move one lane **in** (toward the sun). Costs 40 energy. |
-| Hold A or D (or Left / Right) for 2 seconds | Boost **left** or **right** along your lane. Costs 50 energy. Not while the shop is open. |
+| Hold A or D (or Left / Right) for 2 seconds | Boost **left** or **right** along your lane. Costs 50 energy. |
 | B / Tab | Open or close the shop (the button in the bottom-right corner). |
-| 1–4, A / D | In the shop: switch tabs. |
-| Z X C V N | In the shop: buy item 1 to 5 of the open tab. |
+| Q / E (or Left / Right) | In the shop: previous or next tab. |
+| 1 2 3 4 5 | In the shop: buy item 1 to 5 of the open tab. |
 | Click a planet or its edge arrow | Target that planet. |
 | T | Target the next planet in range. |
 | F | Start or stop firing at your target. |
 | R | Repair your planet. Costs energy. Not possible while you are under fire. |
 | Click a floating rock | Mine it by hand (it must be inside the dashed circle). 3 clicks break off a chunk. |
 | Click a Grinder Mill | Grind ore by hand. 4 clicks turn one ore into energy. |
-| Click a satellite (also on the round map), or E | Open the explore window. Q and G step through the satellites. |
+| Click a satellite (also on the round map) | Open the explore window. Its < and > buttons step through the satellites. |
 | Mouse wheel / + / − | Zoom in or out. |
 | Hold the middle mouse button | Move the camera around. Space goes back to your planet. |
 | Esc | Pause, or close the shop. |

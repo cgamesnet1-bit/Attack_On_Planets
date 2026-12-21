@@ -507,24 +507,18 @@ const KEY_ACTIONS := [
 	["boost_left", "Hold: boost left", KEY_A], ["boost_right", "Hold: boost right", KEY_D],
 	["target", "Next target in range", KEY_T], ["fire", "Start / stop firing", KEY_F],
 	["repair", "Repair", KEY_R], ["zoom_in", "Zoom in", KEY_EQUAL], ["zoom_out", "Zoom out", KEY_MINUS], ["center", "Back to your planet", KEY_SPACE],
-	["explore", "Explore satellites", KEY_E], ["sat_prev", "Previous satellite", KEY_Q], ["sat_next", "Next satellite", KEY_G],
-	["shop", "Open / close the shop", KEY_B], ["tab_prev", "Previous shop tab", KEY_A],
-	["tab_next", "Next shop tab", KEY_D], ["buy1", "Buy item 1", KEY_Z], ["buy2", "Buy item 2", KEY_X],
-	["buy3", "Buy item 3", KEY_C], ["buy4", "Buy item 4", KEY_V], ["buy5", "Buy item 5", KEY_N]]
+	["shop", "Open / close the shop", KEY_B], ["tab_prev", "Previous shop tab", KEY_Q],
+	["tab_next", "Next shop tab", KEY_E], ["buy1", "Buy item 1", KEY_1], ["buy2", "Buy item 2", KEY_2],
+	["buy3", "Buy item 3", KEY_3], ["buy4", "Buy item 4", KEY_4], ["buy5", "Buy item 5", KEY_5]]
+# the default keys changed once: a settings file from before that gets the new ones, unless you had picked your own
+const KEYS_VERSION := 2
+const OLD_KEYS := {"tab_prev": KEY_A, "tab_next": KEY_D, "buy1": KEY_Z, "buy2": KEY_X, "buy3": KEY_C, "buy4": KEY_V, "buy5": KEY_N}
 var keys: Dictionary = {}       # action -> physical keycode
 
 
 func default_keys() -> void:
 	for a in KEY_ACTIONS:
 		keys[a[0]] = a[2]
-
-
-## Can two actions not share a key? Shop keys only work while the shop is open and boosting only
-## while it is closed, so those can.
-func keys_clash(a: String, b: String) -> bool:
-	var shop_a := a.begins_with("tab_") or a.begins_with("buy")
-	var shop_b := b.begins_with("tab_") or b.begins_with("buy")
-	return a != b and not (shop_a and b.begins_with("boost_") or shop_b and a.begins_with("boost_"))
 
 
 ## Is this key the one set for that action?
@@ -543,11 +537,11 @@ func key_name(action: String) -> String:
 	return OS.get_keycode_string(k)
 
 
-## Give an action a new key. Another action that used that key gets this one's old key (if they clash).
+## Give an action a new key. Another action that used that key gets this one's old key.
 func set_key(action: String, k: int) -> void:
 	var old: int = int(keys.get(action, KEY_NONE))
 	for a in KEY_ACTIONS:
-		if keys_clash(a[0], action) and int(keys.get(a[0], KEY_NONE)) == k:
+		if a[0] != action and int(keys.get(a[0], KEY_NONE)) == k:
 			keys[a[0]] = old
 	keys[action] = k
 
@@ -574,12 +568,16 @@ func load_settings() -> void:
 		len_idx = clampi(cf.get_value("match", "length", len_idx), 0, MATCH_LENGTHS.size() - 1)
 		difficulty = clampi(cf.get_value("match", "difficulty", difficulty), 0, DIFFS.size() - 1)
 		my_pick = clampi(cf.get_value("match", "planet", my_pick), 0, NAMES.size() - 1)
+		var old_file: bool = int(cf.get_value("keys", "version", 1)) < KEYS_VERSION
+		var saved := {}   # the keys you had in the settings file
 		for a in KEY_ACTIONS:
-			keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
-		# a new action whose key you already gave to something else starts without a key
+			if cf.has_section_key("keys", a[0]):
+				var k := int(cf.get_value("keys", a[0]))
+				if not (old_file and OLD_KEYS.get(a[0], KEY_NONE) == k):
+					saved[a[0]] = k
+		# an action with a new default key you already gave to something else starts without a key
 		for a in KEY_ACTIONS:
-			if not cf.has_section_key("keys", a[0]) and KEY_ACTIONS.any(func(o): return keys_clash(o[0], a[0]) and cf.has_section_key("keys", o[0]) and keys[o[0]] == a[2]):
-				keys[a[0]] = KEY_NONE
+			keys[a[0]] = saved.get(a[0], KEY_NONE if a[2] in saved.values() else a[2])
 	var rf := ConfigFile.new()
 	if rf.load(RECORDS_FILE) == OK:
 		for k in records.keys():
@@ -614,6 +612,7 @@ func save_settings() -> void:
 	cf.set_value("match", "length", len_idx)
 	cf.set_value("match", "difficulty", difficulty)
 	cf.set_value("match", "planet", my_pick)
+	cf.set_value("keys", "version", KEYS_VERSION)
 	for a in KEY_ACTIONS:
 		cf.set_value("keys", a[0], keys[a[0]])
 	cf.save(SETTINGS_FILE)

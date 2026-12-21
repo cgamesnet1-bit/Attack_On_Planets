@@ -196,7 +196,7 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 		ci.draw_multiline_string(font, Vector2(x + 2 * u, fy + 10 * u), shop_item(hover)["desc"], HORIZONTAL_ALIGNMENT_LEFT, w - 4 * u, int(13 * u), 2, Color(0.85, 0.91, 1.0))
 	else:
 		text(ci, Vector2(x + 2 * u, fy + 10 * u), "Click an item to buy it, or press %s  %s  %s  %s  %s." % [key_name("buy1"), key_name("buy2"), key_name("buy3"), key_name("buy4"), key_name("buy5")], int(12 * u), Color(1, 1, 1, 0.55))
-		text(ci, Vector2(x + 2 * u, fy + 27 * u), "Tabs: 1-4 or A / D.     Close: %s or Esc." % key_name("shop"), int(12 * u), Color(1, 1, 1, 0.55))
+		text(ci, Vector2(x + 2 * u, fy + 27 * u), "Tabs: %s and %s.     Close: %s or Esc." % [key_name("tab_prev"), key_name("tab_next"), key_name("shop")], int(12 * u), Color(1, 1, 1, 0.55))
 
 
 ## Everything you can spend. While the mouse is on an item, its price shows here too.

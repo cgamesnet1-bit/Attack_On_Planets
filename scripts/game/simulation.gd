@@ -28,13 +28,13 @@ func _process(delta: float) -> void:
 
 
 ## Holding a boost key (or the left or right arrow) for BOOST_HOLD seconds makes your planet boost.
-## Keep holding to charge the next one. In the shop these keys switch tabs instead.
+## Keep holding to charge the next one. In the shop the arrows switch tabs instead.
 func update_boost_keys(delta: float) -> void:
 	var dir := 0
-	if can_control() and not paused and not shop_open:
-		if Input.is_physical_key_pressed(int(keys["boost_right"])) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if can_control() and not paused:
+		if Input.is_physical_key_pressed(int(keys["boost_right"])) or not shop_open and Input.is_physical_key_pressed(KEY_RIGHT):
 			dir += 1
-		if Input.is_physical_key_pressed(int(keys["boost_left"])) or Input.is_physical_key_pressed(KEY_LEFT):
+		if Input.is_physical_key_pressed(int(keys["boost_left"])) or not shop_open and Input.is_physical_key_pressed(KEY_LEFT):
 			dir -= 1
 	if dir == 0 or signf(boost_hold) == -dir:
 		boost_hold = 0.0

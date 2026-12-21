@@ -380,7 +380,7 @@ func set_gameplay(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 const CONTROL_GROUPS := [
 	["Your planet", Color("42a5f5"), ["lane_out", "lane_in", "boost_left", "boost_right", "target", "fire", "repair"]],
 	["Shop", Color("ffb300"), ["shop", "tab_prev", "tab_next", "buy1", "buy2", "buy3", "buy4", "buy5"]],
-	["Map and satellites", Color("26a69a"), ["zoom_in", "zoom_out", "center", "explore", "sat_prev", "sat_next"]]]
+	["Camera", Color("26a69a"), ["zoom_in", "zoom_out", "center"]]]
 
 
 func key_label(action: String) -> String:
@@ -431,7 +431,7 @@ func set_controls(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	if mn_bind_note_t > 0.0:
 		text(ci, Vector2(cr.position.x, y + 22 * u), mn_bind_note, int(13 * u), Color(0.6, 1.0, 0.7, minf(1.0, mn_bind_note_t) * fade))
 	y += 52 * u
-	var always := ["Always work too: the arrow keys (change lanes, boost, shop tabs), Tab (shop), 1-4 (shop tabs), Esc (pause).",
+	var always := ["Always work too: the arrow keys (change lanes, boost, shop tabs), Tab (shop), Esc (pause).",
 		"Mouse: click rocks, mills, planets and satellites. Hold the middle button (the wheel) to move the camera."]
 	for s in always:
 		text(ci, Vector2(cr.position.x, y), s, int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
@@ -445,7 +445,7 @@ func bind_key(k: int) -> void:
 	mn_bind = ""
 	if k == KEY_ESCAPE or k == KEY_NONE:
 		return
-	if k in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_1, KEY_2, KEY_3, KEY_4, KEY_KP_ADD, KEY_KP_SUBTRACT]:
+	if k in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_KP_ADD, KEY_KP_SUBTRACT]:
 		mn_bind_note = "%s always works already, so pick another key." % OS.get_keycode_string(k)
 		mn_bind_note_t = 4.0
 		return

@@ -1011,7 +1011,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 			lines = ["Broken satellites are full of materials and rare tech.",
 				"",
 				"Hire an Explorer in the SHOP. There is room for 2 on each Scout Pad.",
-				"Click a satellite, or a small dot on the round map, or press %s." % key_name("explore"),
+				"Click a satellite, or a small dot on the round map, to look at it.",
 				"Explorers can fly to any satellite, however far away it is.",
 				"",
 				"Every satellite is Easy, Medium or Hard. Its tag shows which:",
