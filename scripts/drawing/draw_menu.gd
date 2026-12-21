@@ -798,7 +798,10 @@ func menu_page_panel(ci: CanvasItem, size: Vector2, u: float, fade: float, title
 	draw_menu_ball(ci, badge, 11 * u, COLORS[my_pick], Vector2(0.7, -0.7))
 	ci.draw_arc(badge, 18 * u, t, t + 4.5, 20, Color(1.0, 0.8, 0.4, 0.6 * fade), 1.5 * u, true)
 	text(ci, r.position + Vector2(28 * u, 46 * u), title, int(30 * u), Color(1.0, 0.85, 0.35, fade))
-	menu_back_button(ci, Rect2(r.end.x - 140 * u, r.position.y + 18 * u, 120 * u, 40 * u), u, fade)
+	if tut_done or menu_page != "how":
+		menu_back_button(ci, Rect2(r.end.x - 140 * u, r.position.y + 18 * u, 120 * u, 40 * u), u, fade)
+	else:   # a new player has to finish the tutorial first
+		text(ci, Vector2(r.end.x - 134 * u, r.position.y + 44 * u), "Page %d of 4" % (how_page + 1), int(17 * u), Color(1.0, 0.85, 0.35, fade))
 	# a thin glowing line under the page title
 	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * u)).x
 	var ly := r.position.y + 56 * u
@@ -954,10 +957,10 @@ func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -
 
 
 func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
-	var r := menu_page_panel(ci, size, u, fade, "HOW TO PLAY")
+	var r := menu_page_panel(ci, size, u, fade, "HOW TO PLAY" if tut_done else "WELCOME! HERE IS HOW TO PLAY")
 	var tabs := ["Getting started", "Workers & shop", "Fighting", "Satellites"]
 	for i in tabs.size():
-		button(ci, Rect2(r.position.x + 28 * u + i * 150 * u, r.position.y + 72 * u, 142 * u, 34 * u), tabs[i], "m_howtab", i, true,
+		button(ci, Rect2(r.position.x + 28 * u + i * 150 * u, r.position.y + 72 * u, 142 * u, 34 * u), tabs[i], "m_howtab", i, tut_done or i <= how_seen,
 			Color("ffb300") if i == how_page else Color("455a64"), int(14 * u))
 	var art := Rect2(r.position.x + 30 * u, r.position.y + 130 * u, 330 * u, 330 * u)
 	ci.draw_rect(art, Color(0.01, 0.02, 0.05, fade))
@@ -1022,8 +1025,9 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 	for ln in lines:
 		text(ci, Vector2(x, y), ln, int(16 * u), Color(0.88, 0.92, 1.0, 0.92 * fade))
 		y += 28 * u
+	var last := how_page == tabs.size() - 1
 	button(ci, Rect2(r.end.x - 250 * u, r.end.y - 62 * u, 100 * u, 38 * u), "< Prev", "m_howprev", null, how_page > 0, Color("5c6bc0"), int(15 * u))
-	button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Next >", "m_hownext", null, how_page < tabs.size() - 1, Color("5c6bc0"), int(15 * u))
+	button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Let's play!" if last and not tut_done else "Next >", "m_hownext", null, not last or not tut_done, Color("43a047") if last and not tut_done else Color("5c6bc0"), int(15 * u))
 	for i in tabs.size():
 		ci.draw_circle(Vector2(r.position.x + r.size.x * 0.5 + (i - (tabs.size() - 1) * 0.5) * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
 

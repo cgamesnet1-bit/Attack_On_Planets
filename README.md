@@ -28,7 +28,7 @@ out first, the highest **Power** wins.
   this computer for now.
 - **Settings** has tabs: **Graphics** (fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),
-  **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play).
+  **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play; it also opens by itself the first time you start the game, and you go through all 4 pages before the menu).
 - **Records** and **Quit**.
 
 The music is a slow space tune made by code when the game starts (`scripts/audio/sound.gd`), so

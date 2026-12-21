@@ -90,6 +90,10 @@ func _ready() -> void:
 			menu_open(parts[0])
 			if parts.size() > 1:
 				how_page = clampi(int(parts[1]), 0, 3)
+	# the first time you play, How to play opens and stays open until you have seen every page
+	if not tut_done and state == "menu" and menu_page == "main" and shot_file == "":
+		how_page = 0
+		menu_open("how")
 	if "--sat" in args and me != null and not sats.is_empty():
 		sat_sel = sats[0].uid
 	if shot_file == "" and not bench_flag(args):
@@ -172,9 +176,9 @@ func _input(event: InputEvent) -> void:
 				set_tab = (set_tab + 1) % SET_TABS.size()
 		elif menu_page == "how":
 			if k == KEY_LEFT or k == KEY_A:
-				how_page = maxi(0, how_page - 1)
-			elif k == KEY_RIGHT or k == KEY_D:
-				how_page = mini(3, how_page + 1)
+				press("m_howprev", null)
+			elif k == KEY_RIGHT or k == KEY_D or (not tut_done and k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]):
+				press("m_hownext", null)
 		return
 	if state == "over":
 		if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
@@ -426,7 +430,13 @@ func press(id: String, arg) -> void:
 		"m_howprev":
 			how_page = maxi(0, how_page - 1)
 		"m_hownext":
-			how_page = mini(3, how_page + 1)
+			if how_page == 3 and not tut_done:   # a new player finished the tutorial
+				tut_done = true
+				save_settings()
+				menu_open("main")
+			else:
+				how_page = mini(3, how_page + 1)
+				how_seen = maxi(how_seen, how_page)
 		"o_full":
 			opt_fullscreen = not opt_fullscreen
 			apply_video()
@@ -545,6 +555,8 @@ func bench_flag(args: PackedStringArray) -> bool:
 func menu_go_back() -> void:
 	match menu_page:
 		"how":
+			if not tut_done:
+				return
 			menu_open(how_from)
 		"lobby":
 			if lb_pick_open:

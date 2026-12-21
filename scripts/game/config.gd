@@ -476,6 +476,8 @@ var menu_page: String = "main" # main, servers, lobby, play (offline), how, sett
 var menu_t: float = 0.0        # when the current menu page opened (for fades)
 var menu_sel: int = 0          # keyboard selection on the main page
 var how_page: int = 0
+var how_seen: int = 0           # the furthest how-to-play page a new player has reached
+var tut_done: bool = true       # false until a new player has gone through every how-to-play page
 var opt_fullscreen: bool = false
 var opt_vsync: bool = true
 var opt_fps: bool = false
@@ -556,6 +558,7 @@ func load_settings() -> void:
 		opt_shake = cf.get_value("game", "shake", true)
 		opt_hints = cf.get_value("game", "hints", true)
 		opt_tips = cf.get_value("game", "tips", true)
+		tut_done = cf.get_value("game", "tutorial_done", true)   # files from before this was saved: not a new player
 		opt_fps_cap = clampi(cf.get_value("video", "fps_cap", 3), 0, FPS_CAPS.size() - 1)
 		vol_master = clampf(cf.get_value("audio", "master", 0.8), 0.0, 1.0)
 		vol_music = clampf(cf.get_value("audio", "music", 0.6), 0.0, 1.0)
@@ -584,6 +587,7 @@ func load_settings() -> void:
 			records[k] = rf.get_value("records", k, records[k])
 	# a new player gets a name and a player id the first time the game starts
 	if acct_id == "":
+		tut_done = int(records["played"]) > 0
 		var r := RandomNumberGenerator.new()
 		r.randomize()
 		acct_id = "%06X" % r.randi_range(0, 0xFFFFFF)
@@ -600,6 +604,7 @@ func save_settings() -> void:
 	cf.set_value("game", "shake", opt_shake)
 	cf.set_value("game", "hints", opt_hints)
 	cf.set_value("game", "tips", opt_tips)
+	cf.set_value("game", "tutorial_done", tut_done)
 	cf.set_value("video", "fps_cap", opt_fps_cap)
 	cf.set_value("audio", "master", vol_master)
 	cf.set_value("audio", "music", vol_music)
