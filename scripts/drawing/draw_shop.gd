@@ -9,9 +9,13 @@ const SHOP_TAB_COL := [Color("4fc3f7"), Color("ffb74d"), Color("ef5350"), Color(
 const SHOP_GREEN := Color("66bb6a")
 
 
-## Tabs with more than four items draw their rows a bit smaller, so they all fit.
+## How many rows of the tab are used by something else: your defense numbers, or the rare tech list.
+const SHOP_INFO_ROWS := [0, 0, 2, 1]
+
+
+## Tabs with more than four rows draw them a bit smaller, so they all fit.
 func shop_scale(tab: int) -> float:
-	return minf(1.0, 4.0 / shop_items(tab).size() + 0.005)
+	return minf(1.0, 4.0 / (shop_items(tab).size() + SHOP_INFO_ROWS[tab]) + 0.005)
 
 
 func shop_rect(size: Vector2, u: float) -> Rect2:
@@ -90,6 +94,11 @@ func shop_effect(id: String) -> String:
 			return "Ship speed  %d > %d" % [int(ship_speed(me)), int(ship_speed(me) + SHIP_SPEED * 0.25 * sp)]
 		"armor":
 			return "Max health  %d > %d" % [int(me.max_hp), int(me.max_hp + ARMOR_HP)]
+		"range":
+			var rm := 1.15 if has_tech(me, "targeting") else 1.0
+			return "Shoot  %.1fk > %.1fk" % [attack_range(me) / 1000.0, (attack_range(me) + RANGE_STEP * rm) / 1000.0]
+		"reach":
+			return "Reach rocks  %.2fk > %.2fk" % [hand_range(me) / 1000.0, (hand_range(me) + REACH_STEP) / 1000.0]
 		"laser":
 			var pl := 1.3 if has_tech(me, "plasma") else 1.0
 			return "Damage  %d > %d" % [int(round(cannon_dmg(me))), int(round(cannon_dmg(me) + CANNON_DMG * 0.2 * pl))]
@@ -171,7 +180,8 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 	# ---- items ----
 	for i in items.size():
 		draw_shop_row(ci, Rect2(x, y + (134 + i * (SHOP_ROW + 6) * k) * u, w, SHOP_ROW * k * u), u * k, items[i], i, accent, tip)
-	var rest := Rect2(x, y + (134 + items.size() * (SHOP_ROW + 6)) * u, w, (4 - items.size()) * (SHOP_ROW + 6) * u - 6 * u)
+	var rest_y := (134 + items.size() * (SHOP_ROW + 6) * k) * u
+	var rest := Rect2(x, y + rest_y, w, (134 + 4 * (SHOP_ROW + 6) - 4) * u - rest_y)
 	if shop_tab == 2:
 		draw_shop_defense_info(ci, rest, u)
 	elif shop_tab == 3:
@@ -352,27 +362,27 @@ func draw_shop_defense_info(ci: CanvasItem, r: Rect2, u: float) -> void:
 	text(ci, r.position + Vector2(14, 24) * u, "YOUR DEFENSE NOW", int(13 * u), Color("ff8a80"))
 	var lines := [["Cannons", str(count_b(me, "cannon"))],
 		["Damage per hit", str(int(round(cannon_dmg(me))))],
+		["Shooting range", "%.1fk" % (attack_range(me) / 1000.0)],
 		["Energy per shot", str(int(SHOT_COST))],
 		["Shield", "%d / %d" % [int(me.shield_hp), int(shield_max(me))]],
 		["Planet health", "%d / %d" % [int(me.hp), int(me.max_hp)]]]
-	var y := r.position.y + 52 * u
+	var y := r.position.y + 43 * u
 	for ln in lines:
 		text(ci, Vector2(r.position.x + 14 * u, y), ln[0], int(14 * u), Color(1, 1, 1, 0.65))
 		text(ci, Vector2(r.position.x + 160 * u, y), ln[1], int(14 * u), Color.WHITE)
-		y += 25 * u
-	text(ci, Vector2(r.position.x + 14 * u, r.end.y - 14 * u), "Upgrades make your lasers and armor stronger.", int(12 * u), Color(1, 1, 1, 0.45))
+		y += 19 * u
 
 
 ## Under the Upgrades items: rare tech you can only find in satellites.
 func draw_shop_tech(ci: CanvasItem, r: Rect2, u: float) -> void:
 	ci.draw_rect(r, Color(0.04, 0.05, 0.1, 0.8))
-	text(ci, r.position + Vector2(14, 19) * u, "SATELLITE TECH  (can't be bought, only found)", int(12 * u), Color("80d8ff"))
+	text(ci, r.position + Vector2(14, 15) * u, "SATELLITE TECH  (can't be bought, only found)", int(12 * u), Color("80d8ff"))
 	var i := 0
 	for id in TECH:
 		var got := has_tech(me, id)
-		var p := r.position + Vector2(20 + (i % 2) * 200, 38 + int(i / 2.0) * 16) * u
+		var p := r.position + Vector2(20 + (i % 2) * 200, 31 + int(i / 2.0) * 14) * u
 		ci.draw_circle(p + Vector2(0, -4) * u, 4 * u, Color("80d8ff") if got else Color(1, 1, 1, 0.12))
-		text(ci, p + Vector2(11, 0) * u, TECH[id]["name"], int(12 * u), Color.WHITE if got else Color(1, 1, 1, 0.4))
+		text(ci, p + Vector2(11, 0) * u, TECH[id]["name"], int(11 * u), Color.WHITE if got else Color(1, 1, 1, 0.4))
 		i += 1
 
 
@@ -416,6 +426,28 @@ func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:
 		ci.draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 28, Color("90a4ae"), 7.0, true)
 		poly(ci, [Vector2(-15, 0), Vector2(0, -13), Vector2(15, 0), Vector2(0, 13)], col.lerp(Color.WHITE, 0.25 * pu))
 		poly(ci, [Vector2(-15, 0), Vector2(0, -13), Vector2(0, 0)], col.lightened(0.5))
+	elif id == "range":
+		# a long cannon barrel, and its shot reaching a far away target ring
+		ci.draw_set_transform(c, -0.5, Vector2(u, u))
+		ci.draw_circle(Vector2(-26, 3), 13.0, Color("546e7a"))
+		ci.draw_circle(Vector2(-26, 3), 7.0, col)
+		ci.draw_rect(Rect2(-24, -4, 42, 9), Color("90a4ae"))
+		ci.draw_rect(Rect2(-24, -4, 42, 3), Color("cfd8dc"))
+		ci.draw_rect(Rect2(14, -6, 6, 13), Color("455a64"))
+		var go := fposmod(t * 0.9, 1.0)
+		ci.draw_rect(Rect2(20 + go * 14, -1.5, 9, 4), Color(1.0, 0.45, 0.4, 1.0 - go * 0.5))
+		ci.draw_arc(Vector2(36, 0.5), 9.0, 0.0, TAU, 20, Color("ff8a80"), 2.0, true)
+		ci.draw_circle(Vector2(36, 0.5), 2.5, Color("ff8a80"))
+	elif id == "reach":
+		# a rock inside a dashed circle that keeps growing, with the mouse pointer on it
+		ci.draw_set_transform(c, 0.0, Vector2(u, u))
+		var gr := 22.0 + 12.0 * fposmod(t * 0.5, 1.0)
+		for i in 12:
+			var a := i * TAU / 12.0 + t * 0.2
+			ci.draw_arc(Vector2.ZERO, gr, a, a + 0.3, 4, Color(0.6, 1.0, 0.7, 0.9 - (gr - 22.0) / 16.0), 2.5)
+		poly(ci, [Vector2(-14, -4), Vector2(-5, -14), Vector2(9, -12), Vector2(15, 0), Vector2(7, 12), Vector2(-9, 11)], Color("8d7f74"))
+		poly(ci, [Vector2(-14, -4), Vector2(-5, -14), Vector2(9, -12), Vector2(0, -2)], Color("b0a196"))
+		poly(ci, [Vector2(4, 2), Vector2(4, 22), Vector2(9, 17), Vector2(17, 17)], Color.WHITE)
 	else:
 		ci.draw_set_transform(c, 0.0, Vector2(u, u))
 		ci.draw_circle(Vector2.ZERO, 30.0, Color.from_hsv(col.h, 0.6, 0.35))

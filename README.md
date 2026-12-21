@@ -87,6 +87,7 @@ under `[keys]`). The arrow keys, Tab, 1-4 and Esc always work as well.
 | Click a Grinder Mill | Grind ore by hand. 4 clicks turn one ore into energy. |
 | Click a satellite (also on the round map), or E | Open the explore window. Q and G step through the satellites. |
 | Mouse wheel / + / − | Zoom in or out. |
+| Hold the middle mouse button | Move the camera around. Space goes back to your planet. |
 | Esc | Pause, or close the shop. |
 
 In the menu, Up/Down and Enter pick a button, Esc goes back. On the Practice page you pick your planet,
@@ -121,8 +122,10 @@ garden domes, and gets more of them as its crew grows (`planet_homes` in `draw_w
 ## Shop
 - **Workers**: Pilot, Grinder, Farmer, Engineer, Explorer.
 - **Buildings**: Hangar, Grinder Mill, Farm, Workshop, Scout Pad.
-- **Defense**: Laser Cannon (each shot costs energy), Shield Generator (soaks hits, then recharges).
-- **Upgrades**: Ship Engines, Crust Armor (more health), Laser Power (stronger shots).
+- **Defense**: Laser Cannon (each shot costs energy), Shield Generator (soaks hits, then recharges),
+  Long-Range Barrels (shoot farther: 1.9k at first, +0.38k per level, 5 levels).
+- **Upgrades**: Ship Engines, Crust Armor (more health), Laser Power (stronger shots),
+  Rock Grabber (click rocks farther away: 1.15k at first, +0.25k per level, 4 levels).
 
 Rocks: stone 6 energy, iron 9, ice 12, gold 26. Smashed planets leave behind rich rocks.
 Rocks are drawn in one batch, and far away planets draw buildings as blocks, so zooming out stays smooth.

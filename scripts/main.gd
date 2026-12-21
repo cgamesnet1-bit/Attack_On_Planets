@@ -52,6 +52,7 @@ func _ready() -> void:
 	menu_layer.layer = 10
 	add_child(menu_layer)
 	menu_fx_setup(menu_layer)
+	make_view("menu_back", menu_layer).z_index = -1   # planets passing behind the sun
 	make_view("menu", menu_layer)
 
 	# Run with `-- --demo` to watch bots play, `-- --fast` to speed time up (for testing)
@@ -124,6 +125,14 @@ func _input(event: InputEvent) -> void:
 	if state == "menu" and mn_edit != "" and event is InputEventKey and event.pressed:
 		edit_key(event as InputEventKey)
 		return
+	# hold the middle mouse button to move the camera
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		cam_drag = event.pressed and state == "playing" and not over_shop(event.position)
+		return
+	if event is InputEventMouseMotion:
+		if cam_drag:
+			cam_off -= (event as InputEventMouseMotion).relative / cam.zoom.x
+		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -184,6 +193,8 @@ func _input(event: InputEvent) -> void:
 		zoom_goal = clampf(zoom_goal * 1.2, 0.08, 2.4)
 	elif key_is(k, "zoom_out") or k == KEY_KP_SUBTRACT:
 		zoom_goal = clampf(zoom_goal / 1.2, 0.08, 2.4)
+	elif key_is(k, "center"):
+		cam_off = Vector2.ZERO
 	if paused or not can_control():
 		return
 	# the arrow keys, Tab and 1-4 always work too
@@ -475,6 +486,8 @@ func press(id: String, arg) -> void:
 			for p in planets:
 				if p.id == int(arg):
 					act(["target", p.id])
+		"center":
+			cam_off = Vector2.ZERO
 		"sat":
 			open_sat(int(arg))
 		"sat_close":

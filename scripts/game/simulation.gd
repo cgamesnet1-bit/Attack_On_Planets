@@ -26,6 +26,10 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 
 
+## The planet the camera was on last time (moving the camera starts over for a new one).
+var cam_watch: Planet = null
+
+
 func update_camera(delta: float) -> void:
 	if state == "menu" or planets.is_empty():
 		return
@@ -37,9 +41,18 @@ func update_camera(delta: float) -> void:
 			watch = al[0]
 	if watch == null:
 		return
+	if cam_drag and (state != "playing" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
+		cam_drag = false
+	if watch != cam_watch:   # someone else to look at now
+		cam_watch = watch
+		cam_off = Vector2.ZERO
 	shake = maxf(0.0, shake - delta * 18.0)
 	var jitter := Vector2(vrng.randf_range(-1, 1), vrng.randf_range(-1, 1)) * shake * (1.0 if opt_shake else 0.0)
-	cam.position = cam.position.lerp(watch.pos, 1.0 - exp(-10.0 * delta)) + jitter
+	# stay inside the solar system
+	var goal := (watch.pos + cam_off.rotated(cam.rotation)).limit_length(field_r())
+	if cam_off != Vector2.ZERO:
+		cam_off = (goal - watch.pos).rotated(-cam.rotation)
+	cam.position = cam.position.lerp(goal, 1.0 - exp((-30.0 if cam_drag else -10.0) * delta)) + jitter
 	cam.rotation = lerp_angle(cam.rotation, watch.theta + PI / 2.0, 1.0 - exp(-5.0 * delta))
 	var z := lerpf(cam.zoom.x, zoom_goal, 1.0 - exp(-8.0 * delta))
 	cam.zoom = Vector2(z, z)

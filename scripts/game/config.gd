@@ -49,6 +49,7 @@ const EXPLORER_SPEED := 1.7     # scout ships are this many times faster than mi
 
 # ---------- Combat ----------
 const ATTACK_RANGE := 1900.0
+const RANGE_STEP := 380.0      # Long-Range Barrels: this much farther per level
 const SHOT_COST := 8.0
 const CANNON_RELOAD := 2.8
 const CANNON_DMG := 40.0
@@ -95,12 +96,16 @@ const SHOP := [
 		"desc": "Fires at the planet you target. Each shot costs 8 energy."},
 	{"id": "shield", "mats": {"copper": 3, "crystal": 3}, "tab": 2, "kind": "building", "name": "Shield Generator", "base": 260, "grow": 1.5, "max": 3,
 		"desc": "Soaks up hits before they reach your planet, then recharges."},
+	{"id": "range", "mats": {"metal": 5, "crystal": 2}, "tab": 2, "kind": "upgrade", "name": "Long-Range Barrels", "base": 240, "grow": 1.5, "max": 5,
+		"desc": "Your cannons shoot farther, so you can hit planets on more lanes."},
 	{"id": "engines", "mats": {"copper": 3, "crystal": 2}, "tab": 3, "kind": "upgrade", "name": "Ship Engines", "base": 180, "grow": 1.6, "max": 3,
 		"desc": "Ships fly faster and reach farther rocks."},
 	{"id": "armor", "mats": {"metal": 8, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Crust Armor", "base": 260, "grow": 1.6, "max": 3,
 		"desc": "+400 max planet health."},
 	{"id": "laser", "mats": {"crystal": 3, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Laser Power", "base": 300, "grow": 1.6, "max": 4,
 		"desc": "Every cannon hits 20% harder."},
+	{"id": "reach", "mats": {"copper": 2}, "tab": 3, "kind": "upgrade", "name": "Rock Grabber", "base": 80, "grow": 1.6, "max": 4,
+		"desc": "Click rocks that are farther from your planet."},
 ]
 
 const TECH := {
@@ -135,7 +140,8 @@ const MATS := {
 	"alloy": {"name": "Alien Alloy", "color": Color("ce93d8")},
 }
 # ---------- Mining by hand (click rocks, then click a Grinder Mill) ----------
-const HAND_RANGE := 1150.0     # how far from your planet you can reach rocks by clicking
+const HAND_RANGE := 1150.0     # how far from your planet you can click rocks (before upgrades, see hand_range)
+const REACH_STEP := 250.0      # Rock Grabber: this much farther per level
 const HAND_HITS := 3           # clicks to knock a chunk off a rock
 const HAND_GRIND := 4          # clicks on a Grinder Mill to grind one ore
 
@@ -184,6 +190,8 @@ var cam: Camera2D
 var zoom_goal: float = 0.75
 var shake: float = 0.0
 var view_c: Vector2 = Vector2.ZERO
+var cam_off: Vector2 = Vector2.ZERO   # how far you moved the camera away from your planet (turns with the camera)
+var cam_drag: bool = false              # the middle mouse button is held down
 var view_r: float = 1000.0
 var cur_dark: float = 0.0
 var shop_open: bool = false
@@ -249,7 +257,11 @@ func explore_time(p: Planet, s: Satellite) -> float:
 
 
 func attack_range(p: Planet) -> float:
-	return ATTACK_RANGE * (1.15 if has_tech(p, "targeting") else 1.0)
+	return (ATTACK_RANGE + RANGE_STEP * upg(p, "range")) * (1.15 if has_tech(p, "targeting") else 1.0)
+
+
+func hand_range(p: Planet) -> float:
+	return HAND_RANGE + REACH_STEP * upg(p, "reach")
 
 
 func shield_max(p: Planet) -> float:
@@ -488,7 +500,7 @@ var my_sats: int = 0           # satellites your explorers searched this match
 const KEY_ACTIONS := [
 	["lane_out", "Move one lane out", KEY_W], ["lane_in", "Move one lane in", KEY_S],
 	["target", "Next target in range", KEY_T], ["fire", "Start / stop firing", KEY_F],
-	["repair", "Repair", KEY_R], ["zoom_in", "Zoom in", KEY_EQUAL], ["zoom_out", "Zoom out", KEY_MINUS],
+	["repair", "Repair", KEY_R], ["zoom_in", "Zoom in", KEY_EQUAL], ["zoom_out", "Zoom out", KEY_MINUS], ["center", "Back to your planet", KEY_SPACE],
 	["explore", "Explore satellites", KEY_E], ["sat_prev", "Previous satellite", KEY_Q], ["sat_next", "Next satellite", KEY_G],
 	["shop", "Open / close the shop", KEY_B], ["tab_prev", "Previous shop tab", KEY_A],
 	["tab_next", "Next shop tab", KEY_D], ["buy1", "Buy item 1", KEY_Z], ["buy2", "Buy item 2", KEY_X],

@@ -7,6 +7,8 @@ const TIPS := [
 	"Tip: at the start, click rocks near your planet, then click your Grinder Mill.",
 	"Tip: ice rocks drop crystal, iron rocks drop metal and copper, gold rocks drop gold.",
 	"Tip: Explorers can reach any satellite, even on the other side of the sun.",
+	"Tip: hold the middle mouse button to look around. Press Space to go back to your planet.",
+	"Tip: buy Long-Range Barrels to hit planets that are farther away.",
 	"Tip: you can't repair while you are being shot. Change lanes to escape.",
 	"Tip: every alien eats. Build farms before your workers start to starve.",
 	"Tip: destroy a planet and you take half of its energy, food and materials.",
@@ -152,7 +154,7 @@ func menu_init() -> void:
 			"r": lerpf(5.0, 26.0, depth * depth), "rot": r.randf() * TAU, "rs": r.randf_range(-0.6, 0.6),
 			"col": [Color("6d5f55"), Color("7b6b5e"), Color("8fa3b8"), Color("9e8a50")][r.randi() % 4]})
 	for i in 5:
-		mn_orbits.append({"a": r.randf() * TAU, "sp": r.randf_range(0.03, 0.07) / (1.0 + i * 0.35), "col": COLORS[(i + 2) % COLORS.size()],
+		mn_orbits.append({"a": r.randf() * TAU, "sp": r.randf_range(0.07, 0.13) / (1.0 + i * 0.35), "col": COLORS[(i + 2) % COLORS.size()],
 			"r": r.randf_range(7.0, 13.0), "moon": r.randf() < 0.5})
 	for i in 4:
 		mn_ships.append({"ph": r.randf(), "sp": r.randf_range(0.05, 0.09), "side": r.randf_range(-1.0, 1.0)})
@@ -194,6 +196,60 @@ func draw_menu(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - t / 1.2))
 
 
+## The planets going around the sun, and their orbit lanes. The far half of every orbit is drawn on a
+## layer under the sun (front = false, see draw_menu_back), so planets really pass behind it.
+func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> void:
+	var h := size.y
+	var sun := menu_sun_pos(size)
+	var sr := h * 0.3
+	for i in mn_orbits.size():
+		var o: Dictionary = mn_orbits[i]
+		var rx := sr * 1.55 + i * h * 0.15
+		var ry := rx * 0.2   # flat enough that even the widest orbit goes behind the sun, not above it
+		var pts := PackedVector2Array()
+		for j in 65:
+			var la := j * PI / 64.0 + (0.0 if front else PI)
+			pts.append(sun + Vector2(cos(la) * rx, sin(la) * ry))
+		ci.draw_polyline(pts, Color(o["col"], 0.18), 1.5 * u, true)
+		var a := fposmod(float(o["a"]) + float(o["sp"]) * t, TAU)
+		if (sin(a) >= 0.0) != front:
+			continue
+		var pp := sun + Vector2(cos(a) * rx, sin(a) * ry)
+		var w: Dictionary = MN_WORLDS[i % MN_WORLDS.size()]
+		var pr: float = float(w["r"]) * u * (1.0 + 0.25 * sin(a))   # bigger when it is closer to you
+		var to_sun := (sun - pp).normalized()
+		if i < mn_worlds.size():
+			var wn: Node2D = mn_worlds[i]
+			place_menu_globe(wn, pp, pr, to_sun, 0.0)
+			wn.z_index = 0 if front else -1
+			# in front of the sun you look at its night side
+			wn.modulate = Color.WHITE.darkened(0.55 * smoothstep(0.6, 1.0, sin(a)))
+		else:
+			draw_menu_ball(ci, pp, pr, o["col"], to_sun)
+		if w["name"] == "giant":
+			menu_rings(ci, pp, pr, to_sun, 1.0)
+		if w["name"] == "lava":   # glowing cracks of lava light up its dark side
+			ci.draw_circle(pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12))
+		if o["moon"]:
+			var ma := t * 0.8 + i
+			var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
+			if sin(ma) > -0.2 or mp.distance_to(pp) > pr * 1.05:   # hide it while it is behind the planet
+				menu_moon(ci, mp, pr * 0.3, (sun - mp).normalized(), 1.0)
+
+
+## Where the menu's sun is (the mouse moves it a little).
+func menu_sun_pos(size: Vector2) -> Vector2:
+	return Vector2(size.x * 1.02, size.y * 0.5) - (mouse - size * 0.5) / size * 8.0
+
+
+## Everything that is behind the menu's sun. Drawn by its own view, under the sun.
+func draw_menu_back(ci: CanvasItem) -> void:
+	if state != "menu" or not mn_ready:
+		return
+	var size := ci.get_viewport_rect().size
+	draw_menu_orbits(ci, size, clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6), false)
+
+
 # ---------------------------------------------------------------------
 # The space scene behind the menu
 # ---------------------------------------------------------------------
@@ -223,46 +279,14 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 			ci.draw_line(a, a - dir * 9.0 * u, Color(1, 1, 1, (1.0 - j / 10.0) * (1.0 - sp) * 0.8), (2.4 - j * 0.2) * u)
 
 	# ---- the sun on the right, with planets going around it ----
-	var sun := Vector2(size.x * 1.02, h * 0.5) - par * 8.0
+	var sun := menu_sun_pos(size)
 	var sr := h * 0.3
 	if mn_sun != null:
 		var half := sr / 0.3
 		mn_sun.visible = true
 		mn_sun.position = sun - Vector2(half, half)
 		mn_sun.size = Vector2(half, half) * 2.0
-	# orbit lanes (seen at an angle) and planets on them
-	for i in mn_orbits.size():
-		var o: Dictionary = mn_orbits[i]
-		var rx := sr * 1.55 + i * h * 0.15
-		var ry := rx * 0.32
-		var pts := PackedVector2Array()
-		for j in 65:
-			var a := PI * 0.5 + j * PI / 64.0
-			pts.append(sun + Vector2(cos(a) * rx, sin(a) * ry))
-		ci.draw_polyline(pts, Color(o["col"], 0.18), 1.5 * u, true)
-		o["a"] = float(o["a"]) + float(o["sp"]) * dt
-		var a: float = PI * 0.5 + fposmod(float(o["a"]), PI)
-		var pp := sun + Vector2(cos(a) * rx, sin(a) * ry)
-		var w: Dictionary = MN_WORLDS[i % MN_WORLDS.size()]
-		var pr: float = float(w["r"]) * u * (0.8 + 0.4 * (1.0 + sin(a)) * 0.5)
-		var to_sun := (sun - pp).normalized()
-		# fade in/out at the ends of the lane, where it goes behind the sun
-		var edge := clampf(minf(a - PI * 0.5, PI * 1.5 - a) * 4.0, 0.0, 1.0)
-		if i < mn_worlds.size():
-			var wn: Node2D = mn_worlds[i]
-			place_menu_globe(wn, pp, pr, to_sun, 0.0)
-			wn.modulate = Color(1, 1, 1, edge)
-		else:
-			draw_menu_ball(ci, pp, pr, o["col"], to_sun)
-		if w["name"] == "giant":
-			menu_rings(ci, pp, pr, to_sun, edge)
-		if w["name"] == "lava":   # glowing cracks of lava light up its dark side
-			ci.draw_circle(pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12 * edge))
-		if o["moon"]:
-			var ma := t * 0.8 + i
-			var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
-			if sin(ma) > -0.2 or mp.distance_to(pp) > pr * 1.05:   # hide it while it is behind the planet
-				menu_moon(ci, mp, pr * 0.3, (sun - mp).normalized(), edge)
+	draw_menu_orbits(ci, size, u, true)
 
 	# ---- the broken satellite tumbling past ----
 	var sat_p := fposmod(t * 0.018, 1.0)
@@ -971,7 +995,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"Buildings make room for more workers. Defense gives you cannons",
 				"and shields. Upgrades make your ships, armor and lasers better."]
 		2:
-			lines = ["Planets in range can shoot each other.",
+			lines = ["Planets in range can shoot each other. Long-Range Barrels reach farther.",
 				"",
 				"Click a planet (or press %s) to target it. Press %s to fire." % [key_name("target"), key_name("fire")],
 				"Every hit dents and cracks the planet, and can wreck buildings.",

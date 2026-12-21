@@ -148,7 +148,7 @@ func bot_wants(p: Planet) -> Array:
 	out.append(want_worker(p, "pilot"))
 	# once the economy is full, everything goes into war
 	if clock > 400.0:
-		out.append_array(["laser", "cannon", "armor", "shield", "workshop", "engineer"])
+		out.append_array(["laser", "range", "cannon", "armor", "shield", "workshop", "engineer"])
 	return out
 
 
@@ -175,7 +175,7 @@ func bot_hand(p: Planet, delta: float) -> void:
 				return
 	if count_w(p, "pilot") < 2 and p.ore.size() < 4:
 		var best = null
-		var best_d := HAND_RANGE
+		var best_d := hand_range(p)
 		for rk in rocks:
 			if rk.dead:
 				continue

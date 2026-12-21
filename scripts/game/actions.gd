@@ -222,7 +222,7 @@ func do_explore(p: Planet, s: Satellite) -> bool:
 func do_hand_mine(p: Planet, rk: Rock) -> bool:
 	if p == null or not p.alive or rk == null or rk.dead or rk.chunks <= 0 or p.hand_cd > 0.0:
 		return false
-	if rk.pos.distance_to(p.pos) > HAND_RANGE:
+	if rk.pos.distance_to(p.pos) > hand_range(p):
 		say(p, "Too far! Click rocks inside the dashed circle around your planet.", Color("ff8a80"))
 		p.hand_cd = 0.4
 		return false

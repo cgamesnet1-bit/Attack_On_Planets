@@ -1217,13 +1217,13 @@ func draw_hand_mining(ci: CanvasItem, lw: float) -> void:
 		for k in segs:
 			if k % 2 == 0:
 				var a0 := k * TAU / segs - t * 0.03
-				var p0 := me.pos + Vector2.from_angle(a0) * HAND_RANGE
-				var p1 := me.pos + Vector2.from_angle(a0 + TAU / segs) * HAND_RANGE
+				var p0 := me.pos + Vector2.from_angle(a0) * hand_range(me)
+				var p1 := me.pos + Vector2.from_angle(a0 + TAU / segs) * hand_range(me)
 				var n := (p1 - p0).orthogonal().normalized() * lw * 1.4
 				batch_quad(p0 - n, p1 - n, p1 + n, p0 + n, a_col)
 		batch_flush(ci)
 	if rk != null:
-		var ok: bool = rk.pos.distance_to(me.pos) <= HAND_RANGE
+		var ok: bool = rk.pos.distance_to(me.pos) <= hand_range(me)
 		var col := Color(0.5, 1.0, 0.6, 0.9) if ok else Color(1.0, 0.4, 0.35, 0.9)
 		ci.draw_arc(rk.pos, rk.size() + 10.0, 0.0, TAU, 32, col, lw * 2.2, true)
 		# cracks show how close the next chunk is to breaking off

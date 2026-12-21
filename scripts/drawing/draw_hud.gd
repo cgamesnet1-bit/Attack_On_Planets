@@ -45,7 +45,7 @@ func draw_hud(ci: CanvasItem) -> void:
 				bar(ci, Rect2(sp.x - 50 * u, ly + 6 * u, 100 * u, 7 * u), o.hp_frac(), hp_col(o.hp_frac()))
 				if in_rng:
 					ctext(ci, Vector2(sp.x, ly + 28 * u), "in range", int(12 * u), Color("ff8a80"))
-		elif o != P:
+		elif o != P or cam_off != Vector2.ZERO:
 			var mid := inner.get_center()
 			var dir := (sp - mid).normalized()
 			var half := inner.size * 0.5
@@ -69,9 +69,9 @@ func draw_hud(ci: CanvasItem) -> void:
 					break
 				lp.y += (-17.0 if dir.y > 0.0 else 17.0) * u
 			arrow_labels.append(Rect2(lp - Vector2(52, 14) * u, Vector2(104, 18) * u))
-			ctext(ci, lp, "%s %.1fk" % [o.name, dist / 1000.0], int(13 * u), col.lightened(0.3))
+			ctext(ci, lp, "Your planet" if o == me else "%s %.1fk" % [o.name, dist / 1000.0], int(13 * u), col.lightened(0.3))
 			if ctl:
-				ui_buttons.append({"r": Rect2(edge - Vector2(30, 22) * u, Vector2(60, 44) * u), "id": "target", "arg": o.id, "on": true})
+				ui_buttons.append({"r": Rect2(edge - Vector2(30, 22) * u, Vector2(60, 44) * u), "id": "center" if o == me else "target", "arg": o.id, "on": true})
 
 	# satellite markers and hover tooltips
 	var tip := ""
@@ -117,6 +117,8 @@ func draw_hud(ci: CanvasItem) -> void:
 
 	draw_stats_panel(ci, P, u, ctl)
 	draw_top_center(ci, size, u)
+	if cam_off.length() > PLANET_R and state == "playing" and not paused:
+		button(ci, Rect2(size.x / 2.0 - 120 * u, 80 * u, 240 * u, 30 * u), "Back to %s (%s)" % ["your planet" if P == me else P.name, key_name("center")], "center", null, true, Color("4fc3f7"), int(14 * u))
 	if not (shop_open and ctl and shop_rect(size, u).position.y < 190 * u):
 		draw_minimap(ci, size, u, ctl)
 	if ctl:
@@ -127,7 +129,7 @@ func draw_hud(ci: CanvasItem) -> void:
 			draw_shop(ci, size, u)
 		draw_explore_window(ci, size, u)
 	elif me == null and state == "playing":
-		ctext(ci, Vector2(size.x / 2.0, size.y - 24 * u), "Watching the bots play. Scroll to zoom. ESC to pause.", int(15 * u), Color(1, 1, 1, 0.6))
+		ctext(ci, Vector2(size.x / 2.0, size.y - 24 * u), "Watching the bots play. Scroll to zoom, hold the middle mouse button to look around. ESC to pause.", int(15 * u), Color(1, 1, 1, 0.6))
 
 	if tip != "":
 		var lines := tip.split("\n")
@@ -400,6 +402,8 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 				ui_buttons.append({"r": Rect2(mp - Vector2(7, 7) * u, Vector2(14, 14) * u), "id": "sat", "arg": s.uid, "on": true})
 	if me != null and me.alive:
 		ci.draw_arc(mc + me.pos.rotated(rot) * msc, attack_range(me) * msc, 0, TAU, 32, Color(1, 0.4, 0.4, 0.3), 1.0, true)
+	if cam_off != Vector2.ZERO:   # where you are looking
+		ci.draw_arc(mc + view_c.rotated(rot) * msc, 5 * u, 0, TAU, 16, Color(1, 1, 1, 0.9), 1.5, true)
 	for o in planets:
 		if not o.alive:
 			continue
