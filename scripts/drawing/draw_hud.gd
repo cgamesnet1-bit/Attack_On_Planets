@@ -447,6 +447,7 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 
 func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var r := Rect2(14 * u, size.y - 106 * u, 300 * u, 92 * u)
+	draw_boost_bar(ci, Rect2(r.position.x, r.position.y - 42 * u, r.size.x, 36 * u), u)
 	panel(ci, r)
 	var title := "ORBIT LANE %d of %d" % [me.lane + 1, n_lanes]
 	if me.moving():
@@ -464,6 +465,26 @@ func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	text(ci, b1.position + Vector2(44, 28) * u, "OUT  (%s)" % key_name("lane_out"), int(15 * u), Color(1, 1, 1, 1.0 if out_ok else 0.4))
 	arrow_icon(ci, b2.position + Vector2(24, 22) * u, 1.1 * u, false, Color(1, 1, 1, 1.0 if in_ok else 0.35))
 	text(ci, b2.position + Vector2(44, 28) * u, "IN  (%s)" % key_name("lane_in"), int(15 * u), Color(1, 1, 1, 1.0 if in_ok else 0.4))
+
+
+## The strip over the lane panel: how to boost, and how far it is charged.
+func draw_boost_bar(ci: CanvasItem, r: Rect2, u: float) -> void:
+	panel(ci, r)
+	var can := me.energy >= BOOST_COST
+	var mid := r.get_center()
+	var half := r.size.x / 2.0 - 8 * u
+	var f := clampf(boost_hold / BOOST_HOLD, -1.0, 1.0)
+	var label := "Boost: hold 2 s, %d energy" % int(BOOST_COST)
+	if me.boost_t > 0.0:
+		f = me.boost_dir * me.boost_t / BOOST_TIME
+		label = "BOOSTING!"
+	elif f != 0.0:
+		label = "Charging..." if can else "Not enough energy"
+	# fills from the middle toward the side you are going
+	ci.draw_rect(Rect2(minf(mid.x, mid.x + half * f), r.position.y + 6 * u, half * absf(f), r.size.y - 12 * u), Color(0.25, 0.65, 1.0, 0.6) if can or me.boost_t > 0.0 else Color(1.0, 0.35, 0.3, 0.45))
+	text(ci, Vector2(r.position.x + 14 * u, mid.y + 5 * u), "< %s" % key_name("boost_left"), int(15 * u), Color("80d8ff"))
+	text(ci, Vector2(r.end.x - 74 * u, mid.y + 5 * u), "%s >" % key_name("boost_right"), int(15 * u), Color("80d8ff"), HORIZONTAL_ALIGNMENT_RIGHT, 60 * u)
+	ctext(ci, mid + Vector2(0, 5 * u), label, int(13 * u), Color(1, 1, 1, 0.9 if can or me.boost_t > 0.0 else 0.45))
 
 
 func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:

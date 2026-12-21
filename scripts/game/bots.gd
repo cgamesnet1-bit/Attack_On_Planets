@@ -24,6 +24,9 @@ func bot_think(p: Planet, delta: float) -> void:
 		if p.lane + dir < 0 or p.lane + dir >= n_lanes:
 			dir = -dir
 		do_lane(p, dir)
+	# dodge along the lane, away from the attacker
+	elif attacker != null and hpf < 0.6 and p.energy > BOOST_COST + 60.0 and rng.randf() < 0.25:
+		do_boost(p, -1 if angle_difference(p.theta, attacker.theta) > 0.0 else 1)
 
 	# fight
 	if count_b(p, "cannon") > 0:

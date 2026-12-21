@@ -117,6 +117,34 @@ func do_lane(p: Planet, dir: int) -> bool:
 	return true
 
 
+## Boost along your own lane. dir: 1 right (the way planets go around the sun), -1 left.
+func do_boost(p: Planet, dir: int) -> bool:
+	if p == null or not p.alive or p.boost_t > 0.0:
+		return false
+	if p.energy < BOOST_COST:
+		say(p, "A boost costs %d energy" % int(BOOST_COST), Color("ff8a80"))
+		return false
+	var o := boost_blocker(p, dir)
+	if o != null:
+		say(p, "%s is in the way" % o.name, Color("ff8a80"))
+		return false
+	p.energy -= BOOST_COST
+	p.boost_t = BOOST_TIME
+	p.boost_dir = dir
+	add_floater(p, "Boost!", Color("80d8ff"))
+	return true
+
+
+## The planet right in front of p on that side (or null). You can't boost through someone.
+func boost_blocker(p: Planet, dir: int) -> Planet:
+	for o in planets:
+		if o != p and o.alive and (o.lane == p.lane or o.target_lane == p.target_lane):
+			var gap := angle_difference(p.theta, o.theta) * dir * p.orbit_r
+			if gap > 0.0 and gap < PLANET_R * 2.0 + 180.0:
+				return o
+	return null
+
+
 func do_target(p: Planet, o: Planet) -> void:
 	if p == null or o == null or o == p or not o.alive:
 		return

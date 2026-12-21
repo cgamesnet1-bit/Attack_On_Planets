@@ -4,7 +4,7 @@ extends RefCounted
 ## Free servers on Render go to sleep when nobody uses them, and the first connection wakes
 ## them up, which can take up to a minute. That is the "waking" status.
 
-const VERSION := 4   # the same number as in server/lobby_server.gd
+const VERSION := 5   # the same number as in server/lobby_server.gd
 
 var url: String = ""
 var ws: WebSocketPeer = null

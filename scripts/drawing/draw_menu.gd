@@ -9,6 +9,7 @@ const TIPS := [
 	"Tip: Explorers can reach any satellite, even on the other side of the sun.",
 	"Tip: hold the middle mouse button to look around. Press Space to go back to your planet.",
 	"Tip: buy Long-Range Barrels to hit planets that are farther away.",
+	"Tip: hold A or D for 2 seconds to boost along your lane. Great for dodging!",
 	"Tip: you can't repair while you are being shot. Change lanes to escape.",
 	"Tip: every alien eats. Build farms before your workers start to starve.",
 	"Tip: destroy a planet and you take half of its energy, food and materials.",
@@ -995,7 +996,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"Buildings make room for more workers. Defense gives you cannons",
 				"and shields. Upgrades make your ships, armor and lasers better."]
 		2:
-			lines = ["Planets in range can shoot each other. Long-Range Barrels reach farther.",
+			lines = ["Planets in range can shoot each other. Buy barrels to reach farther.",
 				"",
 				"Click a planet (or press %s) to target it. Press %s to fire." % [key_name("target"), key_name("fire")],
 				"Every hit dents and cracks the planet, and can wreck buildings.",
@@ -1003,6 +1004,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"",
 				"Move to another orbit lane with %s (out) or %s (in) to chase" % [key_name("lane_out"), key_name("lane_in")],
 				"or escape. A lane change costs energy and snaps you onto the lane.",
+				"Hold %s or %s for 2 seconds to boost left or right along your lane." % [key_name("boost_left"), key_name("boost_right")],
 				"",
 				"Destroy a planet to take half of its loot."]
 		3:

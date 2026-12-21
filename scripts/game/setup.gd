@@ -86,6 +86,7 @@ func start_match() -> void:
 	shop_open = false
 	zoom_goal = START_ZOOM
 	cam_off = Vector2.ZERO
+	boost_hold = 0.0
 	cam.zoom = Vector2(START_ZOOM, START_ZOOM)
 	cam.position = watch.pos
 	cam.rotation = watch.theta + PI / 2.0

@@ -118,6 +118,8 @@ func run_cmd(p: Planet, c: Array) -> void:
 				say(p, "The whole shop is unlocked!", Color("b9f6ca"))
 		"lane":
 			do_lane(p, 1 if int(c[1]) > 0 else -1)
+		"boost":
+			do_boost(p, 1 if int(c[1]) > 0 else -1)
 		"fire":
 			do_attack(p, bool(c[1]))
 		"repair":
@@ -268,7 +270,7 @@ func net_sync_data() -> Array:
 	var out: Array = []
 	for p in planets:
 		out.append([p.id, p.energy, p.food, p.hp, p.max_hp, p.shield_hp, p.theta, p.orbit_r, p.lane, p.target_lane,
-			p.mats.duplicate(), p.ore.duplicate(), p.target.id if p.target != null else -1, p.firing])
+			p.mats.duplicate(), p.ore.duplicate(), p.target.id if p.target != null else -1, p.firing, p.boost_t, p.boost_dir])
 	return out
 
 
@@ -276,7 +278,7 @@ func net_apply_sync(data) -> void:
 	if not (data is Array):
 		return
 	for row in data:
-		if not (row is Array) or row.size() < 14:
+		if not (row is Array) or row.size() < 16:
 			continue
 		var p := planet_by_id(int(row[0]))
 		if p == null or not p.alive:
@@ -303,6 +305,8 @@ func net_apply_sync(data) -> void:
 		var tg := int(row[12])
 		p.target = planet_by_id(tg) if tg >= 0 else null
 		p.firing = bool(row[13])
+		p.boost_t = float(row[14])
+		p.boost_dir = int(row[15])
 
 
 ## A short fingerprint of the match, to spot a computer whose match is not the same as the host's.

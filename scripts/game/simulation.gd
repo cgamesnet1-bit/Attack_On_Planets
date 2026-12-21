@@ -16,6 +16,7 @@ func _process(delta: float) -> void:
 		feed.remove_at(0)
 	if not paused:
 		update_fx(delta)
+	update_boost_keys(delta)
 	update_camera(delta)
 	if bench:
 		bench_step()
@@ -24,6 +25,30 @@ func _process(delta: float) -> void:
 		print("screenshot ", shot_file, " -> ", error_string(err))
 		shot_file = ""
 		get_tree().quit()
+
+
+## Holding a boost key (or the left or right arrow) for BOOST_HOLD seconds makes your planet boost.
+## Keep holding to charge the next one. In the shop these keys switch tabs instead.
+func update_boost_keys(delta: float) -> void:
+	var dir := 0
+	if can_control() and not paused and not shop_open:
+		if Input.is_physical_key_pressed(int(keys["boost_right"])) or Input.is_physical_key_pressed(KEY_RIGHT):
+			dir += 1
+		if Input.is_physical_key_pressed(int(keys["boost_left"])) or Input.is_physical_key_pressed(KEY_LEFT):
+			dir -= 1
+	if dir == 0 or signf(boost_hold) == -dir:
+		boost_hold = 0.0
+	if dir == 0 or me.boost_t > 0.0:
+		return
+	boost_hold += dir * delta
+	if absf(boost_hold) >= BOOST_HOLD:
+		boost_hold = 0.0
+		act(["boost", dir])
+
+
+## Does one of your actions (netplay.gd: right away offline, through the host online).
+func act(_cmd: Array) -> void:
+	pass
 
 
 ## The planet the camera was on last time (moving the camera starts over for a new one).
@@ -190,6 +215,12 @@ func update_planet(p: Planet, delta: float) -> void:
 	elif p.lane != p.target_lane:
 		p.lane = p.target_lane
 	p.theta += orbit_w(p.orbit_r) * delta
+	if p.boost_t > 0.0:
+		p.boost_t = maxf(0.0, p.boost_t - delta)
+		if boost_blocker(p, p.boost_dir) != null:
+			p.boost_t = 0.0
+		else:
+			p.theta += p.boost_dir * BOOST_SPEED * sin(PI * p.boost_t / BOOST_TIME) * delta / p.orbit_r
 	p.pos = Vector2.from_angle(p.theta) * p.orbit_r
 	if p.shape_dirty:
 		rebuild_shape(p)

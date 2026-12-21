@@ -33,6 +33,10 @@ const BASE_HP := 2000.0
 const ARMOR_HP := 400.0
 const LANE_MOVE_SPEED := 220.0
 const LANE_MOVE_COST := 40.0
+const BOOST_HOLD := 2.0         # seconds you hold A or D to charge a boost
+const BOOST_TIME := 2.0         # how long a boost lasts
+const BOOST_SPEED := 700.0      # its top speed along the lane (it speeds up and slows down smoothly)
+const BOOST_COST := 50.0
 
 # ---------- Economy ----------
 const START_ENERGY := 30.0         # low on purpose: you start by mining rocks by hand
@@ -192,6 +196,7 @@ var shake: float = 0.0
 var view_c: Vector2 = Vector2.ZERO
 var cam_off: Vector2 = Vector2.ZERO   # how far you moved the camera away from your planet (turns with the camera)
 var cam_drag: bool = false              # the middle mouse button is held down
+var boost_hold: float = 0.0             # seconds you have held a boost key: below 0 is left, above 0 is right
 var view_r: float = 1000.0
 var cur_dark: float = 0.0
 var shop_open: bool = false
@@ -499,6 +504,7 @@ var my_sats: int = 0           # satellites your explorers searched this match
 # [action, what it does, default key]
 const KEY_ACTIONS := [
 	["lane_out", "Move one lane out", KEY_W], ["lane_in", "Move one lane in", KEY_S],
+	["boost_left", "Hold: boost left", KEY_A], ["boost_right", "Hold: boost right", KEY_D],
 	["target", "Next target in range", KEY_T], ["fire", "Start / stop firing", KEY_F],
 	["repair", "Repair", KEY_R], ["zoom_in", "Zoom in", KEY_EQUAL], ["zoom_out", "Zoom out", KEY_MINUS], ["center", "Back to your planet", KEY_SPACE],
 	["explore", "Explore satellites", KEY_E], ["sat_prev", "Previous satellite", KEY_Q], ["sat_next", "Next satellite", KEY_G],
@@ -511,6 +517,14 @@ var keys: Dictionary = {}       # action -> physical keycode
 func default_keys() -> void:
 	for a in KEY_ACTIONS:
 		keys[a[0]] = a[2]
+
+
+## Can two actions not share a key? Shop keys only work while the shop is open and boosting only
+## while it is closed, so those can.
+func keys_clash(a: String, b: String) -> bool:
+	var shop_a := a.begins_with("tab_") or a.begins_with("buy")
+	var shop_b := b.begins_with("tab_") or b.begins_with("buy")
+	return a != b and not (shop_a and b.begins_with("boost_") or shop_b and a.begins_with("boost_"))
 
 
 ## Is this key the one set for that action?
@@ -529,11 +543,11 @@ func key_name(action: String) -> String:
 	return OS.get_keycode_string(k)
 
 
-## Give an action a new key. Another action that used that key gets this one's old key.
+## Give an action a new key. Another action that used that key gets this one's old key (if they clash).
 func set_key(action: String, k: int) -> void:
 	var old: int = int(keys.get(action, KEY_NONE))
 	for a in KEY_ACTIONS:
-		if a[0] != action and int(keys.get(a[0], KEY_NONE)) == k:
+		if keys_clash(a[0], action) and int(keys.get(a[0], KEY_NONE)) == k:
 			keys[a[0]] = old
 	keys[action] = k
 
@@ -564,7 +578,7 @@ func load_settings() -> void:
 			keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
 		# a new action whose key you already gave to something else starts without a key
 		for a in KEY_ACTIONS:
-			if not cf.has_section_key("keys", a[0]) and KEY_ACTIONS.any(func(o): return o[0] != a[0] and cf.has_section_key("keys", o[0]) and keys[o[0]] == a[2]):
+			if not cf.has_section_key("keys", a[0]) and KEY_ACTIONS.any(func(o): return keys_clash(o[0], a[0]) and cf.has_section_key("keys", o[0]) and keys[o[0]] == a[2]):
 				keys[a[0]] = KEY_NONE
 	var rf := ConfigFile.new()
 	if rf.load(RECORDS_FILE) == OK:

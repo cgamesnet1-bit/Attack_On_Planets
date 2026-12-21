@@ -76,6 +76,7 @@ under `[keys]`). The arrow keys, Tab, 1-4 and Esc always work as well.
 |---|---|
 | W / Up | Move one lane **out** (away from the sun). Costs 40 energy. |
 | S / Down | Move one lane **in** (toward the sun). Costs 40 energy. |
+| Hold A or D (or Left / Right) for 2 seconds | Boost **left** or **right** along your lane. Costs 50 energy. Not while the shop is open. |
 | B / Tab | Open or close the shop (the button in the bottom-right corner). |
 | 1–4, A / D | In the shop: switch tabs. |
 | Z X C V N | In the shop: buy item 1 to 5 of the open tab. |

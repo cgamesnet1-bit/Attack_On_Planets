@@ -471,6 +471,20 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 			var ln := 90.0 + sin(t * 30.0 + k) * 18.0
 			poly(ci, [base + side * 22.0, base - side * 22.0, base - push * ln], Color(1.0, 0.55, 0.2, 0.75))
 			poly(ci, [base + side * 10.0, base - side * 10.0, base - push * ln * 0.6], Color(1.0, 0.95, 0.75, 0.9))
+	# big blue engines for a boost along the lane; they glow and flicker while you charge one
+	var power_f := sin(PI * p.boost_t / BOOST_TIME)
+	var bdir := float(p.boost_dir)
+	if p.boost_t <= 0.0 and p == me and boost_hold != 0.0:
+		power_f = 0.3 * absf(boost_hold) / BOOST_HOLD
+		bdir = signf(boost_hold)
+	if power_f > 0.0:
+		var push := p.pos.normalized().orthogonal() * -bdir
+		var side := push.orthogonal()
+		for k in 3:
+			var base := p.pos - push * (R * (0.97 if k == 1 else 0.88)) + side * (k - 1) * 105.0
+			var ln := (190.0 + sin(t * 34.0 + k * 2.0) * 30.0) * power_f
+			poly(ci, [base + side * 30.0, base - side * 30.0, base - push * ln], Color(0.25, 0.65, 1.0, 0.75))
+			poly(ci, [base + side * 14.0, base - side * 14.0, base - push * ln * 0.6], Color(0.85, 0.97, 1.0, 0.95))
 
 
 func draw_crack(ci: CanvasItem, p: Planet, c: Dictionary, col: Color, w: float) -> void:
