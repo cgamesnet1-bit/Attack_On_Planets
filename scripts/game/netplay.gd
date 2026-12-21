@@ -135,7 +135,7 @@ func run_cmd(p: Planet, c: Array) -> void:
 		"explore":
 			var s = sat_by_uid(int(c[1]))
 			if s != null:
-				do_explore(p, s, int(c[2]) if c.size() > 2 else 0)
+				do_explore(p, s)
 
 
 ## Actions only the host makes (pid -1 in a turn).

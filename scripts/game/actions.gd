@@ -196,8 +196,8 @@ func free_explorer(p: Planet) -> Worker:
 	return null
 
 
-## Send an Explorer. mode: 0 easy, 1 medium, 2 hard (see EXPLORE_MODES).
-func do_explore(p: Planet, s: Satellite, mode: int) -> bool:
+## Send an Explorer. How long the search takes depends on the satellite (see EXPLORE_MODES).
+func do_explore(p: Planet, s: Satellite) -> bool:
 	if p == null or not p.alive:
 		return false
 	var why := explore_block(p, s)
@@ -206,13 +206,13 @@ func do_explore(p: Planet, s: Satellite, mode: int) -> bool:
 		return false
 	var w := free_explorer(p)
 	var ship: Ship = w.ship
-	ship.mode = clampi(mode, 0, EXPLORE_MODES.size() - 1)
+	ship.mode = s.mode
 	ship.target = s
 	ship.state = "explore"
 	ship.haul = {}
 	s.claimed = ship
 	w.job["door"] = 1.0
-	say(p, "Explorer on the way! %s search, back in about %s." % [EXPLORE_MODES[ship.mode]["name"], mmss(explore_time(p, s, ship.mode))], Color("80d8ff"))
+	say(p, "Explorer on the way! %s search, back in about %s." % [EXPLORE_MODES[ship.mode]["name"], mmss(explore_time(p, s))], Color("80d8ff"))
 	return true
 
 

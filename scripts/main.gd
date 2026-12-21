@@ -482,7 +482,7 @@ func press(id: String, arg) -> void:
 		"sat_step":
 			step_sat(int(arg))
 		"send":
-			act(["explore", sat_sel, int(arg)])
+			act(["explore", sat_sel])
 			sat_sel = 0
 		"sat_shop":
 			sat_sel = 0

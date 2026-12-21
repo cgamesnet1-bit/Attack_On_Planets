@@ -336,6 +336,10 @@ func spawn_sat() -> void:
 	s.rot = rng.randf() * TAU
 	s.rspin = rng.randf_range(-0.15, 0.15)
 	s.style = rng.randi() % 3
+	var roll := rng.randf()
+	while s.mode < EXPLORE_MODES.size() - 1 and roll >= float(EXPLORE_MODES[s.mode]["chance"]):
+		roll -= float(EXPLORE_MODES[s.mode]["chance"])
+		s.mode += 1
 	s.seed = rng.randf() * 100.0
 	sats.append(s)
 

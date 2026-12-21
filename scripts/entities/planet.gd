@@ -53,7 +53,6 @@ var min_r: float = 0.0               # the lowest point of the surface
 # combat
 var target = null
 var firing: bool = false
-var can_see: int = 0
 var in_range: Array = []
 var last_hit_by = null
 var last_hit_t: float = -99.0

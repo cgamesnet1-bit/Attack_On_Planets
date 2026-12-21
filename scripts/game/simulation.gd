@@ -228,7 +228,7 @@ func update_planet(p: Planet, delta: float) -> void:
 				say(p, "%s is in range! Click it to target it." % o.name, o.color.lightened(0.3))
 	p.in_range = now_in
 
-	# cannons
+	# cannons: they can shoot straight through their own planet, so every one can always fire
 	var tg = p.target
 	if tg != null and not tg.alive:
 		p.target = null
@@ -236,23 +236,18 @@ func update_planet(p: Planet, delta: float) -> void:
 		tg = null
 	var tg_in := tg != null and p.in_range.has(tg)
 	var rm := reload_mult(p)
-	p.can_see = 0
 	for b in p.buildings:
 		if b["kind"] != "cannon":
 			continue
 		b["cd"] = maxf(0.0, float(b["cd"]) - delta * rm)
 		b["recoil"] = maxf(0.0, float(b["recoil"]) - delta * 3.0)
 		var want := 0.0
-		var sees := false
 		if tg != null:
 			var outward := float(b["a"]) + p.spin
 			var off := angle_difference(outward, (tg.pos - bpoint(p, b, Vector2(0, -14))).angle())
-			sees = absf(off) < 1.45
-			want = clampf(off, -1.25, 1.25)
+			want = clampf(off, -1.7, 1.7)   # the barrel leans as far as it can without digging into the ground
 		b["aim"] = lerp_angle(float(b["aim"]), want, 1.0 - exp(-5.0 * delta))
-		if sees:
-			p.can_see += 1
-		if p.firing and tg_in and sees and float(b["cd"]) <= 0.0 and float(b["built"]) >= 1.0 and p.energy >= SHOT_COST:
+		if p.firing and tg_in and float(b["cd"]) <= 0.0 and float(b["built"]) >= 1.0 and p.energy >= SHOT_COST:
 			fire(p, b, tg)
 
 

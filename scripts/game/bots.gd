@@ -61,20 +61,19 @@ func bot_think(p: Planet, delta: float) -> void:
 		if why.begins_with("Need") and why.ends_with("energy"):
 			break   # save up for it (missing materials: try the next thing instead)
 
-	# send a waiting explorer to the closest satellite; bots pick harder searches later in the match
+	# send a waiting explorer to a satellite nearby; harder ones are worth a longer trip
 	if free_explorer(p) != null and rng.randf() < 0.3:
 		var best = null
 		var best_d := INF
 		for s in sats:
 			if s.explored or s.claimed != null:
 				continue
-			var d: float = s.pos.distance_to(p.pos)
+			var d: float = s.pos.distance_to(p.pos) / (1.0 + 0.5 * s.mode)
 			if d < best_d:
 				best_d = d
 				best = s
 		if best != null:
-			var r := rng.randf() + clock / 1200.0
-			do_explore(p, best, 0 if r < 0.35 else (1 if r < 0.8 else 2))
+			do_explore(p, best)
 
 	# change lanes: late in the match, rich bots go hunting for other planets
 	if not p.moving() and p.energy > 320.0:

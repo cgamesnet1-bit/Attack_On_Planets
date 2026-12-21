@@ -114,14 +114,14 @@ const TECH := {
 	"targeting": {"name": "Targeting AI", "desc": "Cannons reload faster and shoot farther"},
 }
 
-# ---------- Exploring satellites (you pick one of these when you send an Explorer) ----------
-# time: seconds of searching. mats: least and most of each. tech: chance to find a rare tech.
+# ---------- Exploring satellites (every satellite is one of these, picked at random when it appears) ----------
+# chance: how often it appears. time: seconds of searching. mats: least and most of each. tech: chance to find a rare tech.
 const EXPLORE_MODES := [
-	{"name": "Easy", "time": 15.0, "col": Color("66bb6a"), "energy": [30, 60], "tech": 0.0,
+	{"name": "Easy", "chance": 0.45, "time": 15.0, "col": Color("66bb6a"), "energy": [30, 60], "tech": 0.0,
 		"mats": {"metal": [2, 4], "copper": [1, 2]}},
-	{"name": "Medium", "time": 40.0, "col": Color("ffb300"), "energy": [90, 150], "tech": 0.3,
+	{"name": "Medium", "chance": 0.35, "time": 40.0, "col": Color("ffb300"), "energy": [90, 150], "tech": 0.3,
 		"mats": {"metal": [4, 7], "copper": [3, 5], "crystal": [2, 4], "gold": [0, 2]}},
-	{"name": "Hard", "time": 80.0, "col": Color("ef5350"), "energy": [220, 350], "tech": 0.8,
+	{"name": "Hard", "chance": 0.2, "time": 80.0, "col": Color("ef5350"), "energy": [220, 350], "tech": 0.8,
 		"mats": {"metal": [7, 11], "copper": [5, 8], "crystal": [5, 8], "gold": [3, 6], "alloy": [1, 3]}},
 ]
 
@@ -244,8 +244,8 @@ func explorer_speed(p: Planet) -> float:
 
 
 ## About how long a trip takes: fly there, search, fly back.
-func explore_time(p: Planet, s: Satellite, mode: int) -> float:
-	return maxf(0.0, p.pos.distance_to(s.pos) - PLANET_R) * 2.0 / explorer_speed(p) + float(EXPLORE_MODES[mode]["time"])
+func explore_time(p: Planet, s: Satellite) -> float:
+	return maxf(0.0, p.pos.distance_to(s.pos) - PLANET_R) * 2.0 / explorer_speed(p) + float(EXPLORE_MODES[s.mode]["time"])
 
 
 func attack_range(p: Planet) -> float:

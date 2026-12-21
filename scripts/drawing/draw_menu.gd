@@ -10,7 +10,7 @@ const TIPS := [
 	"Tip: you can't repair while you are being shot. Change lanes to escape.",
 	"Tip: every alien eats. Build farms before your workers start to starve.",
 	"Tip: destroy a planet and you take half of its energy, food and materials.",
-	"Tip: a Hard satellite search takes longest, but it usually finds rare tech.",
+	"Tip: Hard satellites take longest to search, but they usually hold rare tech.",
 	"Tip: Engineers make your cannons reload faster and repairs cheaper.",
 ]
 
@@ -985,12 +985,12 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 			lines = ["Broken satellites are full of materials and rare tech.",
 				"",
 				"Hire an Explorer in the SHOP. There is room for 2 on each Scout Pad.",
-				"Click a satellite, or a blue dot on the round map, or press %s." % key_name("explore"),
+				"Click a satellite, or a small dot on the round map, or press %s." % key_name("explore"),
 				"Explorers can fly to any satellite, however far away it is.",
 				"",
-				"Easy: quick, with a little loot.",
-				"Medium: takes longer, more loot, and sometimes rare tech.",
-				"Hard: takes the longest, the best loot, and usually rare tech.",
+				"Every satellite is Easy, Medium or Hard. Its tag shows which:",
+				"Easy: quick, a little loot.  Medium: longer, more loot.",
+				"Hard: the longest, the best loot, and usually rare tech.",
 				"",
 				"Each satellite can only be searched once, so get there first!"]
 	for ln in lines:
@@ -1442,10 +1442,10 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	how_frame(ci, a, s, vt, beats[b][1], b + 1, beats.size())
 
 
-# ---- page 4: click a satellite, pick a mode, the Explorer flies there, searches and comes home ----
+# ---- page 4: click a satellite, send an Explorer; it flies there, searches and comes home ----
 func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -> void:
-	var beats := [[0.0, "Click a satellite, on the map or in space."], [2.0, "Pick Easy, Medium or Hard."],
-		[4.0, "Your Explorer flies there, however far."], [5.6, "Harder searches take longer..."], [7.6, "...and bring home better loot!"]]
+	var beats := [[0.0, "Click a satellite, on the map or in space."], [2.0, "This one is Hard. Send an Explorer!"],
+		[4.0, "Your Explorer flies there, however far."], [5.6, "Hard satellites take longer..."], [7.6, "...but hold much better loot!"]]
 	var b := how_beat(vt, beats)
 	var pc: Vector2 = o + Vector2(70, 262) * s
 	var pr := 70.0 * s
@@ -1478,7 +1478,7 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 		var ang := (at - home).angle() + (PI if back > 0.0 else 0.0)
 		if go >= 1.0 and back <= 0.0:
 			ci.draw_colored_polygon(PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(t * 6.0)))
-			var br := Rect2(sp + Vector2(-34, -52) * s, Vector2(68, 9) * s)
+			var br := Rect2(sp + Vector2(-34, -52) * s, Vector2(68, 7) * s)
 			ci.draw_rect(br, Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(br.position, Vector2(br.size.x * hw(vt, 5.5, 7.6), br.size.y)), Color("ef5350"))
 		Art.draw_ship(ci, Transform2D(ang, Vector2(1.1, 1.1) * s, 0.0, ship_p), "scout", COLORS[my_pick], t, 1.0 if go < 1.0 or back > 0.0 else 0.1, 0,
@@ -1490,22 +1490,23 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 		var age := vt - 9.0 - i * 0.12
 		if age > 0.0:
 			mat_icon(ci, home + Vector2(-12 + i * 26, -14 - minf(age, 0.5) * 50) * s, 1.4 * s, loot[i])
-	# the three cards
+	# its tag, and the window with the SEND button
+	var md: Dictionary = EXPLORE_MODES[2]
+	var col: Color = md["col"]
+	var tag := Rect2(sp + Vector2(-20, 46) * s, Vector2(48, 15) * s)
+	ci.draw_rect(tag, col.darkened(0.45))
+	ci.draw_rect(tag, col, false, 1.5)
+	ctext(ci, tag.get_center() + Vector2(0, 4) * s, "HARD", int(10 * s), Color.WHITE)
 	var slide := hw(vt, 1.4, 1.9) * (1.0 - hw(vt, 3.7, 4.0))
-	var pick := Vector2.ZERO
-	for i in EXPLORE_MODES.size():
-		var md: Dictionary = EXPLORE_MODES[i]
-		var cr := Rect2(o + Vector2(38 + i * 88, 128 + (1.0 - slide) * 30) * s, Vector2(80, 74) * s)
-		pick = cr.get_center()
-		if slide <= 0.0:
-			continue
-		var col: Color = md["col"]
-		ci.draw_rect(cr, Color(col.darkened(0.55) if i == 2 and vt > 3.1 else Color(0.06, 0.08, 0.14), slide))
+	var cr := Rect2(o + Vector2(80, 126 + (1.0 - slide) * 30) * s, Vector2(150, 84) * s)
+	var pick := cr.position + Vector2(75, 64) * s
+	if slide > 0.0:
+		ci.draw_rect(cr, Color(0.06, 0.08, 0.14, slide))
 		ci.draw_rect(Rect2(cr.position, Vector2(cr.size.x, 3 * s)), Color(col, slide))
-		ctext(ci, cr.position + Vector2(40, 24) * s, md["name"], int(14 * s), Color(col.lightened(0.25), slide))
-		ctext(ci, cr.position + Vector2(40, 42) * s, mmss(md["time"]) + " search", int(10 * s), Color(1, 1, 1, 0.8 * slide))
-		for k in i + 1:
-			ci.draw_circle(cr.position + Vector2(40 + (k - i * 0.5) * 14, 58) * s, 4 * s, Color(col, slide))
+		ctext(ci, cr.position + Vector2(75, 22) * s, "HARD SATELLITE", int(13 * s), Color(col.lightened(0.25), slide))
+		ctext(ci, cr.position + Vector2(75, 40) * s, "Search takes " + mmss(md["time"]), int(10 * s), Color(1, 1, 1, 0.8 * slide))
+		ci.draw_rect(Rect2(cr.position + Vector2(35, 52) * s, Vector2(80, 24) * s), Color(col.lightened(0.15) if vt > 3.05 else col.darkened(0.25), slide))
+		ctext(ci, cr.position + Vector2(75, 69) * s, "SEND", int(12 * s), Color(1, 1, 1, slide))
 	var cur := (o + Vector2(150, 230) * s).lerp(sp + Vector2(4, 4) * s, hw(vt, 0.3, 1.0)).lerp(pick, hw(vt, 2.0, 2.9))
 	if vt < 3.9:
 		draw_menu_cursor(ci, cur, s, (vt > 1.15 and vt < 1.35) or (vt > 3.05 and vt < 3.25))

@@ -128,14 +128,14 @@ Rocks: stone 6 energy, iron 9, ice 12, gold 26. Smashed planets leave behind ric
 Rocks are drawn in one batch, and far away planets draw buildings as blocks, so zooming out stays smooth.
 
 ## Broken satellites
-Hire an **Explorer** (every planet starts with a Scout Pad that has room for 2), click a satellite and pick
-how hard to search it. Explorers have no distance limit. Flying there and back takes time too.
+Hire an **Explorer** (every planet starts with a Scout Pad that has room for 2), click a satellite and
+press SEND. Every satellite is Easy, Medium or Hard, picked at random when it appears; its tag shows which. Explorers have no distance limit. Flying there and back takes time too.
 
-| Mode | Search | Energy | Materials | Rare tech |
-| --- | --- | --- | --- | --- |
-| Easy | 0:15 | 30-60 | a little metal and copper | none |
-| Medium | 0:40 | 90-150 | more, plus crystal and maybe gold | 30% |
-| Hard | 1:20 | 220-350 | the most, plus gold and Alien Alloy | 80% |
+| Satellite | How often | Search | Energy | Materials | Rare tech |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 45% | 0:15 | 30-60 | a little metal and copper | none |
+| Medium | 35% | 0:40 | 90-150 | more, plus crystal and maybe gold | 30% |
+| Hard | 20% | 1:20 | 220-350 | the most, plus gold and Alien Alloy | 80% |
 
 The numbers are in `EXPLORE_MODES` in `config.gd`. Each satellite can be searched once, by whoever sends an
 Explorer first. Bots send Explorers too. The rare tech is:
@@ -143,6 +143,7 @@ Plasma Core, Quantum Drill, Ion Thrusters, Hydroponics Kit, Nano Hull, Shield Ca
 Auto-Grinder or Targeting AI.
 
 ## Damage and repair
+Cannons shoot straight through their own planet (and any other), so all of them can fire at a target in range.
 Each hit dents the planet's surface and adds cracks. A hit can also wreck a building, kill
 an alien or steal some energy. When the planet's health reaches 0, it breaks apart.
 If you survive, repairing fixes health and slowly smooths out the dents and cracks.

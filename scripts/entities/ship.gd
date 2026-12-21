@@ -11,6 +11,6 @@ var cargo: Array = []
 var mats: Dictionary = {}
 var cargo_col: Color = Color.WHITE
 var haul: Dictionary = {}      # what an Explorer found: {"mats", "energy", "tech"}
-var mode: int = 0              # how hard the Explorer searches (see EXPLORE_MODES)
+var mode: int = 0              # how hard the satellite it is searching is (see EXPLORE_MODES)
 var t: float = 0.0
 var thrust: bool = false
