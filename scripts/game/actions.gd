@@ -173,21 +173,46 @@ func do_repair(p: Planet) -> bool:
 	return true
 
 
-func do_explore(p: Planet, s: Satellite) -> bool:
-	if p == null or not p.alive or s == null:
+## Why p can't send an Explorer to this satellite, or "" if they can. There is no distance limit.
+func explore_block(p: Planet, s: Satellite) -> String:
+	if s == null or s.explored:
+		return "That satellite is already empty"
+	if s.claimed != null:
+		return "Your Explorer is already on it" if s.claimed.owner == p else "%s got to that satellite first" % s.claimed.owner.name
+	if count_w(p, "explorer") == 0:
+		return "Hire an Explorer first (Workers in the shop)"
+	if count_b(p, "pad") == 0:
+		return "Your Explorers need a Scout Pad"
+	if free_explorer(p) == null:
+		return "All your Explorers are busy"
+	return ""
+
+
+## An Explorer who is home and has room on a Scout Pad (or null).
+func free_explorer(p: Planet) -> Worker:
+	for w in p.workers:
+		if w.role == "explorer" and w.job != null and w.ship != null and w.ship.state == "docked":
+			return w
+	return null
+
+
+## Send an Explorer. mode: 0 easy, 1 medium, 2 hard (see EXPLORE_MODES).
+func do_explore(p: Planet, s: Satellite, mode: int) -> bool:
+	if p == null or not p.alive:
 		return false
-	if s.explored or s.claimed != null:
-		say(p, "Someone is already exploring that satellite", Color(1, 1, 1, 0.8))
+	var why := explore_block(p, s)
+	if why != "":
+		say(p, why, Color("ff8a80"))
 		return false
-	var d := p.pos.distance_to(s.pos)
-	if d > explore_range(p):
-		say(p, "Too far away (%.1fk). Your ships reach %.1fk." % [d / 1000.0, explore_range(p) / 1000.0], Color("ff8a80"))
-		return false
-	if count_w(p, "pilot") == 0:
-		say(p, "You need a Pilot to explore", Color("ff8a80"))
-		return false
-	p.explore_q = s
-	say(p, "A ship will fly out to explore the satellite", Color("80d8ff"))
+	var w := free_explorer(p)
+	var ship: Ship = w.ship
+	ship.mode = clampi(mode, 0, EXPLORE_MODES.size() - 1)
+	ship.target = s
+	ship.state = "explore"
+	ship.haul = {}
+	s.claimed = ship
+	w.job["door"] = 1.0
+	say(p, "Explorer on the way! %s search, back in about %s." % [EXPLORE_MODES[ship.mode]["name"], mmss(explore_time(p, s, ship.mode))], Color("80d8ff"))
 	return true
 
 

@@ -1,4 +1,4 @@
-## A broken satellite that pilots can explore for rare tech.
+## A broken satellite that Explorers can search for materials and rare tech.
 extends RefCounted
 
 var uid: int = 0
@@ -8,8 +8,7 @@ var rot: float = 0.0
 var rspin: float = 0.0
 var style: int = 0
 var explored: bool = false
-var claimed = null
-var loot: String = ""
+var claimed = null           # the ship that is on its way to it or searching it
 var fade: float = 1.0
 var seed: float = 0.0
 var size: float = 0.0           # drawing scale (set when first drawn)

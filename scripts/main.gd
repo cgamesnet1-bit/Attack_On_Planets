@@ -3,7 +3,7 @@ extends "res://scripts/drawing/draw_online.gd"
 ## Every player owns a planet that orbits the sun on one of the orbit lanes (one lane per player).
 ## Pilots fly mining ships out to space rocks and bring the ore home, grinders turn ore into energy,
 ## farmers grow the food every worker eats, and engineers speed up cannons and repairs.
-## Broken satellites drift through space: send a ship to explore one for rare tech.
+## Broken satellites drift through space: send an Explorer to search one for rare tech.
 ## When another planet comes in range you can attack it. Every hit dents and cracks the planet,
 ## destroying a planet gives you part of its loot, and repairing your own planet costs energy.
 ##
@@ -13,8 +13,8 @@ extends "res://scripts/drawing/draw_online.gd"
 ##
 ##
 ## The code is split into layers that build on each other:
-##   game/config -> effects -> setup -> actions -> combat -> bots -> simulation
-##   -> drawing/draw_helpers -> draw_world -> draw_salvage -> draw_shop -> draw_hud -> draw_menu -> draw_online
+##   game/config -> effects -> setup -> actions -> combat -> bots -> simulation -> netplay
+##   -> drawing/draw_helpers -> draw_world -> draw_shop -> draw_hud -> draw_menu -> draw_online
 ##   -> main (this file). Also: net/lobby_client.gd (talks to server/lobby_server.gd) and audio/sound.gd.
 ## Tuning numbers are in scripts/game/config.gd.
 
@@ -90,8 +90,7 @@ func _ready() -> void:
 			if parts.size() > 1:
 				how_page = clampi(int(parts[1]), 0, 3)
 	if "--sat" in args and me != null and not sats.is_empty():
-		sv_auto = "--satauto" in args
-		sv_enter(me, sats[0])
+		sat_sel = sats[0].uid
 	if shot_file == "" and not bench_flag(args):
 		apply_video()
 	if "--bench" in args:
@@ -124,21 +123,6 @@ func _input(event: InputEvent) -> void:
 	# typing into a text box in the menu
 	if state == "menu" and mn_edit != "" and event is InputEventKey and event.pressed:
 		edit_key(event as InputEventKey)
-		return
-	# inside a satellite: left click shoots, right click drags boxes (buttons first), the wheel does nothing
-	if inside_active() and state == "playing" and event is InputEventMouseButton:
-		var sb := event as InputEventMouseButton
-		var on_button := ui_buttons.any(func(b): return (b["r"] as Rect2).has_point(sb.position))
-		if sb.button_index == MOUSE_BUTTON_LEFT:
-			if sb.pressed and (on_button or paused):
-				click(sb.position)
-			else:
-				sv_trigger(sb.pressed)
-		elif sb.button_index == MOUSE_BUTTON_RIGHT:
-			if not sb.pressed:
-				sv_release()
-			elif not on_button and not paused:
-				sv_grab(sv_to_map(sb.position))
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
@@ -189,7 +173,9 @@ func _input(event: InputEvent) -> void:
 		return
 	# playing
 	if k == KEY_ESCAPE:
-		if shop_open:
+		if sat_sel != 0:
+			sat_sel = 0
+		elif shop_open:
 			shop_open = false
 		else:
 			paused = not paused
@@ -200,22 +186,8 @@ func _input(event: InputEvent) -> void:
 		zoom_goal = clampf(zoom_goal / 1.2, 0.08, 2.4)
 	if paused or not can_control():
 		return
-	if inside_active():
-		# inside a satellite: the walk keys move (see sv_move_dir), "use" opens things, "light" finds the way out;
-		# fire, repair and target still work so you can defend your planet
-		if key_is(k, "use"):
-			sv_use()
-		elif key_is(k, "light"):
-			sv_request_leave()
-		elif key_is(k, "fire"):
-			act(["fire", not me.firing])
-		elif key_is(k, "repair"):
-			act(["repair"])
-		elif key_is(k, "target"):
-			cycle_target()
-		return
 	# the arrow keys, Tab and 1-4 always work too
-	var buys := ["buy1", "buy2", "buy3", "buy4"]
+	var buys := ["buy1", "buy2", "buy3", "buy4", "buy5"]
 	var row := -1
 	for i in buys.size():
 		if key_is(k, buys[i]):
@@ -234,8 +206,18 @@ func _input(event: InputEvent) -> void:
 		act(["lane", 1])
 	elif key_is(k, "lane_in") or k == KEY_DOWN:
 		act(["lane", -1])
+	elif key_is(k, "explore"):
+		if sat_sel != 0:
+			sat_sel = 0
+		else:
+			step_sat(0)
+	elif sat_sel != 0 and key_is(k, "sat_prev"):
+		step_sat(-1)
+	elif sat_sel != 0 and key_is(k, "sat_next"):
+		step_sat(1)
 	elif key_is(k, "shop") or k == KEY_TAB:
 		shop_open = not shop_open
+		sat_sel = 0
 	elif key_is(k, "fire"):
 		act(["fire", not me.firing])
 	elif key_is(k, "repair"):
@@ -288,11 +270,31 @@ func click(pos: Vector2) -> void:
 		return
 	var sat = pick_sat(wp)
 	if sat != null:
-		act(["explore", sat.uid])
+		open_sat(sat.uid)
 		return
 	var o = pick_planet(wp)
 	if o != null and o != me:
 		act(["target", o.id])
+
+
+## Open the explore window for a satellite.
+func open_sat(uid: int) -> void:
+	sat_sel = uid
+	shop_open = false
+
+
+## The explore window: dir 0 opens the closest free satellite, 1 and -1 go to the next and previous one (by distance).
+func step_sat(dir: int) -> void:
+	var list: Array = sats.filter(func(s): return not s.explored and (s.claimed == null or s.uid == sat_sel))
+	if list.is_empty():
+		say(me, "No free satellites right now", Color(1, 1, 1, 0.8))
+		return
+	list.sort_custom(func(a, b): return a.pos.distance_squared_to(me.pos) < b.pos.distance_squared_to(me.pos))
+	var at := 0
+	for i in list.size():
+		if list[i].uid == sat_sel:
+			at = i
+	open_sat(list[posmod(at + dir, list.size())].uid)
 
 
 func pick_sat(wp: Vector2):
@@ -453,6 +455,7 @@ func press(id: String, arg) -> void:
 			dead_seen = true
 		"shop":
 			shop_open = not shop_open
+			sat_sel = 0
 		"tab":
 			shop_tab = int(arg)
 		"buy":
@@ -472,9 +475,20 @@ func press(id: String, arg) -> void:
 			for p in planets:
 				if p.id == int(arg):
 					act(["target", p.id])
-		"sv_leave":
-			if inside_active():
-				sv_request_leave()
+		"sat":
+			open_sat(int(arg))
+		"sat_close":
+			sat_sel = 0
+		"sat_step":
+			step_sat(int(arg))
+		"send":
+			act(["explore", sat_sel, int(arg)])
+			sat_sel = 0
+		"sat_shop":
+			sat_sel = 0
+			shop_open = true
+			shop_tab = int(shop_item(str(arg))["tab"])
+			shop_flash[str(arg)] = t
 		"zoom+":
 			zoom_goal = clampf(zoom_goal * 1.25, 0.08, 2.4)
 		"zoom-":

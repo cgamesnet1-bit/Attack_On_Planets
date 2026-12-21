@@ -1,7 +1,7 @@
 extends "res://scripts/drawing/draw_helpers.gd"
-## Drawing the background and the world: sun, planets, buildings, aliens, ships, rocks, satellites.
+## Drawing the background and the world: sun, planets, buildings, homes, ships, rocks, satellites.
 ## The space background, the sun and the planet globes are painted by shaders (see res://shaders/),
-## and aliens, ships, rocks and satellites use the detailed drawings in drawing/art.gd.
+## and ships, rocks and satellites use the detailed drawings in drawing/art.gd.
 
 const Art := preload("res://scripts/drawing/art.gd")
 const SPACE_SHADER := preload("res://shaders/space.gdshader")
@@ -81,9 +81,8 @@ func sync_fancy(ci: CanvasItem) -> void:
 	bg_mat.set_shader_parameter("cam_rot", crot)
 	bg_mat.set_shader_parameter("zoom", cam.zoom.x if cam != null else 1.0)
 	bg_mat.set_shader_parameter("screen_size", vs)
-	var inside_full := inside_active() and float(salv["fade"]) >= 1.0
-	var hide_world: bool = state == "menu" or planets.is_empty() or inside_full
-	sun_rect.visible = not inside_full and state != "menu"
+	var hide_world: bool = state == "menu" or planets.is_empty()
+	sun_rect.visible = state != "menu"
 	for key in planet_nodes.keys():
 		if not planets.has(key):
 			planet_nodes[key].queue_free()
@@ -153,7 +152,7 @@ func draw_world(ci: CanvasItem) -> void:
 	view_c = cam.get_screen_center_position() if cam != null else Vector2.ZERO
 	view_r = ci.get_viewport_rect().size.length() * 0.5 / (cam.zoom.x if cam != null else 1.0)
 	sync_fancy(ci)
-	if state == "menu" or planets.is_empty() or (inside_active() and float(salv["fade"]) >= 1.0):
+	if state == "menu" or planets.is_empty():
 		return
 	var vs := ci.get_viewport_rect().size
 	view_c = cam.get_screen_center_position()
@@ -274,6 +273,88 @@ func draw_sun(ci: CanvasItem) -> void:
 		ci.draw_arc(base, lr, a - PI * 0.45, a + PI * 0.45, 20, Color(1.0, 0.8, 0.4, 0.5), 4.0, true)
 
 
+const HOME_KINDS := ["house", "flats", "radio", "house", "dome"]
+
+## Homes for the crew, on free building spots: the more workers a planet has, the bigger its town.
+## Only for looks. They make way when you put a real building there.
+func planet_homes(p: Planet) -> Array:
+	var used := {}
+	for b in p.buildings:
+		used[int(b["slot"])] = true
+	var want := mini(12, 3 + p.workers.size() / 2)
+	var out: Array = []
+	for i in NSLOT:
+		if out.size() >= want:
+			break
+		var slot := (i * 7 + p.id * 5) % NSLOT   # 7 steps at a time spreads them around the planet
+		if not used.has(slot):
+			out.append({"slot": slot, "a": slot * TAU / NSLOT, "kind": HOME_KINDS[slot % HOME_KINDS.size()]})
+	return out
+
+
+## One home, in the same building space as draw_building_shape (y negative is up).
+func draw_home_shape(ci: CanvasItem, kind: String, seed_n: int, col: Color) -> void:
+	var lit := Color(1.0, 0.85, 0.45, 0.95) if cur_dark > 0.22 else S(Color("80deea"))
+	var dark := S(Color("37474f"))
+	match kind:
+		"house":
+			# two little houses side by side, one with a smoking chimney
+			ci.draw_rect(Rect2(-25, -2, 50, 4), dark)
+			for k in 2:
+				var x := -23.0 + k * 25.0
+				var h := 14.0 + k * 4.0
+				ci.draw_rect(Rect2(x, -h, 20, h), S(Color("d7ccc8") if k == 0 else Color("cfd8dc")))
+				ci.draw_rect(Rect2(x + 15, -h, 5, h), Color(0, 0, 0, 0.12))
+				if k == 1:
+					ci.draw_rect(Rect2(x + 13, -h - 14, 4, 12), S(Color("6d4c41")))
+					for j in 3:
+						var ph := fposmod(t * 0.3 + j / 3.0 + seed_n * 0.17, 1.0)
+						ci.draw_circle(Vector2(x + 15 + sin(ph * 5.0 + j) * 2.0, -h - 15 - ph * 18.0), 1.5 + ph * 3.5, Color(0.75, 0.75, 0.8, (1.0 - ph) * 0.35))
+				poly(ci, [Vector2(x - 3, -h), Vector2(x + 23, -h), Vector2(x + 10, -h - 10)], S(col.darkened(0.15 + k * 0.15)))
+				ci.draw_rect(Rect2(x + 3, -h + 4, 5, 5), lit)
+				ci.draw_rect(Rect2(x + 11, -8, 5, 8), S(Color("5d4037")))
+		"flats":
+			# a tall block of flats; different windows are lit in every tower
+			ci.draw_rect(Rect2(-17, -2, 34, 4), dark)
+			ci.draw_rect(Rect2(-14, -50, 28, 50), S(Color("90a4ae")))
+			ci.draw_rect(Rect2(7, -50, 7, 50), Color(0, 0, 0, 0.14))
+			ci.draw_rect(Rect2(-16, -53, 32, 4), S(col))
+			for r in 5:
+				for c in 3:
+					var on := fposmod(seed_n * 0.37 + r * 0.61 + c * 0.29, 1.0) > 0.35
+					ci.draw_rect(Rect2(-11 + c * 8, -46 + r * 9, 5, 5), lit if on else S(Color("455a64")))
+			ci.draw_rect(Rect2(-9, -60, 9, 7), S(Color("6d4c41")))
+			poly(ci, [Vector2(-10, -60), Vector2(1, -60), Vector2(-4.5, -65)], S(Color("4e342e")))
+		"radio":
+			# a radio mast with a hut
+			ci.draw_rect(Rect2(-20, -2, 40, 4), dark)
+			ci.draw_rect(Rect2(-18, -13, 17, 13), S(Color("b0bec5")))
+			ci.draw_rect(Rect2(-19, -16, 19, 4), S(col))
+			ci.draw_rect(Rect2(-14, -9, 6, 5), lit)
+			for sx in [-1.0, 1.0]:
+				ci.draw_line(Vector2(9 + sx * 7, 0), Vector2(9, -54), S(Color("cfd8dc")), 1.8)
+			for k in 5:
+				var hw := 7.0 * (1.0 - k * 0.19)
+				ci.draw_line(Vector2(9 - hw, -k * 10.0), Vector2(9 + hw * 0.82, -(k + 1) * 10.0), S(Color("90a4ae")), 1.0)
+			var ph := fposmod(t * 0.7 + seed_n * 0.21, 1.0)
+			ci.draw_arc(Vector2(9, -56), 4.0 + ph * 12.0, -PI * 0.85, -PI * 0.15, 12, Color(0.6, 0.9, 1.0, (1.0 - ph) * 0.6), 1.2)
+			ci.draw_circle(Vector2(9, -56), 2.5, Color(1.0, 0.3, 0.25) if fposmod(t + seed_n * 0.3, 1.2) < 0.4 else Color(0.45, 0.15, 0.15))
+		"dome":
+			# a glass garden dome with trees
+			for k in 3:
+				var x := -11.0 + k * 11.0
+				ci.draw_line(Vector2(x, 0), Vector2(x, -8), S(Color("6d4c41")), 2.0)
+				ci.draw_circle(Vector2(x, -11 - (k % 2) * 4), 5.5, S(Color("558b2f") if k % 2 == 0 else Color("7cb342")))
+			var pts := PackedVector2Array()
+			for k in 17:
+				pts.append(Vector2.from_angle(PI + k * PI / 16.0) * Vector2(23, 25))
+			ci.draw_colored_polygon(pts, Color(0.55, 0.88, 1.0, 0.2))
+			ci.draw_polyline(pts, S(Color("cfd8dc")), 1.6)
+			ci.draw_line(Vector2(0, -25), Vector2.ZERO, Color(0.85, 0.95, 1.0, 0.3), 1.0)
+			ci.draw_rect(Rect2(-25, -3, 50, 5), S(Color("546e7a")))
+			ci.draw_line(Vector2(-25, -3), Vector2(25, -3), S(col), 1.5)
+
+
 func draw_planet(ci: CanvasItem, p: Planet) -> void:
 	var R := PLANET_R
 	var sun_w := (-p.pos).normalized()
@@ -318,7 +399,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 		ci.draw_colored_polygon(p.poly, Color(1.0, 0.35, 0.2, p.flash * 0.22))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# far away (planet under ~60 px wide): buildings become simple blocks and aliens dots, in one batch
+	# far away (planet under ~60 px wide): buildings become simple blocks, in one batch
 	if PLANET_R * cam.zoom.x < 60.0:
 		for b in p.buildings:
 			var a: float = b["a"]
@@ -329,11 +410,12 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 			var side := up.orthogonal() * 24.0 * BSCALE
 			batch_quad(base - side, base + side, base + side + up * h, base - side + up * h, Color("607d8b").darkened(dk))
 			batch_quad(base - side + up * h * 0.75, base + side + up * h * 0.75, base + side + up * h, base - side + up * h, p.color.darkened(dk))
-		var skin_far := p.color.lerp(Color("aed581"), 0.4)
-		for w in p.workers:
-			if not w.hidden:
-				var up := Vector2.from_angle(w.ang + p.spin)
-				batch_dot(p.pos + up * (surface_r(p, w.ang) + 10.0 * BSCALE), 7.0 * BSCALE, skin_far.darkened(clampf(-up.dot(sun_w) * 0.5 + 0.05, 0.0, 0.5)), 8)
+		for hm in planet_homes(p):
+			var up := Vector2.from_angle(float(hm["a"]) + p.spin)
+			var base := p.pos + up * (surface_r(p, float(hm["a"])) - 3.0)
+			var h := (34.0 if hm["kind"] == "flats" else 20.0) * BSCALE
+			var side := up.orthogonal() * 13.0 * BSCALE
+			batch_quad(base - side, base + side, base + side + up * h, base - side + up * h, Color("b0a99f").darkened(clampf(-up.dot(sun_w) * 0.5 + 0.05, 0.0, 0.5)))
 		batch_flush(ci)
 	else:
 		# buildings
@@ -345,21 +427,20 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 				continue
 			cur_dark = clampf(-Vector2.from_angle(wa).dot(sun_w) * 0.5 + 0.05, 0.0, 0.5)
 			ci.draw_set_transform(base, wa + PI / 2.0, Vector2(BSCALE, BSCALE * maxf(0.05, float(b["built"]))))
+			if b["kind"] == "pad":   # a scout ship stands on the pad while an Explorer is home
+				b["home"] = p.workers.filter(func(w): return w.job == b and w.ship != null and w.ship.state == "docked").size()
 			draw_building_shape(ci, b["kind"], b, p.color)
 			building_extras(ci, b["kind"], b, p.color)
-		# workers
-		var skin := p.color.lerp(Color("aed581"), 0.4)
-		for w in p.workers:
-			if w.hidden:
-				continue
-			var wa: float = w.ang + p.spin
-			var base := p.pos + Vector2.from_angle(wa) * (surface_r(p, w.ang) - 1.0)
-			if not on_screen(base, 40.0):
+		# the homes your crew lives in
+		for hm in planet_homes(p):
+			var a: float = hm["a"]
+			var wa := a + p.spin
+			var base := p.pos + Vector2.from_angle(wa) * (surface_r(p, a) - 3.0)
+			if not on_screen(base, 90.0):
 				continue
 			cur_dark = clampf(-Vector2.from_angle(wa).dot(sun_w) * 0.5 + 0.05, 0.0, 0.5)
-			var blinking := fmod(w.anim + float(w.t), 4.0) < 0.12
-			Art.draw_alien(ci, Transform2D(wa + PI / 2.0, Vector2(w.facing, 1.0) * 2.25 * BSCALE, 0.0, base), w.role, skin,
-					w.anim, w.walking, blinking, 0.6, w.working and w.role == "farmer", 1.0 - cur_dark)
+			ci.draw_set_transform(base, wa + PI / 2.0, Vector2(BSCALE, BSCALE))
+			draw_home_shape(ci, hm["kind"], int(hm["slot"]), p.color)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	cur_dark = 0.0
 
@@ -526,6 +607,27 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 				ci.draw_circle(en + dir * 4.0, 3.5 + sin(t * 8.0) * 1.0, Color(col.lightened(0.5), 0.85))
 			else:
 				ci.draw_circle(en + dir * 4.0, 2.0 + ready * 2.0, Color(col.lightened(0.3), 0.3 + 0.4 * ready))
+		"pad":
+			# a launch pad: legs, a striped deck, a scout ship standing on it (unless it is out) and a radar dish
+			for x in [-19.0, 19.0]:
+				ci.draw_line(Vector2(x * 1.15, 1), Vector2(x * 0.8, -9), S(Color("78909c")), 3.0)
+			ci.draw_rect(Rect2(-27, -13, 54, 5), S(Color("455a64")))
+			ci.draw_rect(Rect2(-27, -14, 54, 2), S(col))
+			Art.hazard_strip(ci, Vector2(-26, -10), Vector2(26, -10), 2.0, 1.0 - cur_dark, 4.0)
+			ci.draw_line(Vector2(21, -13), Vector2(21, -34), S(Color("90a4ae")), 2.0)
+			var da := sin(t * 0.8 + slot) * 0.6 - PI * 0.5
+			ci.draw_arc(Vector2(21, -37) - Vector2.from_angle(da) * 2.0, 7.0, da + PI * 0.55, da + PI * 1.45, 10, S(Color("eceff1")), 2.5)
+			ci.draw_line(Vector2(21, -37), Vector2(21, -37) + Vector2.from_angle(da) * 6.0, S(Color("b0bec5")), 1.2)
+			if int(b.get("home", 1)) > 0:
+				poly(ci, [Vector2(-14, -14), Vector2(-7, -26), Vector2(-5, -14)], S(col.darkened(0.2)))
+				poly(ci, [Vector2(12, -14), Vector2(5, -26), Vector2(3, -14)], S(col.darkened(0.35)))
+				poly(ci, [Vector2(-6, -15), Vector2(-6, -36), Vector2(-1, -48), Vector2(4, -36), Vector2(4, -15)], S(Color("cfd8dc")))
+				poly(ci, [Vector2(0, -15), Vector2(0, -46), Vector2(4, -36), Vector2(4, -15)], S(Color("90a4ae")))
+				ci.draw_line(Vector2(-6, -22), Vector2(4, -22), S(col), 2.0)
+				ci.draw_circle(Vector2(-1, -34), 3.0, S(Color("4dd0e1")))
+			var bl := fposmod(t * 1.4 + slot * 0.2, 1.0) < 0.5
+			for x in [-26.0, 26.0]:
+				ci.draw_circle(Vector2(x, -15), 1.8, Color(0.4, 1.0, 0.6) if bl else Color(0.1, 0.3, 0.2))
 		"shield":
 			poly(ci, [Vector2(-10, 0), Vector2(10, 0), Vector2(4, -34), Vector2(-4, -34)], S(Color("78909c")))
 			for y in [-8, -18, -27]:
@@ -652,84 +754,6 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 					pts.append(Vector2(side * 9.0, -6.0))
 					ci.draw_polyline(pts, Color(0.75, 0.95, 1.0, 0.9), 1.0, true)
 
-func draw_alien_shape(ci: CanvasItem, role: String, skin: Color, anim: float, walking: bool, working: bool) -> void:
-	var suit: Color = ROLE_SUIT[role]
-	var sw := sin(anim * 9.0) * 3.0 if walking else 0.0
-	var bob := absf(sin(anim * 9.0)) * 1.2 if walking else 0.0
-	# legs and feet
-	ci.draw_line(Vector2(-3, -8), Vector2(-3 + sw, -1.5), S(suit.darkened(0.3)), 3.0)
-	ci.draw_line(Vector2(3, -8), Vector2(3 - sw, -1.5), S(suit.darkened(0.3)), 3.0)
-	ell(ci, Vector2(-2 + sw, -0.8), 3.2, 1.6, S(Color("37474f")), 8)
-	ell(ci, Vector2(4 - sw, -0.8), 3.2, 1.6, S(Color("37474f")), 8)
-	# body
-	ell(ci, Vector2(0, -13 - bob), 6.5, 7.5, S(suit))
-	ell(ci, Vector2(-2, -15 - bob), 2.0, 3.2, Color(1, 1, 1, 0.15 * (1.0 - cur_dark)), 8)
-	ci.draw_line(Vector2(-6, -10 - bob), Vector2(6, -10 - bob), S(suit.darkened(0.4)), 1.5)
-	# arms and tools
-	var swing := 0.0
-	if working:
-		swing = sin(anim * (7.0 if role == "grinder" else 4.0)) * 0.8
-	var sh_r := Vector2(5, -16 - bob)
-	var sh_l := Vector2(-5, -16 - bob)
-	var hand_r := sh_r + Vector2.from_angle(PI * 0.3 - swing) * 8.0
-	var hand_l := sh_l + Vector2.from_angle(PI * 0.7 + sw * 0.05) * 8.0
-	ci.draw_line(sh_l, hand_l, S(skin.darkened(0.1)), 2.5)
-	var tool_dir := Vector2.from_angle(-1.3 - swing * 1.2)
-	match role:
-		"grinder":
-			var tip := hand_r + tool_dir * 11.0
-			ci.draw_line(hand_r, tip, S(Color("8d6e63")), 2.0)
-			var hp := tool_dir.orthogonal()
-			poly(ci, [tip + hp * 4.0, tip + hp * 4.0 + tool_dir * 3.5, tip - hp * 4.0 + tool_dir * 3.5, tip - hp * 4.0], S(Color("78909c")))
-		"farmer":
-			var a := hand_r - tool_dir * 5.0
-			var tip := hand_r + tool_dir * 15.0
-			ci.draw_line(a, tip, S(Color("a1887f")), 1.8)
-			ci.draw_line(tip, tip + tool_dir.orthogonal() * 5.0 - tool_dir * 2.0, S(Color("b0bec5")), 2.5)
-		"engineer":
-			var tip := hand_r + tool_dir * 9.0
-			ci.draw_line(hand_r, tip, S(Color("b0bec5")), 2.2)
-			ci.draw_arc(tip + tool_dir * 2.0, 2.6, tool_dir.angle() + 0.6, tool_dir.angle() + TAU - 0.6, 8, S(Color("b0bec5")), 2.0)
-	ci.draw_line(sh_r, hand_r, S(skin.darkened(0.1)), 2.5)
-	ci.draw_circle(hand_r, 1.6, S(skin))
-	ci.draw_circle(hand_l, 1.6, S(skin))
-	# head
-	var hc := Vector2(0, -26 - bob)
-	ci.draw_line(hc + Vector2(-3, -5), hc + Vector2(-6, -12 + bob * 0.5), S(skin.darkened(0.2)), 1.3)
-	ci.draw_line(hc + Vector2(3, -5), hc + Vector2(6, -12 + bob * 0.5), S(skin.darkened(0.2)), 1.3)
-	ci.draw_circle(hc + Vector2(-6, -12 + bob * 0.5), 1.9, skin.lightened(0.5))
-	ci.draw_circle(hc + Vector2(6, -12 + bob * 0.5), 1.9, skin.lightened(0.5))
-	ell(ci, hc, 8.0, 7.0, S(skin))
-	ell(ci, hc + Vector2(-2.5, -2.5), 3.0, 2.0, Color(1, 1, 1, 0.18 * (1.0 - cur_dark)), 8)
-	if fmod(anim, 4.0) < 0.12:
-		ci.draw_line(hc + Vector2(-5, -0.5), hc + Vector2(-1.5, -0.5), Color(0.05, 0.05, 0.08), 1.2)
-		ci.draw_line(hc + Vector2(1.5, -0.5), hc + Vector2(5, -0.5), Color(0.05, 0.05, 0.08), 1.2)
-	else:
-		ell(ci, hc + Vector2(-3.2, -0.5), 2.4, 3.2, Color(0.05, 0.05, 0.08), 10)
-		ell(ci, hc + Vector2(3.2, -0.5), 2.4, 3.2, Color(0.05, 0.05, 0.08), 10)
-		ci.draw_circle(hc + Vector2(-2.6, -1.8), 0.9, Color.WHITE)
-		ci.draw_circle(hc + Vector2(3.8, -1.8), 0.9, Color.WHITE)
-	ci.draw_arc(hc + Vector2(0, 2.6), 2.2, 0.3, PI - 0.3, 6, Color(0.15, 0.05, 0.05), 1.2)
-	match role:
-		"pilot":
-			ci.draw_circle(hc, 10.5, Color(0.75, 0.92, 1.0, 0.2))
-			ci.draw_arc(hc, 10.5, 0, TAU, 20, Color(1, 1, 1, 0.5), 1.2, true)
-			ci.draw_arc(hc, 8.5, PI * 1.15, PI * 1.45, 6, Color(1, 1, 1, 0.6), 1.5)
-		"grinder":
-			var hat := PackedVector2Array()
-			for i in 11:
-				var a := PI + i * PI / 10.0
-				hat.append(hc + Vector2(0, -4) + Vector2(cos(a) * 8.5, sin(a) * 5.5))
-			ci.draw_colored_polygon(hat, S(Color("fdd835")))
-			ci.draw_line(hc + Vector2(-10.5, -4), hc + Vector2(10.5, -4), S(Color("f9a825")), 2.0)
-		"farmer":
-			ell(ci, hc + Vector2(0, -5), 12.0, 2.6, S(Color("d4b45c")), 14)
-			ell(ci, hc + Vector2(0, -8), 6.0, 4.0, S(Color("e6c86e")), 12)
-			ci.draw_line(hc + Vector2(-6, -6), hc + Vector2(6, -6), S(Color("c62828")), 1.5)
-		"engineer":
-			ci.draw_line(hc + Vector2(-8, -4.5), hc + Vector2(8, -4.5), S(Color("424242")), 2.0)
-			ci.draw_circle(hc + Vector2(-3.2, -4.5), 2.6, Color(0.6, 0.9, 1.0, 0.85))
-			ci.draw_circle(hc + Vector2(3.2, -4.5), 2.6, Color(0.6, 0.9, 1.0, 0.85))
 
 
 func draw_ship_shape(ci: CanvasItem, col: Color, thrust: bool, cargo: bool, cargo_col: Color, skin: Color) -> void:
@@ -768,13 +792,13 @@ func draw_ship(ci: CanvasItem, s: Ship) -> void:
 		var sat: Satellite = s.target
 		var perp := (sat.pos - nose).normalized().orthogonal()
 		poly(ci, [nose + perp * 4.0, nose - perp * 4.0, sat.pos - perp * 34.0, sat.pos + perp * 34.0], Color(0.5, 0.9, 1.0, 0.12 + 0.05 * sin(t * 6.0)))
-	var has_cargo := not s.cargo.is_empty() or s.loot != ""
-	var kind := "scout" if (s.state in ["explore", "salvage"] or s.loot != "") else "miner"
-	var cargo_n: int = mini(s.cargo.size() * 2, 4) if s.loot == "" else 0
+	var has_cargo := not s.cargo.is_empty() or not s.haul.is_empty()
+	var kind := "scout" if s.pilot.role == "explorer" else "miner"
+	var cargo_n: int = mini(s.cargo.size() * 2, 4) if s.haul.is_empty() else 0
 	var lit := 0.75 + 0.25 * Vector2.from_angle(s.face).dot((-s.pos).normalized())
 	Art.draw_ship(ci, Transform2D(s.face, Vector2(1.15, 1.15), 0.0, s.pos), kind, p.color, t + float(p.id), 1.0 if s.thrust else 0.15,
 			cargo_n if has_cargo else 0, p.color.lerp(Color("aed581"), 0.4), true, lit, s.cargo_col)
-	if s.loot != "":
+	if not s.haul.is_empty():
 		Art.glow(ci, s.pos - Vector2.from_angle(s.face) * 6.0, 4.0, Color(0.5, 0.85, 1.0, 0.6 + 0.3 * sin(t * 5.0)))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 

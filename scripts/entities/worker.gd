@@ -1,4 +1,4 @@
-## An alien worker living on a planet (pilot, grinder, farmer or engineer).
+## An alien worker living on a planet (pilot, grinder, farmer, engineer or explorer).
 extends RefCounted
 
 var owner = null

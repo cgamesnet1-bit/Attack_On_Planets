@@ -147,8 +147,8 @@ func wreck_building(p: Planet, b: Dictionary, att: Planet) -> void:
 		fx.append({"k": "chunk", "pos": where, "vel": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(40, 200),
 			"life": 1.0, "rot": rng.randf() * TAU, "rs": rng.randf_range(-6, 6), "col": Color("78909c"), "size": rng.randf_range(3, 8)})
 	add_smoke(where, Color(0.3, 0.3, 0.3), 50.0)
-	# pilots whose hangar blew up lose their ship if it was parked inside
-	if b["kind"] == "hangar":
+	# pilots and explorers whose building blew up are lost if their ship was parked there
+	if b["kind"] == "hangar" or b["kind"] == "pad":
 		for w in p.workers.duplicate():
 			if w.job == b and w.ship != null and w.ship.state == "docked":
 				remove_worker(p, w)

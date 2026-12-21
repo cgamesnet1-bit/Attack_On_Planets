@@ -61,10 +61,10 @@ func bot_think(p: Planet, delta: float) -> void:
 		if why.begins_with("Need") and why.ends_with("energy"):
 			break   # save up for it (missing materials: try the next thing instead)
 
-	# explore satellites
-	if p.explore_q == null and rng.randf() < 0.12:
+	# send a waiting explorer to the closest satellite; bots pick harder searches later in the match
+	if free_explorer(p) != null and rng.randf() < 0.3:
 		var best = null
-		var best_d := explore_range(p)
+		var best_d := INF
 		for s in sats:
 			if s.explored or s.claimed != null:
 				continue
@@ -73,7 +73,8 @@ func bot_think(p: Planet, delta: float) -> void:
 				best_d = d
 				best = s
 		if best != null:
-			do_explore(p, best)
+			var r := rng.randf() + clock / 1200.0
+			do_explore(p, best, 0 if r < 0.35 else (1 if r < 0.8 else 2))
 
 	# change lanes: late in the match, rich bots go hunting for other planets
 	if not p.moving() and p.energy > 320.0:
@@ -134,6 +135,8 @@ func bot_wants(p: Planet) -> Array:
 	var grinders := count_w(p, "grinder")
 	if p.ore.size() > grinders * 4 + 2 or grinders * 2.5 < pilots:
 		out.append(want_worker(p, "grinder"))
+	if pilots >= 2 and grinders >= 1 and count_w(p, "explorer") < (1 if clock < 420.0 else 2):
+		out.append(want_worker(p, "explorer"))
 	var r := rng.randf()
 	if count_b(p, "cannon") < 1 + int(clock / 300.0 * (0.5 + p.aggression)) and r < 0.3:
 		out.append("cannon")

@@ -1,4 +1,4 @@
-extends "res://scripts/game/salvage.gd"
+extends "res://scripts/game/simulation.gd"
 ## Online matches.
 ##
 ## Every computer runs the very same match: it starts from the same seed, and the match moves in
@@ -9,8 +9,6 @@ extends "res://scripts/game/salvage.gd"
 ## So everyone sees the same planets, rocks, ships and shots, and bots think the same way everywhere.
 ## Every 2 seconds the host also sends the true numbers of each planet (energy, hull, ...), so a
 ## computer that drifted a little is put right again.
-## Satellites are the exception: you play the inside of a satellite on your own computer, and what
-## you bring home is sent as one action ("sv_done").
 ## If the host leaves, everyone else carries on alone and the other players' planets become bots.
 
 const NET_TURN := 6        # steps in one turn (10 turns a second)
@@ -137,14 +135,7 @@ func run_cmd(p: Planet, c: Array) -> void:
 		"explore":
 			var s = sat_by_uid(int(c[1]))
 			if s != null:
-				do_explore(p, s)
-		"sv_done":
-			if c.size() >= 7 and c[2] is Dictionary and c[5] is Array:
-				sv_apply(p, sat_by_uid(int(c[1])), c[2], int(c[3]), int(c[4]), c[5], str(c[6]))
-		"sv_abort":
-			var s = sat_by_uid(int(c[1]))
-			if s != null and s.claimed == p:
-				s.claimed = null
+				do_explore(p, s, int(c[2]) if c.size() > 2 else 0)
 
 
 ## Actions only the host makes (pid -1 in a turn).
@@ -157,9 +148,6 @@ func run_host_cmd(c: Array) -> void:
 			if p != null and p.control != "bot":
 				var who := p.player if p.player != "" else p.name
 				p.control = "bot" if p != me else p.control
-				for s in sats:
-					if s.claimed == p:
-						s.claimed = null
 				if p.alive:
 					add_feed("%s left. A bot flies %s now." % [who, p.name], Color("ffcc80"))
 
@@ -335,7 +323,7 @@ func net_hash() -> String:
 func net_detail() -> String:
 	var out := "r%d" % rng.state
 	for p in planets:
-		out += " |P%d e%.6f c%.4f q%s b%.4f t%d" % [p.id, p.energy, p.hand_cd, str(p.explore_q != null), p.bot_t, p.tech.size()]
+		out += " |P%d e%.6f c%.4f b%.4f t%d" % [p.id, p.energy, p.hand_cd, p.bot_t, p.tech.size()]
 		for w in p.workers:
 			out += " w%s:%.5f:%.5f:%.5f:%d" % [w.role.substr(0, 2), w.wt, w.goal, w.ang, p.buildings.find(w.job) if w.job != null else -1]
 	for s in ships:

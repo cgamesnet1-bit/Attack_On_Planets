@@ -21,7 +21,6 @@ const LANE_GAP := 760.0        # distance between lanes
 const ORBIT_W0 := 0.026        # orbit speed (radians per second) on the innermost lane
 const FIELD_PAD := 1400.0      # rocks exist this far past the outermost lane
 const ROCK_DENSITY := 1.0 / 300000.0
-const SAT_COUNT := 7
 const START_ZOOM := 0.9        # how close the camera starts (scroll to zoom out)
 
 # ---------- Planets ----------
@@ -46,7 +45,7 @@ const SHIP_SPEED := 250.0
 const SHIP_RANGE := 1300.0
 const MINE_TIME := 2.4
 const SHIP_CARGO := 2
-const SALVAGE_TIME := 7.0
+const EXPLORER_SPEED := 1.7     # scout ships are this many times faster than mining ships
 
 # ---------- Combat ----------
 const ATTACK_RANGE := 1900.0
@@ -66,20 +65,22 @@ const COLORS := [Color("4fc3f7"), Color("ff8a50"), Color("9ccc65"), Color("e57cf
 	Color("ffd54f"), Color("ef5350"), Color("4db6ac"), Color("b0bec5")]
 const NAMES := ["Azure", "Ember", "Verdant", "Orchid", "Solara", "Crimson", "Lagoon", "Frost"]
 
-const ROLE_HOME := {"pilot": "hangar", "grinder": "mill", "farmer": "farm", "engineer": "workshop"}
-const ROOM := {"hangar": 2, "mill": 2, "farm": 3, "workshop": 2}
-const ROLE_SUIT := {"pilot": Color("eceff1"), "grinder": Color("8d6e63"), "farmer": Color("7cb342"), "engineer": Color("ff9800")}
+const ROLE_HOME := {"pilot": "hangar", "grinder": "mill", "farmer": "farm", "engineer": "workshop", "explorer": "pad"}
+const ROOM := {"hangar": 2, "mill": 2, "farm": 3, "workshop": 2, "pad": 2}
+const ROLE_SUIT := {"pilot": Color("eceff1"), "grinder": Color("8d6e63"), "farmer": Color("7cb342"), "engineer": Color("ff9800"), "explorer": Color("26a69a")}
 
 const SHOP_TABS := ["Workers", "Buildings", "Defense", "Upgrades"]
 const SHOP := [
 	{"id": "pilot", "tab": 0, "kind": "worker", "name": "Pilot", "base": 45, "grow": 1.10, "max": 99,
-		"desc": "Flies a mining ship to space rocks and brings ore home. Also explores satellites."},
+		"desc": "Flies a mining ship to space rocks and brings ore home."},
 	{"id": "grinder", "tab": 0, "kind": "worker", "name": "Grinder", "base": 40, "grow": 1.10, "max": 99,
 		"desc": "Works a Grinder Mill and turns ore into energy."},
 	{"id": "farmer", "tab": 0, "kind": "worker", "name": "Farmer", "base": 35, "grow": 1.08, "max": 99,
 		"desc": "Grows food. Every worker eats, and hungry workers slow down."},
 	{"id": "engineer", "mats": {"metal": 2}, "tab": 0, "kind": "worker", "name": "Engineer", "base": 80, "grow": 1.2, "max": 99,
 		"desc": "Cannons reload faster and repairs cost less."},
+	{"id": "explorer", "tab": 0, "kind": "worker", "name": "Explorer", "base": 70, "grow": 1.25, "max": 99,
+		"desc": "Flies to any satellite, however far away, and brings back loot and rare tech."},
 	{"id": "hangar", "mats": {"metal": 4}, "tab": 1, "kind": "building", "name": "Hangar", "base": 140, "grow": 1.35, "max": 5,
 		"desc": "Room for 2 mining ships and their pilots."},
 	{"id": "mill", "mats": {"metal": 4}, "tab": 1, "kind": "building", "name": "Grinder Mill", "base": 150, "grow": 1.35, "max": 5,
@@ -88,12 +89,14 @@ const SHOP := [
 		"desc": "Room for 3 farmers."},
 	{"id": "workshop", "mats": {"metal": 5, "copper": 2}, "tab": 1, "kind": "building", "name": "Workshop", "base": 200, "grow": 1.5, "max": 2,
 		"desc": "Room for 2 engineers."},
+	{"id": "pad", "mats": {"metal": 4, "copper": 2}, "tab": 1, "kind": "building", "name": "Scout Pad", "base": 150, "grow": 1.4, "max": 4,
+		"desc": "Room for 2 explorers and their scout ships."},
 	{"id": "cannon", "mats": {"metal": 4, "copper": 3}, "tab": 2, "kind": "building", "name": "Laser Cannon", "base": 220, "grow": 1.4, "max": 6,
 		"desc": "Fires at the planet you target. Each shot costs 8 energy."},
 	{"id": "shield", "mats": {"copper": 3, "crystal": 3}, "tab": 2, "kind": "building", "name": "Shield Generator", "base": 260, "grow": 1.5, "max": 3,
 		"desc": "Soaks up hits before they reach your planet, then recharges."},
 	{"id": "engines", "mats": {"copper": 3, "crystal": 2}, "tab": 3, "kind": "upgrade", "name": "Ship Engines", "base": 180, "grow": 1.6, "max": 3,
-		"desc": "Ships fly faster and reach farther rocks and satellites."},
+		"desc": "Ships fly faster and reach farther rocks."},
 	{"id": "armor", "mats": {"metal": 8, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Crust Armor", "base": 260, "grow": 1.6, "max": 3,
 		"desc": "+400 max planet health."},
 	{"id": "laser", "mats": {"crystal": 3, "gold": 2}, "tab": 3, "kind": "upgrade", "name": "Laser Power", "base": 300, "grow": 1.6, "max": 4,
@@ -110,6 +113,17 @@ const TECH := {
 	"autogrind": {"name": "Auto-Grinder", "desc": "Grinders work 40% faster"},
 	"targeting": {"name": "Targeting AI", "desc": "Cannons reload faster and shoot farther"},
 }
+
+# ---------- Exploring satellites (you pick one of these when you send an Explorer) ----------
+# time: seconds of searching. mats: least and most of each. tech: chance to find a rare tech.
+const EXPLORE_MODES := [
+	{"name": "Easy", "time": 15.0, "col": Color("66bb6a"), "energy": [30, 60], "tech": 0.0,
+		"mats": {"metal": [2, 4], "copper": [1, 2]}},
+	{"name": "Medium", "time": 40.0, "col": Color("ffb300"), "energy": [90, 150], "tech": 0.3,
+		"mats": {"metal": [4, 7], "copper": [3, 5], "crystal": [2, 4], "gold": [0, 2]}},
+	{"name": "Hard", "time": 80.0, "col": Color("ef5350"), "energy": [220, 350], "tech": 0.8,
+		"mats": {"metal": [7, 11], "copper": [5, 8], "crystal": [5, 8], "gold": [3, 6], "alloy": [1, 3]}},
+]
 
 # ---------- Materials (from rocks, satellites and destroyed planets) ----------
 const MAT_ORDER := ["metal", "copper", "crystal", "gold", "alloy"]
@@ -153,7 +167,7 @@ var t: float = 0.0
 var deaths: int = 0
 var sat_timer: float = 0.0
 var rng := RandomNumberGenerator.new()
-var vrng := RandomNumberGenerator.new()   # for looks only (sparks, smoke, camera shake, satellite insides), never the match itself
+var vrng := RandomNumberGenerator.new()   # for looks only (sparks, smoke, camera shake), never the match itself
 # online matches (see netplay.gd): every computer runs the same match from the same seed
 var net_on: bool = false
 var net_match: bool = false     # this match came from an online lobby (stays true when the host leaves)
@@ -187,7 +201,7 @@ var report: bool = false       # `-- --report` prints a summary every game minut
 var report_t: float = 0.0
 var shot_file: String = ""
 var carried: Array = []        # ore chunks flying home after hand-mining
-var salv: Dictionary = {}      # the satellite you are inside (empty when outside), see game/salvage.gd
+var sat_sel: int = 0            # uid of the satellite whose explore window is open (0 = closed)
 var bench: bool = false        # `-- --bench` measures frame times (see bench_step in main.gd)
 var bench_t: float = 0.0
 var bench_frames: Array = []
@@ -225,8 +239,13 @@ func ship_range(p: Planet) -> float:
 	return (SHIP_RANGE + 300.0 * upg(p, "engines")) * (1.3 if has_tech(p, "ion") else 1.0)
 
 
-func explore_range(p: Planet) -> float:
-	return ship_range(p) * 1.8
+func explorer_speed(p: Planet) -> float:
+	return ship_speed(p) * EXPLORER_SPEED
+
+
+## About how long a trip takes: fly there, search, fly back.
+func explore_time(p: Planet, s: Satellite, mode: int) -> float:
+	return maxf(0.0, p.pos.distance_to(s.pos) - PLANET_R) * 2.0 / explorer_speed(p) + float(EXPLORE_MODES[mode]["time"])
 
 
 func attack_range(p: Planet) -> float:
@@ -400,10 +419,6 @@ func roll_drops(rk: Rock) -> Dictionary:
 	return out
 
 
-func inside_active() -> bool:
-	return not salv.is_empty()
-
-
 ## The rock under a world position (or null).
 func pick_rock(wp: Vector2):
 	var best = null
@@ -464,21 +479,20 @@ const DEFAULT_SERVER := "wss://attack-on-planets-lobby.onrender.com"
 const LOCAL_SERVER := "ws://127.0.0.1:8910"
 var server_url: String = DEFAULT_SERVER
 var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "best_min": 0.0, "last": []}
-var my_sats: int = 0           # satellites you explored yourself this match
+var my_sats: int = 0           # satellites your explorers searched this match
 
 
 
 # ---- key bindings (Settings > Controls); every keyboard action can be changed ----
-# [action, what it does, default key, where it works: "p" your planet, "s" in a satellite, "b" both]
+# [action, what it does, default key]
 const KEY_ACTIONS := [
-	["lane_out", "Move one lane out", KEY_W, "p"], ["lane_in", "Move one lane in", KEY_S, "p"],
-	["target", "Next target in range", KEY_T, "b"], ["fire", "Start / stop firing", KEY_F, "b"],
-	["repair", "Repair", KEY_R, "b"], ["zoom_in", "Zoom in", KEY_EQUAL, "b"], ["zoom_out", "Zoom out", KEY_MINUS, "b"],
-	["shop", "Open / close the shop", KEY_B, "p"], ["tab_prev", "Previous shop tab", KEY_A, "p"],
-	["tab_next", "Next shop tab", KEY_D, "p"], ["buy1", "Buy item 1", KEY_Z, "p"], ["buy2", "Buy item 2", KEY_X, "p"],
-	["buy3", "Buy item 3", KEY_C, "p"], ["buy4", "Buy item 4", KEY_V, "p"],
-	["sv_up", "Walk up", KEY_W, "s"], ["sv_left", "Walk left", KEY_A, "s"], ["sv_down", "Walk down", KEY_S, "s"],
-	["sv_right", "Walk right", KEY_D, "s"], ["use", "Open a locker, go home", KEY_E, "s"], ["light", "Light up the way out", KEY_L, "s"]]
+	["lane_out", "Move one lane out", KEY_W], ["lane_in", "Move one lane in", KEY_S],
+	["target", "Next target in range", KEY_T], ["fire", "Start / stop firing", KEY_F],
+	["repair", "Repair", KEY_R], ["zoom_in", "Zoom in", KEY_EQUAL], ["zoom_out", "Zoom out", KEY_MINUS],
+	["explore", "Explore satellites", KEY_E], ["sat_prev", "Previous satellite", KEY_Q], ["sat_next", "Next satellite", KEY_G],
+	["shop", "Open / close the shop", KEY_B], ["tab_prev", "Previous shop tab", KEY_A],
+	["tab_next", "Next shop tab", KEY_D], ["buy1", "Buy item 1", KEY_Z], ["buy2", "Buy item 2", KEY_X],
+	["buy3", "Buy item 3", KEY_C], ["buy4", "Buy item 4", KEY_V], ["buy5", "Buy item 5", KEY_N]]
 var keys: Dictionary = {}       # action -> physical keycode
 
 
@@ -503,22 +517,12 @@ func key_name(action: String) -> String:
 	return OS.get_keycode_string(k)
 
 
-func key_where(action: String) -> String:
-	for a in KEY_ACTIONS:
-		if a[0] == action:
-			return a[3]
-	return "b"
-
-
-## Give an action a new key. Another action that used that key where both work gets this one's old key.
+## Give an action a new key. Another action that used that key gets this one's old key.
 func set_key(action: String, k: int) -> void:
 	var old: int = int(keys.get(action, KEY_NONE))
-	var w := key_where(action)
 	for a in KEY_ACTIONS:
 		if a[0] != action and int(keys.get(a[0], KEY_NONE)) == k:
-			var w2: String = a[3]
-			if w == "b" or w2 == "b" or w == w2:
-				keys[a[0]] = old
+			keys[a[0]] = old
 	keys[action] = k
 
 
@@ -546,6 +550,10 @@ func load_settings() -> void:
 		my_pick = clampi(cf.get_value("match", "planet", my_pick), 0, NAMES.size() - 1)
 		for a in KEY_ACTIONS:
 			keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
+		# a new action whose key you already gave to something else starts without a key
+		for a in KEY_ACTIONS:
+			if not cf.has_section_key("keys", a[0]) and KEY_ACTIONS.any(func(o): return o[0] != a[0] and cf.has_section_key("keys", o[0]) and keys[o[0]] == a[2]):
+				keys[a[0]] = KEY_NONE
 	var rf := ConfigFile.new()
 	if rf.load(RECORDS_FILE) == OK:
 		for k in records.keys():
@@ -624,3 +632,23 @@ func record_match() -> void:
 		last.pop_back()
 	records["last"] = last
 	save_records()
+
+
+## Seconds as "1:05".
+func mmss(sec: float) -> String:
+	var s := int(ceil(maxf(0.0, sec)))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## The satellite whose explore window is open (null when it is closed).
+func sel_sat() -> Satellite:
+	if sat_sel != 0:
+		for s in sats:
+			if s.uid == sat_sel and not s.explored:
+				return s
+	return null
+
+
+## How many satellites drift around: more when there are more planets to share them.
+func sat_count() -> int:
+	return 4 + int(planets.size() * 1.5)

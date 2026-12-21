@@ -78,14 +78,14 @@ under `[keys]`). The arrow keys, Tab, 1-4 and Esc always work as well.
 | S / Down | Move one lane **in** (toward the sun). Costs 40 energy. |
 | B / Tab | Open or close the shop (the button in the bottom-right corner). |
 | 1–4, A / D | In the shop: switch tabs. |
-| Z X C V | In the shop: buy item 1, 2, 3 or 4 of the open tab. |
+| Z X C V N | In the shop: buy item 1 to 5 of the open tab. |
 | Click a planet or its edge arrow | Target that planet. |
 | T | Target the next planet in range. |
 | F | Start or stop firing at your target. |
 | R | Repair your planet. Costs energy. Not possible while you are under fire. |
 | Click a floating rock | Mine it by hand (it must be inside the dashed circle). 3 clicks break off a chunk. |
 | Click a Grinder Mill | Grind ore by hand. 4 clicks turn one ore into energy. |
-| Click a satellite | Fly inside it yourself (see below). |
+| Click a satellite (also on the round map), or E | Open the explore window. Q and G step through the satellites. |
 | Mouse wheel / + / − | Zoom in or out. |
 | Esc | Pause, or close the shop. |
 
@@ -108,36 +108,37 @@ gold rocks drop gold. Most shop items cost materials as well as energy. Satellit
 
 ## Workers (aliens)
 Each worker needs room in its building.
-- **Pilot** (Hangar): flies a mining ship to rocks and brings ore home. Pilots also explore satellites.
+- **Pilot** (Hangar): flies a mining ship to rocks and brings ore home.
 - **Grinder** (Grinder Mill): grinds ore into energy.
 - **Farmer** (Farm): grows food. Every alien eats. When food runs out, workers slow down,
   and after a while they starve.
 - **Engineer** (Workshop): makes cannons reload faster and repairs cheaper.
+- **Explorer** (Scout Pad): searches satellites for loot and rare tech.
+
+Workers are not drawn walking around on the planet. Instead a planet shows homes, flats, radio masts and
+garden domes, and gets more of them as its crew grows (`planet_homes` in `draw_world.gd`, only for looks).
 
 ## Shop
-- **Workers**: Pilot, Grinder, Farmer, Engineer.
-- **Buildings**: Hangar, Grinder Mill, Farm, Workshop.
+- **Workers**: Pilot, Grinder, Farmer, Engineer, Explorer.
+- **Buildings**: Hangar, Grinder Mill, Farm, Workshop, Scout Pad.
 - **Defense**: Laser Cannon (each shot costs energy), Shield Generator (soaks hits, then recharges).
 - **Upgrades**: Ship Engines, Crust Armor (more health), Laser Power (stronger shots).
 
 Rocks: stone 6 energy, iron 9, ice 12, gold 26. Smashed planets leave behind rich rocks.
-Rocks are drawn in one batch, and far away planets draw buildings as blocks and aliens as dots, so zooming out stays smooth.
+Rocks are drawn in one batch, and far away planets draw buildings as blocks, so zooming out stays smooth.
 
 ## Broken satellites
-Click a satellite and you fly inside it yourself. The screen switches to a flat 2D view of its rooms:
-- **W A S D** (or the arrow keys) moves you. Walls, boxes and lockers are solid.
-- **Left click** shoots toward the mouse. Hold it to keep shooting. Shots stop at walls and boxes.
-- **Wooden boxes** break after 3 shots. Most have loot inside.
-- **Right click and drag** moves **metal boxes**. Some of them cover the doorways, so drag them out of the way.
-- **E** opens the locker or vault next to you. Loot close to you is picked up by itself.
-- Scrap-mites and drones crawl in through vents. Metal boxes in doorways keep them out too.
-- Watch your Air and Health. Go to the airlock and press E to fly home with your bag. **L** or the
-  LEAVE button lights the airlock up, and you go home when you reach it.
-  If you run out of air or get knocked out, you lose half of your bag.
-- F, R and T still work while you are inside, so you can defend your planet. The top bar shows
-  when it is under attack.
+Hire an **Explorer** (every planet starts with a Scout Pad that has room for 2), click a satellite and pick
+how hard to search it. Explorers have no distance limit. Flying there and back takes time too.
 
-Bots still send pilots to explore satellites. Satellites can hold rare tech:
+| Mode | Search | Energy | Materials | Rare tech |
+| --- | --- | --- | --- | --- |
+| Easy | 0:15 | 30-60 | a little metal and copper | none |
+| Medium | 0:40 | 90-150 | more, plus crystal and maybe gold | 30% |
+| Hard | 1:20 | 220-350 | the most, plus gold and Alien Alloy | 80% |
+
+The numbers are in `EXPLORE_MODES` in `config.gd`. Each satellite can be searched once, by whoever sends an
+Explorer first. Bots send Explorers too. The rare tech is:
 Plasma Core, Quantum Drill, Ion Thrusters, Hydroponics Kit, Nano Hull, Shield Capacitor,
 Auto-Grinder or Targeting AI.
 
@@ -173,7 +174,7 @@ Pass these after `--`, for example `godot --path . -- --demo --fast`:
 - `--shop`: open the shop at start.
 - `--shot=FILE.png`: save a screenshot after 4 seconds, then quit.
 - `--bench`: fixed seed, no V-Sync; prints a BENCH line with frame times and draw calls.
-- `--sat`: start inside a satellite. Add `--satauto` to let it play by itself (for testing).
+- `--sat`: start with the explore window open.
 - `--menu=PAGE`: open a menu page (play, how, settings, records; `how,2` opens a how-to-play tab).
 
 ## Tweaking
@@ -196,13 +197,11 @@ scripts/
     combat.gd               shots, dents, cracks, wrecking buildings, destroying planets
     bots.gd                 how bots decide what to buy, fight and where to move
     simulation.gd           the per-frame update: camera, planets, workers, ships
-    salvage.gd              the inside of a satellite: rooms, hitboxes, boxes, enemies, loot
     netplay.gd              online matches: turns, players leaving, keeping everyone the same
   drawing/
     draw_helpers.gd         small shared drawing functions and material icons
     art.gd                  detailed drawings: aliens, ships, rocks, satellites, small icons
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
-    draw_salvage.gd         drawing the inside of a satellite and its top bar
     draw_shop.gd            the shop button and the shop panel
     draw_hud.gd             stats, minimap, lane and target panels, results
     draw_menu.gd            the main menu, practice match, how to play, records
@@ -214,7 +213,7 @@ server/
   Dockerfile                how Render builds it (see also render.yaml)
 ```
 The game scripts are layers: each one `extends` the one before it, in the order
-config → effects → setup → actions → combat → bots → simulation → salvage → netplay → draw_helpers →
-draw_world → draw_salvage → draw_shop → draw_hud → draw_menu → draw_online → main. A file can use anything from the files before
+config → effects → setup → actions → combat → bots → simulation → netplay → draw_helpers →
+draw_world → draw_shop → draw_hud → draw_menu → draw_online → main. A file can use anything from the files before
 it, so if you add a function that an earlier file needs, put it in that earlier file
 (or in `config.gd`).

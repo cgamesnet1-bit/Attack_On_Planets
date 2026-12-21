@@ -6,11 +6,11 @@ const GAME_VERSION := "v0.5"
 const TIPS := [
 	"Tip: at the start, click rocks near your planet, then click your Grinder Mill.",
 	"Tip: ice rocks drop crystal, iron rocks drop metal and copper, gold rocks drop gold.",
-	"Tip: inside a satellite, shoot wooden boxes to break them. Most have loot inside!",
+	"Tip: Explorers can reach any satellite, even on the other side of the sun.",
 	"Tip: you can't repair while you are being shot. Change lanes to escape.",
 	"Tip: every alien eats. Build farms before your workers start to starve.",
 	"Tip: destroy a planet and you take half of its energy, food and materials.",
-	"Tip: metal boxes block satellite doorways. Right click and drag them away.",
+	"Tip: a Hard satellite search takes longest, but it usually finds rare tech.",
 	"Tip: Engineers make your cannons reload faster and repairs cheaper.",
 ]
 
@@ -309,9 +309,14 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	if mn_you != null and mn_you.get_meta("col", Color.BLACK) != pc:
 		menu_globe_colors(mn_you, pc)
 	place_menu_globe(mn_you, yp, yr, to_sun, 0.0)
-	# the same buildings and aliens as in the game, standing on the top edge
+	# the same buildings and homes as in the game, standing on the top edge
 	var bsc := BSCALE * u * 0.95
 	var gun_a := -1.02
+	for k in 3:   # homes, on both sides of the bigger buildings
+		var ha: float = [-2.27, -1.97, -0.1][k]
+		cur_dark = clampf(-Vector2.from_angle(ha).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
+		ci.draw_set_transform(yp + Vector2.from_angle(ha) * (yr - 4.0 * u), ha + PI / 2.0, Vector2(bsc, bsc) * 0.85)
+		draw_home_shape(ci, ["flats", "house", "dome"][k], k + 3, pc)
 	var bdirs := [[-1.66, "farm"], [-1.33, "hangar"], [-0.7, "mill"], [-0.4, "shield"]]
 	var dummy := {"anim": t, "busy": 1.0, "door": 0.5 + 0.5 * sin(t * 0.7), "aim": 0.0, "recoil": 0.0, "cd": 0.0, "grow": 0.75 + 0.2 * sin(t * 0.4), "slot": 0}
 	for bd in bdirs:
@@ -333,15 +338,6 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	building_extras(ci, "cannon", gun, pc)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var muzzle := pivot + aim * 44.0 * bsc
-	# aliens strolling between the buildings
-	for k in 3:
-		var wa: float = [-1.5, -1.17, -0.86][k] + sin(t * 0.25 + k * 2.0) * 0.05
-		var walking := absf(cos(t * 0.25 + k * 2.0)) > 0.2
-		var face := 1.0 if cos(t * 0.25 + k * 2.0) > 0.0 else -1.0
-		var role: String = ["pilot", "farmer", "engineer"][k]
-		var base := yp + Vector2.from_angle(wa) * (yr - 1.0 * u)
-		Art.draw_alien(ci, Transform2D(wa + PI / 2.0, Vector2(face, 1.0) * 2.25 * bsc, 0.0, base), role, pc.lerp(Color("aed581"), 0.4), t * 1.3 + k, walking, fmod(t + k, 4.0) < 0.12, 0.6, false, 1.0)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# laser shots at the rival planet every 4 seconds
 	if cycle < 1.4:
 		var f := cycle / 1.35
@@ -688,7 +684,7 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 
 
 const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play", "66bb6a"],
-	["ACCOUNT", "Your name, your planet, your stats", "m_account", "29b6f6"],
+	["ACCOUNT", "Your name and your planet", "m_account", "29b6f6"],
 	["SETTINGS", "Graphics, audio, controls, tutorial", "m_settings", "ab47bc"],
 	["RECORDS", "Your wins and best matches", "m_records", "ffb300"],
 	["QUIT", "", "m_quit", "ef5350"]]
@@ -968,8 +964,9 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"",
 				"Pilot: flies a mining ship to rocks. Lives in a Hangar.",
 				"Grinder: turns ore into energy. Works in a Grinder Mill.",
-				"Farmer: grows food on a Farm. No food means slow, then dead, workers.",
+				"Farmer: grows food on a Farm. Workers with no food slow down and die.",
 				"Engineer: faster cannons and cheaper repairs. Needs a Workshop.",
+				"Explorer: searches satellites for loot. Needs a Scout Pad.",
 				"",
 				"Buildings make room for more workers. Defense gives you cannons",
 				"and shields. Upgrades make your ships, armor and lasers better."]
@@ -985,16 +982,17 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"",
 				"Destroy a planet to take half of its loot."]
 		3:
-			lines = ["Broken satellites drift through space. Click one to fly inside.",
+			lines = ["Broken satellites are full of materials and rare tech.",
 				"",
-				"%s %s %s %s: move around. Walls and boxes are solid." % [key_name("sv_up"), key_name("sv_left"), key_name("sv_down"), key_name("sv_right")],
-				"Left click: shoot. Wooden boxes break, and most have loot inside.",
-				"Right click and drag: move metal boxes. Some block the doorways.",
-				"%s: open the locker or vault next to you. The vault is the best one!" % key_name("use"),
-				"Scrap-mites and drones crawl in, so keep shooting.",
+				"Hire an Explorer in the SHOP. There is room for 2 on each Scout Pad.",
+				"Click a satellite, or a blue dot on the round map, or press %s." % key_name("explore"),
+				"Explorers can fly to any satellite, however far away it is.",
 				"",
-				"Watch your air and health. Fly back to the airlock and press %s to" % key_name("use"),
-				"go home. Knocked out? You lose half your bag."]
+				"Easy: quick, with a little loot.",
+				"Medium: takes longer, more loot, and sometimes rare tech.",
+				"Hard: takes the longest, the best loot, and usually rare tech.",
+				"",
+				"Each satellite can only be searched once, so get there first!"]
 	for ln in lines:
 		text(ci, Vector2(x, y), ln, int(16 * u), Color(0.88, 0.92, 1.0, 0.92 * fade))
 		y += 28 * u
@@ -1056,8 +1054,8 @@ func how_draw_rock(ci: CanvasItem, rk: Rock, p: Vector2, rad: float, rot: float,
 
 
 ## A building standing on the ground at p, leaning with the ground.
-func how_building(ci: CanvasItem, kind: String, p: Vector2, ang: float, sc: float, busy: float, grow := 0.8) -> void:
-	var dummy := {"anim": t, "busy": busy, "door": 0.5 + 0.5 * sin(t * 0.7), "aim": -0.4, "recoil": 0.0, "cd": 0.0, "grow": grow, "slot": 0}
+func how_building(ci: CanvasItem, kind: String, p: Vector2, ang: float, sc: float, busy: float, grow := 0.8, home := 1) -> void:
+	var dummy := {"anim": t, "busy": busy, "door": 0.5 + 0.5 * sin(t * 0.7), "aim": -0.4, "recoil": 0.0, "cd": 0.0, "grow": grow, "slot": 0, "home": home}
 	cur_dark = 0.0
 	ci.draw_set_transform(p, ang, Vector2(sc, sc))
 	draw_building_shape(ci, kind, dummy, COLORS[my_pick])
@@ -1065,10 +1063,12 @@ func how_building(ci: CanvasItem, kind: String, p: Vector2, ang: float, sc: floa
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## An alien worker standing at p (feet), facing left or right.
-func how_alien(ci: CanvasItem, role: String, p: Vector2, sc: float, walking: bool, face := 1.0, ang := 0.0) -> void:
-	Art.draw_alien(ci, Transform2D(ang, Vector2(face, 1.0) * sc, 0.0, p), role, COLORS[my_pick].lerp(Color("aed581"), 0.4),
-		t * 1.3, walking, fposmod(t + p.x * 0.01, 3.2) < 0.12, 0.0, false, 1.0)
+## A round picture of a worker, like in the shop.
+func how_portrait(ci: CanvasItem, role: String, c: Vector2, sc: float) -> void:
+	ci.draw_circle(c, 23 * sc, Color(0.05, 0.07, 0.13, 0.95))
+	ci.draw_arc(c, 23 * sc, 0, TAU, 32, ROLE_SUIT[role], 2.0 * sc, true)
+	Art.draw_alien(ci, Transform2D(0.0, Vector2(2.3, 2.3) * sc, 0.0, c + Vector2(0, 17) * sc), role, COLORS[my_pick].lerp(Color("aed581"), 0.4),
+		t * 1.3, false, fposmod(t + c.x * 0.01, 3.2) < 0.12, 0.0, false, 1.0)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1277,12 +1277,11 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 	var rk := how_rock("workers", "ice", 26, 31)
 	var rp := o + Vector2(250, 70) * s
 	how_draw_rock(ci, rk, rp, 26 * s, t * 0.2, 0.0)
-	# the pilot pops out of the hangar, walks to the ship, and flies off
+	# the pilot gets into the ship and flies off
 	var pop := hw(vt, 1.4, 1.9)
 	var hp: Vector2 = h[0]
-	if vt > 1.4 and vt < 2.6:
-		var walk := hw(vt, 1.9, 2.5)
-		how_alien(ci, "pilot", hp + Vector2(14 + walk * 18, -2) * s, 3.0 * s * pop, walk > 0.0 and walk < 1.0)
+	if vt > 1.4 and vt < 4.6:
+		how_portrait(ci, "pilot", hp + Vector2(-6, -66) * s, s * pop)
 	var ship_p := hp + Vector2(34, -10) * s
 	var ship_a := 0.0
 	var thrust := 0.0
@@ -1307,11 +1306,11 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# the grinder hammers at the mill; the farmer waters the crops
 	var mp: Vector2 = m[0]
-	how_alien(ci, "grinder", mp + Vector2(-34, 0).rotated(float(m[1])) * s, 3.0 * s, false, 1.0, float(m[1]))
+	how_portrait(ci, "grinder", mp + Vector2(0, -92) * s, s)
 	if vt > 5.6:
 		how_pop(ci, mp + Vector2(0, -60) * s, "+4 energy", fmod(vt - 5.6, 0.9), Color("ffd54f"), s)
 	var fp: Vector2 = f[0]
-	how_alien(ci, "farmer", fp + Vector2(-36, 0).rotated(float(f[1])) * s, 3.0 * s, false, 1.0, float(f[1]))
+	how_portrait(ci, "farmer", fp + Vector2(0, -66) * s, s)
 	if vt > 7.6:
 		for k in 6:   # water drops
 			var ph := fposmod(t * 1.5 + k / 6.0, 1.0)
@@ -1329,7 +1328,7 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 		ci.draw_rect(Rect2(card.position, Vector2(card.size.x, 3 * s)), Color("ffb300"))
 		var bought := vt > 1.3
 		ci.draw_rect(card, Color("66bb6a") if bought else Color(1, 1, 1, 0.2), false, 1.5)
-		how_alien(ci, "pilot", card.position + Vector2(24, 64) * s, 2.6 * s, false)
+		how_portrait(ci, "pilot", card.position + Vector2(27, 40) * s, 0.9 * s)
 		text(ci, card.position + Vector2(48, 26) * s, "Pilot", int(15 * s), Color.WHITE)
 		bolt(ci, card.position + Vector2(54, 44) * s, 0.7 * s, Color("ffd54f"))
 		text(ci, card.position + Vector2(62, 50) * s, "45", int(13 * s), Color("ffe082"))
@@ -1443,137 +1442,73 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	how_frame(ci, a, s, vt, beats[b][1], b + 1, beats.size())
 
 
-# ---- page 4: fly into a satellite, shoot a mite, open a locker, get home ----
+# ---- page 4: click a satellite, pick a mode, the Explorer flies there, searches and comes home ----
 func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -> void:
-	var beats := [[0.0, "Click a broken satellite to fly inside."], [2.6, "Float around with WASD."],
-		[4.4, "Left click shoots scrap-mites."], [6.0, "Press E at a locker to grab the loot."], [8.0, "Back to the airlock and press E to go home."]]
+	var beats := [[0.0, "Click a satellite, on the map or in space."], [2.0, "Pick Easy, Medium or Hard."],
+		[4.0, "Your Explorer flies there, however far."], [5.6, "Harder searches take longer..."], [7.6, "...and bring home better loot!"]]
 	var b := how_beat(vt, beats)
-	if vt < 2.6:
-		# outside: the satellite drifts; the cursor clicks it and we zoom in
-		var zoom := 1.0 + 2.5 * hw(vt, 1.6, 2.6)
-		if mn_sat == null:
-			mn_sat = Satellite.new()
-			mn_sat.seed = 7.0
-			mn_sat.broken_side = 1
-		var keep_pos: Vector2 = mn_sat.pos
-		var keep_size: float = mn_sat.size
-		mn_sat.pos = a.get_center() + Vector2(0, -10) * s
-		mn_sat.size = 1.6 * s * zoom
-		Art.draw_satellite(ci, mn_sat, Vector2(-1, -0.4).normalized(), t)
+	var pc: Vector2 = o + Vector2(70, 262) * s
+	var pr := 70.0 * s
+	draw_menu_globe(ci, pc, pr, COLORS[my_pick], mn_land, t * 0.04, Vector2(1, -0.6).normalized(), Color("689f38"), true)
+	var pad_a := -0.8
+	how_building(ci, "pad", pc + Vector2.from_angle(pad_a) * (pr - 2 * s), pad_a + PI / 2.0, 0.8 * s, 1.0, 0.8, 0 if vt > 4.0 and vt < 9.0 else 1)
+	# the satellite, far away in the corner
+	var sp := o + Vector2(252, 84) * s
+	if mn_sat == null:
+		mn_sat = Satellite.new()
+		mn_sat.seed = 7.0
+		mn_sat.broken_side = 1
+	var keep_pos: Vector2 = mn_sat.pos
+	var keep_size: float = mn_sat.size
+	mn_sat.pos = sp
+	mn_sat.size = 1.1 * s
+	Art.draw_satellite(ci, mn_sat, Vector2(-1, -0.4).normalized(), t)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	mn_sat.pos = keep_pos
+	mn_sat.size = keep_size
+	var ping := fposmod(t * 0.8, 1.0)
+	ci.draw_arc(sp, (30 + ping * 40) * s, 0, TAU, 40, Color(1.0, 0.85, 0.3, (1.0 - ping) * 0.5), 1.5, true)
+	# the ship: out, searching, back
+	var home := pc + Vector2.from_angle(pad_a) * (pr + 26 * s)
+	var at := sp + Vector2(-40, 32) * s
+	var go := hw(vt, 4.0, 5.5)
+	var back := hw(vt, 7.6, 9.0)
+	if go > 0.0 and back < 1.0:
+		var ship_p := home.lerp(at, go).lerp(home, back)
+		var ang := (at - home).angle() + (PI if back > 0.0 else 0.0)
+		if go >= 1.0 and back <= 0.0:
+			ci.draw_colored_polygon(PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(t * 6.0)))
+			var br := Rect2(sp + Vector2(-34, -52) * s, Vector2(68, 9) * s)
+			ci.draw_rect(br, Color(0, 0, 0, 0.7))
+			ci.draw_rect(Rect2(br.position, Vector2(br.size.x * hw(vt, 5.5, 7.6), br.size.y)), Color("ef5350"))
+		Art.draw_ship(ci, Transform2D(ang, Vector2(1.1, 1.1) * s, 0.0, ship_p), "scout", COLORS[my_pick], t, 1.0 if go < 1.0 or back > 0.0 else 0.1, 0,
+			COLORS[my_pick].lerp(Color("aed581"), 0.4), true, 1.0, Color.GRAY)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		mn_sat.pos = keep_pos
-		mn_sat.size = keep_size
-		var ping := fposmod(t * 0.8, 1.0)
-		ci.draw_arc(a.get_center() + Vector2(0, -10) * s, (40 + ping * 60) * s, 0, TAU, 40, Color(1.0, 0.85, 0.3, (1.0 - ping) * 0.5), 1.5, true)
-		var cur := (o + Vector2(60, 230) * s).lerp(a.get_center() + Vector2(6, -4) * s, hw(vt, 0.3, 1.2))
-		draw_menu_cursor(ci, cur, s, vt > 1.3 and vt < 1.5)
-		var wf := hw(vt, 2.1, 2.6)
-		if wf > 0.0:
-			ci.draw_rect(a, Color(1, 1, 1, wf * 0.8))
-		how_frame(ci, a, s, vt, beats[b][1], b + 1, beats.size())
-		return
-	# inside: one room of the satellite, seen from the side
-	var room := Rect2(o + Vector2(12, 40) * s, Vector2(306, 200) * s)
-	ci.draw_rect(room.grow(8 * s), Color("2a313c"))
-	for k in 8:
-		var l := 0.34 - k * 0.022
-		ci.draw_rect(Rect2(room.position.x, room.position.y + k * room.size.y / 8.0, room.size.x, room.size.y / 8.0 + 0.5), Color(l * 0.62, l * 0.68, l * 0.8))
-	ci.draw_line(room.position + Vector2(0, 26) * s, Vector2(room.end.x, room.position.y + 26 * s), Color("6d7b8a"), 7 * s)
-	ci.draw_line(room.position + Vector2(0, 24) * s, Vector2(room.end.x, room.position.y + 24 * s), Color("90a4ae"), 2 * s)
-	for k in 2:
-		var lx := room.position.x + room.size.x * (0.3 + k * 0.4)
-		ci.draw_rect(Rect2(lx - 24 * s, room.position.y + 4 * s, 48 * s, 6 * s), Color(0.75, 0.92, 1.0, 0.9))
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(lx - 22 * s, room.position.y + 10 * s), Vector2(lx + 22 * s, room.position.y + 10 * s), Vector2(lx + 60 * s, room.end.y - 16 * s), Vector2(lx - 60 * s, room.end.y - 16 * s)]), Color(0.7, 0.9, 1.0, 0.06))
-	var floor_y := room.end.y - 16 * s
-	ci.draw_rect(Rect2(room.position.x, floor_y, room.size.x, 16 * s), Color("263038"))
-	ci.draw_rect(Rect2(room.position.x, floor_y, room.size.x, 3 * s), Color("78909c"))
-	# porthole with stars
-	var wc := room.position + Vector2(160, 80) * s
-	ci.draw_circle(wc, 26 * s, Color("455a64"))
-	ci.draw_circle(wc, 21 * s, Color("05070e"))
-	for k in 8:
-		ci.draw_circle(wc + Vector2(fposmod(k * 13.0 - t * 6.0, 40.0) - 20.0, fposmod(k * 23.0, 36.0) - 18.0) * s, 1.0 * s, Color(0.9, 0.95, 1.0, 0.8))
-	ci.draw_arc(wc, 21 * s, PI * 1.1, PI * 1.6, 8, Color(1, 1, 1, 0.3), 3 * s)
-	# airlock on the left wall with hazard stripes
-	var al := room.position + Vector2(26, 120) * s
-	for k in 12:
-		var ha := k * TAU / 12.0
-		ci.draw_arc(al, 26 * s, ha, ha + TAU / 12.0, 3, Color(0.95, 0.75, 0.1) if k % 2 == 0 else Color(0.1, 0.1, 0.1), 5 * s)
-	ci.draw_circle(al, 21 * s, Color("263238"))
-	ci.draw_arc(al, 18 * s, 0, TAU, 24, COLORS[my_pick], 3 * s, true)
-	# a locker that opens and pops out loot
-	var lk := Rect2(room.position + Vector2(236, 92) * s, Vector2(44, 76) * s)
-	var opened := vt > 6.6
-	ci.draw_rect(lk, Color("455a64"))
-	ci.draw_rect(lk.grow(-4 * s), Color("1c2329") if opened else Color("607d8b"))
-	if not opened:
-		for k in 4:
-			ci.draw_line(lk.position + Vector2(10, 12 + k * 6) * s, lk.position + Vector2(34, 12 + k * 6) * s, Color("37474f"), 2 * s)
-		ci.draw_circle(lk.position + Vector2(36, 40) * s, 2.5 * s, Color(1.0, 0.4, 0.3))
-	else:
-		ci.draw_rect(Rect2(lk.position + Vector2(-24, 2) * s, Vector2(20, 72) * s), Color("78909c"))
-	var loot := ["metal", "gold", "crystal"]
+	# loot pops out when it is home
+	var loot := ["gold", "crystal", "alloy"]
 	for i in loot.size():
-		var age := vt - 6.7 - i * 0.2
+		var age := vt - 9.0 - i * 0.12
 		if age > 0.0:
-			var lp := lk.get_center() + Vector2(-20 - i * 18, -20 - minf(age, 0.6) * 50 + maxf(0.0, age - 0.6) * 0.0) * s
-			if age < 1.6:
-				mat_icon(ci, lp, 1.4 * s, loot[i])
-	# a scrap-mite crawling along the floor, until it is shot
-	var mite_dead := vt > 5.0
-	var mx := room.position.x + (200 - fmod(t * 25.0, 60.0)) * s
-	if vt > 2.6 and not mite_dead:
-		var mpos := Vector2(mx, floor_y - 9 * s)
-		for k in 3:
-			for sg in [-1.0, 1.0]:
-				var hip := mpos + Vector2((k - 1) * 6, 2) * s
-				var sw := sin(t * 12.0 + k * 2.0 + (0.0 if sg > 0 else PI)) * 3.0
-				ci.draw_polyline(PackedVector2Array([hip, hip + Vector2(sg * 5 + sw, -4) * s, hip + Vector2(sg * 8 + sw, 9) * s]), Color("3e2723"), 1.5 * s)
-		ci.draw_colored_polygon(Art.ellipse(mpos, 13 * s, 8 * s, 14), Color("8d4a2b"))
-		ci.draw_colored_polygon(Art.ellipse(mpos + Vector2(0, -2) * s, 11 * s, 5 * s, 14), Color("a0603a"))
-		ci.draw_circle(mpos + Vector2(-12, -1) * s, 5 * s, Color("6d3a22"))
-		ci.draw_circle(mpos + Vector2(-14, -2) * s, 2 * s, Color(1.0, 0.25, 0.1))
-	how_sparks(ci, Vector2(room.position.x + 170 * s, floor_y - 9 * s), vt - 5.0, s * 1.5, Color(1.0, 0.5, 0.3))
-	# your alien floats along: from the airlock, over to the locker, and back again
-	var path := al + Vector2(30, -10) * s
-	path = path.lerp(room.position + Vector2(110, 110) * s, hw(vt, 2.8, 4.2))
-	path = path.lerp(lk.position + Vector2(-34, 40) * s, hw(vt, 5.4, 6.4))
-	path = path.lerp(al + Vector2(30, -10) * s, hw(vt, 8.0, 9.4))
-	path += Vector2(0, sin(t * 2.0) * 3.0) * s
-	var moving := (vt > 2.8 and vt < 4.2) or (vt > 5.4 and vt < 6.4) or (vt > 8.0 and vt < 9.4)
-	var face := -1.0 if vt > 8.0 else 1.0
-	if moving:
-		var pk := path + Vector2(-face * 9, 6) * s
-		ci.draw_colored_polygon(PackedVector2Array([pk + Vector2(-3, 8) * s, pk + Vector2(0, 8 + 10 + 4 * sin(t * 30.0)) * s, pk + Vector2(3, 8) * s]), Color(1.0, 0.6, 0.2, 0.9))
-	ci.draw_rect(Rect2(path + Vector2(-face * 9 - 5, -10) * s, Vector2(10, 18) * s), COLORS[my_pick].darkened(0.35))
-	how_alien(ci, "explorer", path + Vector2(0, 22) * s, 2.6 * s, moving, face)
-	var head := path + Vector2(0, -12) * s
-	ci.draw_circle(head, 13 * s, Color(0.6, 0.9, 1.0, 0.12))
-	ci.draw_arc(head, 13 * s, 0, TAU, 24, Color(0.75, 0.95, 1.0, 0.6), 1.5 * s, true)
-	ci.draw_arc(head, 10 * s, PI * 1.1, PI * 1.5, 8, Color(1, 1, 1, 0.6), 2 * s, true)
-	# the shot at the mite
-	if vt > 4.6 and vt < 5.0:
-		var mp2 := Vector2(room.position.x + 170 * s, floor_y - 9 * s)
-		ci.draw_line(path + Vector2(14, 2) * s, mp2, Color(0.6, 0.95, 1.0, 0.5), 5 * s)
-		ci.draw_line(path + Vector2(14, 2) * s, mp2, Color(1, 1, 1), 1.5 * s)
-	# air and health bars
-	var air := 1.0 - 0.45 * hw(vt, 2.6, 9.6)
-	var ab := Rect2(o + Vector2(12, 12) * s, Vector2(90, 7) * s)
-	text(ci, ab.position + Vector2(0, -2) * s, "AIR", int(8 * s), Color(0.6, 0.9, 1.0, 0.9))
-	ci.draw_rect(Rect2(ab.position + Vector2(22, 0) * s, Vector2(70, 7) * s), Color(0, 0, 0, 0.7))
-	ci.draw_rect(Rect2(ab.position + Vector2(22, 0) * s, Vector2(70 * air, 7) * s), Color("4fc3f7"))
-	# WASD keys and the E key
-	var kc := o + Vector2(268, 28) * s
-	how_key(ci, kc + Vector2(0, -12) * s, "W", false, s * 0.7)
-	how_key(ci, kc + Vector2(-20, 8) * s, "A", vt > 8.0 and vt < 9.4, s * 0.7)
-	how_key(ci, kc + Vector2(0, 8) * s, "S", false, s * 0.7)
-	how_key(ci, kc + Vector2(20, 8) * s, "D", (vt > 2.8 and vt < 4.2) or (vt > 5.4 and vt < 6.4), s * 0.7)
-	how_key(ci, kc + Vector2(-50, 8) * s, key_name("use"), (vt > 6.4 and vt < 6.8) or vt > 9.5, s * 0.7)
-	if vt > 4.3 and vt < 5.2:
-		draw_menu_cursor(ci, Vector2(room.position.x + 172 * s, floor_y - 12 * s), s, vt > 4.6 and vt < 4.8)
-	var wf2 := 1.0 - hw(vt, 2.6, 3.1)
-	if wf2 > 0.0:
-		ci.draw_rect(a, Color(1, 1, 1, wf2 * 0.8))
+			mat_icon(ci, home + Vector2(-12 + i * 26, -14 - minf(age, 0.5) * 50) * s, 1.4 * s, loot[i])
+	# the three cards
+	var slide := hw(vt, 1.4, 1.9) * (1.0 - hw(vt, 3.7, 4.0))
+	var pick := Vector2.ZERO
+	for i in EXPLORE_MODES.size():
+		var md: Dictionary = EXPLORE_MODES[i]
+		var cr := Rect2(o + Vector2(38 + i * 88, 128 + (1.0 - slide) * 30) * s, Vector2(80, 74) * s)
+		pick = cr.get_center()
+		if slide <= 0.0:
+			continue
+		var col: Color = md["col"]
+		ci.draw_rect(cr, Color(col.darkened(0.55) if i == 2 and vt > 3.1 else Color(0.06, 0.08, 0.14), slide))
+		ci.draw_rect(Rect2(cr.position, Vector2(cr.size.x, 3 * s)), Color(col, slide))
+		ctext(ci, cr.position + Vector2(40, 24) * s, md["name"], int(14 * s), Color(col.lightened(0.25), slide))
+		ctext(ci, cr.position + Vector2(40, 42) * s, mmss(md["time"]) + " search", int(10 * s), Color(1, 1, 1, 0.8 * slide))
+		for k in i + 1:
+			ci.draw_circle(cr.position + Vector2(40 + (k - i * 0.5) * 14, 58) * s, 4 * s, Color(col, slide))
+	var cur := (o + Vector2(150, 230) * s).lerp(sp + Vector2(4, 4) * s, hw(vt, 0.3, 1.0)).lerp(pick, hw(vt, 2.0, 2.9))
+	if vt < 3.9:
+		draw_menu_cursor(ci, cur, s, (vt > 1.15 and vt < 1.35) or (vt > 3.05 and vt < 3.25))
 	how_frame(ci, a, s, vt, beats[b][1], b + 1, beats.size())
 
 

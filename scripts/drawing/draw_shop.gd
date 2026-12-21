@@ -1,13 +1,17 @@
-extends "res://scripts/drawing/draw_salvage.gd"
+extends "res://scripts/drawing/draw_world.gd"
 ## Drawing the shop: the SHOP button, and the panel that slides in on the right side.
 ## What things cost and when they can be bought is in game/actions.gd and game/config.gd.
 
 const SHOP_W := 440.0
 const SHOP_H := 578.0
 const SHOP_ROW := 94.0
-const SHOP_KEYS := ["Z", "X", "C", "V"]   # buy row 1-4 of the open tab
 const SHOP_TAB_COL := [Color("4fc3f7"), Color("ffb74d"), Color("ef5350"), Color("ba68c8")]
 const SHOP_GREEN := Color("66bb6a")
+
+
+## Tabs with more than four items draw their rows a bit smaller, so they all fit.
+func shop_scale(tab: int) -> float:
+	return minf(1.0, 4.0 / shop_items(tab).size() + 0.005)
 
 
 func shop_rect(size: Vector2, u: float) -> Rect2:
@@ -39,6 +43,8 @@ func shop_tip() -> String:
 		return "cannon"
 	elif count_w(me, "pilot") < 4:
 		want = "pilot"
+	elif count_w(me, "explorer") == 0:
+		want = "explorer"
 	elif count_b(me, "shield") == 0:
 		return "shield"
 	else:
@@ -62,6 +68,10 @@ func shop_effect(id: String) -> String:
 			return "Grows food for your workers"
 		"engineer":
 			return "Faster cannons, cheap repairs"
+		"explorer":
+			return "Searches satellites anywhere"
+		"pad":
+			return "Explorer room  %d > %d" % [capacity(me, "explorer"), capacity(me, "explorer") + int(ROOM[id])]
 		"hangar":
 			return "Pilot room  %d > %d" % [capacity(me, "pilot"), capacity(me, "pilot") + int(ROOM[id])]
 		"mill":
@@ -121,9 +131,10 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 
 	# which item is the mouse on? (its price lights up in the wallet)
 	var items := shop_items(shop_tab)
+	var k := shop_scale(shop_tab)
 	var hover := ""
 	for i in items.size():
-		if Rect2(x, y + (134 + i * (SHOP_ROW + 6)) * u, w, SHOP_ROW * u).has_point(mouse):
+		if Rect2(x, y + (134 + i * (SHOP_ROW + 6) * k) * u, w, SHOP_ROW * k * u).has_point(mouse):
 			hover = items[i]["id"]
 
 	# ---- title ----
@@ -159,7 +170,7 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 
 	# ---- items ----
 	for i in items.size():
-		draw_shop_row(ci, Rect2(x, y + (134 + i * (SHOP_ROW + 6)) * u, w, SHOP_ROW * u), u, items[i], i, accent, tip)
+		draw_shop_row(ci, Rect2(x, y + (134 + i * (SHOP_ROW + 6) * k) * u, w, SHOP_ROW * k * u), u * k, items[i], i, accent, tip)
 	var rest := Rect2(x, y + (134 + items.size() * (SHOP_ROW + 6)) * u, w, (4 - items.size()) * (SHOP_ROW + 6) * u - 6 * u)
 	if shop_tab == 2:
 		draw_shop_defense_info(ci, rest, u)
@@ -174,8 +185,8 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 	elif hover != "":
 		ci.draw_multiline_string(font, Vector2(x + 2 * u, fy + 10 * u), shop_item(hover)["desc"], HORIZONTAL_ALIGNMENT_LEFT, w - 4 * u, int(13 * u), 2, Color(0.85, 0.91, 1.0))
 	else:
-		text(ci, Vector2(x + 2 * u, fy + 10 * u), "Click an item to buy it, or press %s  %s  %s  %s." % [key_name("buy1"), key_name("buy2"), key_name("buy3"), key_name("buy4")], int(12 * u), Color(1, 1, 1, 0.55))
-		text(ci, Vector2(x + 2 * u, fy + 27 * u), "Tabs: 1-4 or A / D.     Close: B or Esc.", int(12 * u), Color(1, 1, 1, 0.55))
+		text(ci, Vector2(x + 2 * u, fy + 10 * u), "Click an item to buy it, or press %s  %s  %s  %s  %s." % [key_name("buy1"), key_name("buy2"), key_name("buy3"), key_name("buy4"), key_name("buy5")], int(12 * u), Color(1, 1, 1, 0.55))
+		text(ci, Vector2(x + 2 * u, fy + 27 * u), "Tabs: 1-4 or A / D.     Close: %s or Esc." % key_name("shop"), int(12 * u), Color(1, 1, 1, 0.55))
 
 
 ## Everything you can spend. While the mouse is on an item, its price shows here too.
@@ -284,7 +295,7 @@ func draw_shop_row(ci: CanvasItem, r: Rect2, u: float, it: Dictionary, i: int, a
 		ctext(ci, Vector2(br.get_center().x, y + 19 * u), "GOOD NEXT BUY", int(11 * u), Color(0.65, 1.0, 0.7, 0.85 + 0.15 * sin(t * 4.0)))
 		ci.draw_rect(r, Color(0.5, 1.0, 0.6, 0.35 + 0.2 * sin(t * 4.0)), false, 2.0)
 	var big := "BUY"
-	var small: String = "key  " + SHOP_KEYS[i]
+	var small: String = "key  " + key_name("buy%d" % (i + 1))
 	var bc := SHOP_GREEN
 	var fill := 1.0
 	if maxed:

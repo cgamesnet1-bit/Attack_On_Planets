@@ -55,7 +55,6 @@ var target = null
 var firing: bool = false
 var can_see: int = 0
 var in_range: Array = []
-var explore_q = null
 var last_hit_by = null
 var last_hit_t: float = -99.0
 var kills: int = 0

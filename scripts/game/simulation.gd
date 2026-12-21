@@ -99,8 +99,8 @@ func sim_step(delta: float) -> void:
 				sats.remove_at(i)
 	sat_timer -= delta
 	if sat_timer <= 0.0:
-		sat_timer = 40.0
-		if sats.size() < SAT_COUNT:
+		sat_timer = 120.0 / planets.size()
+		if sats.size() < sat_count():
 			spawn_sat()
 
 	for p in planets:
@@ -259,7 +259,7 @@ func update_planet(p: Planet, delta: float) -> void:
 func update_worker(p: Planet, w: Worker, delta: float, work: float) -> void:
 	w.anim += delta
 	w.working = false
-	if w.role == "pilot" and w.ship != null and w.ship.state != "docked":
+	if w.ship != null and w.ship.state != "docked":
 		w.hidden = true
 		return
 	w.hidden = false
@@ -354,7 +354,7 @@ func update_ship(s: Ship, delta: float) -> void:
 	var w: Worker = s.pilot
 	var hangar = w.job
 	var work := 0.5 if p.food <= 0.0 else 1.0
-	var spd := ship_speed(p) * (0.6 if work < 1.0 else 1.0)
+	var spd := (explorer_speed(p) if w.role == "explorer" else ship_speed(p)) * (0.6 if work < 1.0 else 1.0)
 	s.thrust = false
 	match s.state:
 		"docked":
@@ -363,18 +363,12 @@ func update_ship(s: Ship, delta: float) -> void:
 				return
 			s.pos = bpoint(p, hangar, Vector2(0, -30))
 			s.face = float(hangar["a"]) + p.spin
+			if w.role == "explorer":
+				return   # waits on the pad until you send it (do_explore)
 			s.t -= delta
 			if s.t > 0.0:
 				return
 			s.t = rng.randf_range(0.6, 1.4)
-			var sq = p.explore_q
-			if sq != null and not sq.explored and sq.claimed == null and sats.has(sq):
-				p.explore_q = null
-				sq.claimed = s
-				s.target = sq
-				s.state = "explore"
-				hangar["door"] = 1.0
-				return
 			var rk = find_rock(p)
 			if rk != null:
 				s.target = rk
@@ -429,7 +423,7 @@ func update_ship(s: Ship, delta: float) -> void:
 				return
 			if fly(s, p, sat.pos, 60.0, spd, delta):
 				s.state = "salvage"
-				s.t = SALVAGE_TIME
+				s.t = float(EXPLORE_MODES[s.mode]["time"])
 		"salvage":
 			var sat = s.target
 			if sat == null or not sats.has(sat):
@@ -439,11 +433,11 @@ func update_ship(s: Ship, delta: float) -> void:
 			var off: Vector2 = s.pos - sat.pos
 			s.pos = sat.pos + off.normalized() * 60.0
 			s.face = lerp_angle(s.face, (sat.pos - s.pos).angle(), 1.0 - exp(-6.0 * delta))
-			s.t -= delta
+			s.t -= delta * work
 			if rng.randf() < delta * 6.0:
 				add_sparks(sat.pos + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20)), Color("80d8ff"), 1, 50.0)
 			if s.t <= 0.0:
-				s.loot = sat.loot
+				s.haul = roll_haul(p, s.mode)
 				sat.explored = true
 				sat.claimed = null
 				s.target = null
@@ -460,9 +454,8 @@ func update_ship(s: Ship, delta: float) -> void:
 				s.cargo.clear()
 				add_mats(p, s.mats)
 				s.mats.clear()
-				if s.loot != "":
-					apply_loot(p, s.loot)
-					s.loot = ""
+				if not s.haul.is_empty():
+					apply_haul(p, s)
 				s.state = "docked"
 				s.t = rng.randf_range(0.4, 1.0)
 				if hangar != null:
@@ -513,40 +506,46 @@ func find_rock(p: Planet):
 	return best
 
 
-func apply_loot(p: Planet, loot: String) -> void:
-	var parts := loot.split(":")
-	var kind := parts[0]
-	var val := parts[1]
-	var where := p.pos
-	if kind == "tech":
-		if has_tech(p, val):
+## What an Explorer finds in a satellite. Harder searches find more, and rare tech more often.
+func roll_haul(p: Planet, mode: int) -> Dictionary:
+	var md: Dictionary = EXPLORE_MODES[mode]
+	var mats := {}
+	for m in md["mats"]:
+		mats[m] = rng.randi_range(int(md["mats"][m][0]), int(md["mats"][m][1]))
+	var tech := ""
+	if rng.randf() < float(md["tech"]):
+		var left: Array = TECH.keys().filter(func(id): return not has_tech(p, id))
+		if not left.is_empty():
+			tech = left[rng.randi() % left.size()]
+	return {"mats": mats, "energy": rng.randi_range(int(md["energy"][0]), int(md["energy"][1])), "tech": tech}
+
+
+## An Explorer is home: unpack what they found.
+func apply_haul(p: Planet, s: Ship) -> void:
+	var parts: Array = ["+%d energy" % int(s.haul["energy"])]
+	p.energy += float(s.haul["energy"])
+	add_mats(p, s.haul["mats"])
+	for m in s.haul["mats"]:
+		if int(s.haul["mats"][m]) > 0:
+			parts.append("+%d %s" % [int(s.haul["mats"][m]), MATS[m]["name"]])
+	var msg := "Explorer is back: " + ", ".join(PackedStringArray(parts))
+	var id: String = s.haul["tech"]
+	if id != "":
+		if has_tech(p, id):   # another Explorer brought the same one home first
 			p.energy += 250.0
-			say(p, "Salvaged a spare %s: +250 energy" % TECH[val]["name"], Color("ffe082"))
+			msg += ", +250 energy for a spare %s" % TECH[id]["name"]
 		else:
-			p.tech.append(val)
-			if val == "hull":
+			p.tech.append(id)
+			if id == "hull":
 				p.max_hp += 500.0
 				p.hp += 500.0
-			say(p, "SALVAGED TECH: %s! %s" % [TECH[val]["name"], TECH[val]["desc"]], Color("80d8ff"))
-			add_feed("%s salvaged %s" % [p.name, TECH[val]["name"]], p.color.lightened(0.3))
-	elif kind == "mats":
-		var got := {}
-		var parts_s: Array = []
-		for kv in val.split(","):
-			var pair := kv.split("=")
-			if int(pair[1]) > 0:
-				got[pair[0]] = int(pair[1])
-				parts_s.append("+%s %s" % [pair[1], MATS[pair[0]]["name"]])
-		add_mats(p, got)
-		say(p, "Salvaged materials: " + ", ".join(PackedStringArray(parts_s)), Color("e0e0e0"))
-	elif kind == "energy":
-		p.energy += float(val)
-		say(p, "Salvaged an energy cell: +%s energy" % val, Color("ffe082"))
-	elif kind == "food":
-		p.food += float(val)
-		say(p, "Salvaged old food rations: +%s food" % val, Color("c5e1a5"))
-	add_sparks(where, Color("80d8ff"), 20, 200.0)
-
+			msg += ". NEW TECH: %s! %s" % [TECH[id]["name"], TECH[id]["desc"]]
+			add_feed("%s found %s" % [p.name, TECH[id]["name"]], p.color.lightened(0.3))
+	say(p, msg, Color("80d8ff"))
+	add_sparks(p.pos, Color("80d8ff"), 20, 200.0)
+	s.haul = {}
+	if p == me:
+		my_sats += 1
 
 
 

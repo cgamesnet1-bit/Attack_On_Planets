@@ -15,18 +15,6 @@ func draw_hud(ci: CanvasItem) -> void:
 	var z := cam.zoom.x
 	var screen := Rect2(Vector2.ZERO, size)
 
-	# inside a satellite: that view replaces the HUD
-	if inside_active() and state == "playing":
-		draw_salvage(ci, size, u)
-		if paused:
-			ci.draw_rect(screen, Color(0, 0, 0, 0.6))
-			ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "MENU" if net_on else "PAUSED", int(56 * u), Color.WHITE)
-			if net_on:
-				ctext(ci, Vector2(size.x / 2.0, size.y * 0.42), "Online matches keep going while this is open.", int(16 * u), Color(1, 1, 1, 0.7))
-			button(ci, Rect2(size.x / 2.0 - 160 * u, size.y * 0.46, 150 * u, 50 * u), "Resume", "resume", null, true, Color("66bb6a"), int(18 * u))
-			button(ci, Rect2(size.x / 2.0 + 10 * u, size.y * 0.46, 150 * u, 50 * u), "Quit to menu", "menu", null, true, Color("ef5350"), int(18 * u))
-		return
-
 	# ---- labels on planets, arrows to planets off screen ----
 	var arrow_labels: Array[Rect2] = []
 	for o in planets:
@@ -94,16 +82,21 @@ func draw_hud(ci: CanvasItem) -> void:
 		if not screen.has_point(sp):
 			continue
 		var mk := sp + Vector2(0, -minf(150.0 * z, 120.0 * u) - 14 * u)
-		ci.draw_circle(mk, 11 * u, Color(0.2, 0.6, 1.0, 0.85))
-		ctext(ci, mk + Vector2(0, 6 * u), "?", int(16 * u), Color.WHITE)
+		var mine: bool = s.claimed != null and s.claimed.owner == me
+		ci.draw_circle(mk, 11 * u, Color(0.2, 0.6, 1.0, 0.85) if s.claimed == null else Color(s.claimed.owner.color, 0.9))
+		ctext(ci, mk + Vector2(0, 6 * u), "?" if s.claimed == null else "!", int(16 * u), Color.WHITE)
+		if s.uid == sat_sel:
+			ci.draw_arc(mk, 16 * u, 0, TAU, 24, Color(1.0, 0.85, 0.3), 2.5, true)
+		if s.claimed != null and s.claimed.state == "salvage":   # how far the search is
+			var md: Dictionary = EXPLORE_MODES[s.claimed.mode]
+			bar(ci, Rect2(mk.x - 24 * u, mk.y - 24 * u, 48 * u, 7 * u), 1.0 - s.claimed.t / float(md["time"]), md["col"])
 		if sp.distance_to(mouse) < maxf(90.0 * z, 30.0 * u) and me != null and me.alive:
-			var d := me.pos.distance_to(s.pos)
-			if s.claimed != null:
-				tip = "Broken satellite\nSomeone is already exploring it"
-			elif d > explore_range(me):
-				tip = "Broken satellite\nToo far: %.1fk away, you can reach %.1fk" % [d / 1000.0, explore_range(me) / 1000.0]
+			if mine:
+				tip = "Broken satellite\nYour Explorer is " + ("searching it" if s.claimed.state == "salvage" else "flying there")
+			elif s.claimed != null:
+				tip = "Broken satellite\n%s is already exploring it" % s.claimed.owner.name
 			else:
-				tip = "Broken satellite\nClick to fly inside and search it for loot"
+				tip = "Broken satellite\nClick to send an Explorer"
 
 	# floating text over planets
 	for o in planets:
@@ -130,6 +123,7 @@ func draw_hud(ci: CanvasItem) -> void:
 		draw_shop_button(ci, size, u)
 		if shop_open:
 			draw_shop(ci, size, u)
+		draw_explore_window(ci, size, u)
 	elif me == null and state == "playing":
 		ctext(ci, Vector2(size.x / 2.0, size.y - 24 * u), "Watching the bots play. Scroll to zoom. ESC to pause.", int(15 * u), Color(1, 1, 1, 0.6))
 
@@ -172,7 +166,7 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 	var px := 14 * u
 	var py := 14 * u
 	var pw := 340 * u
-	var ph := (332 if (ctl and P.hp < P.max_hp - 1.0) else 302) * u
+	var ph := ((338 if (ctl and P.hp < P.max_hp - 1.0) else 308) + 16 + (14 if P.tech.size() > 2 else 0)) * u
 	panel(ci, Rect2(px, py, pw, ph))
 	var x := px + 16 * u
 	var w := pw - 32 * u
@@ -242,19 +236,19 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 	# crew: one badge per job with a little alien head, how many, and how many fit
 	divider(ci, x, y, w, "CREW", u)
 	y += 8 * u
-	var roles := [["pilot", "Pilots"], ["grinder", "Grinders"], ["farmer", "Farmers"], ["engineer", "Engineers"]]
-	var bw := (w - 3 * 4 * u) / 4.0
+	var roles := [["pilot", "Pilots"], ["grinder", "Grinders"], ["farmer", "Farmers"], ["engineer", "Engineers"], ["explorer", "Explorers"]]
+	var bw := (w - 4 * 4 * u) / 5.0
 	var no_job := 0
 	for i in roles.size():
 		var role: String = roles[i][0]
 		var n := count_w(P, role)
 		var cap := capacity(P, role)
 		var rc2: Color = ROLE_SUIT[role]
-		var br := Rect2(x + i * (bw + 4 * u), y, bw, 34 * u)
+		var br := Rect2(x + i * (bw + 4 * u), y, bw, 40 * u)
 		ci.draw_rect(br, rc2.darkened(0.72))
 		ci.draw_rect(Rect2(br.position, Vector2(br.size.x, 2 * u)), rc2)
 		ci.draw_rect(br, Color(rc2, 0.45), false, 1.0)
-		var hc := br.position + Vector2(13, 19) * u
+		var hc := br.position + Vector2(13, 17) * u
 		ci.draw_circle(hc, 8 * u, Color("8bc34a").lerp(P.color, 0.35))
 		ci.draw_circle(hc + Vector2(-3, -1) * u, 2.2 * u, Color.WHITE)
 		ci.draw_circle(hc + Vector2(3, -1) * u, 2.2 * u, Color.WHITE)
@@ -263,10 +257,10 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 		ci.draw_line(hc + Vector2(-4, -7) * u, hc + Vector2(-6, -11) * u, Color("8bc34a"), 1.2 * u)
 		ci.draw_line(hc + Vector2(4, -7) * u, hc + Vector2(6, -11) * u, Color("8bc34a"), 1.2 * u)
 		ci.draw_rect(Rect2(hc + Vector2(-8, -8) * u, Vector2(16, 4) * u), rc2.lightened(0.1))
-		text(ci, br.position + Vector2(26, 16) * u, "%d/%d" % [n, cap], int(13 * u), Color.WHITE if n > 0 else Color(1, 1, 1, 0.5))
-		text(ci, br.position + Vector2(26, 29) * u, roles[i][1], int(9 * u), rc2.lightened(0.35))
+		text(ci, br.position + Vector2(26, 22) * u, "%d/%d" % [n, cap], int(13 * u), Color.WHITE if n > 0 else Color(1, 1, 1, 0.5))
+		text(ci, br.position + Vector2(4, 36) * u, roles[i][1], int(9 * u), rc2.lightened(0.35))
 		no_job += n - staffed(P, role)
-	y += 56 * u
+	y += 62 * u
 	if hungry:
 		var a := 0.6 + 0.4 * sin(t * 8.0)
 		text(ci, Vector2(x, y), "STARVING! Workers are slow. Hire Farmers!", int(13 * u), Color(1, 0.35, 0.3, a))
@@ -280,7 +274,7 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 	var tnames: Array = []
 	for id in P.tech:
 		tnames.append(TECH[id]["name"])
-	var tline := "Salvaged tech: " + (", ".join(PackedStringArray(tnames)) if not tnames.is_empty() else "none yet (explore satellites!)")
+	var tline := "Rare tech: " + (", ".join(PackedStringArray(tnames)) if not tnames.is_empty() else "none yet (send Explorers to satellites!)")
 	ci.draw_multiline_string(font, Vector2(x, y), tline, HORIZONTAL_ALIGNMENT_LEFT, w, int(12 * u), 2, Color("80d8ff"))
 
 
@@ -397,7 +391,11 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 		ci.draw_arc(mc, lane_r(i) * msc, 0, TAU, 64, Color(1, 1, 1, 0.1), 1.0, true)
 	for s in sats:
 		if not s.explored:
-			ci.draw_circle(mc + s.pos.rotated(rot) * msc, 2.0 * u, Color(0.4, 0.8, 1.0, 0.8))
+			var mp: Vector2 = mc + s.pos.rotated(rot) * msc
+			var hot := ctl and mp.distance_to(mouse) < 7 * u
+			ci.draw_circle(mp, (4.0 if hot or s.uid == sat_sel else 2.4) * u, Color(1.0, 0.85, 0.3) if hot or s.uid == sat_sel else Color(0.4, 0.8, 1.0, 0.8))
+			if ctl:   # click a satellite on the map to explore it
+				ui_buttons.append({"r": Rect2(mp - Vector2(7, 7) * u, Vector2(14, 14) * u), "id": "sat", "arg": s.uid, "on": true})
 	if me != null and me.alive:
 		ci.draw_arc(mc + me.pos.rotated(rot) * msc, attack_range(me) * msc, 0, TAU, 32, Color(1, 0.4, 0.4, 0.3), 1.0, true)
 	for o in planets:
@@ -438,6 +436,7 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 		else:
 			text(ci, Vector2(rx + 118 * u, y), "destroyed", int(12 * u), Color(1, 0.5, 0.5, 0.6))
 		y += 22 * u
+	draw_trips(ci, rx, y + 6 * u, u)
 
 
 func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
@@ -584,3 +583,86 @@ func build_radar(mc: Vector2, mr: float, u: float) -> void:
 			mb_line(mc + Vector2.from_angle(j * TAU / 64.0) * rr, mc + Vector2.from_angle((j + 1) * TAU / 64.0) * rr, 1.0, Color(0.3, 0.9, 0.7, 0.08))
 	mb_line(mc - Vector2(mr, 0), mc + Vector2(mr, 0), 1.0, Color(0.3, 0.9, 0.7, 0.08))
 	mb_line(mc - Vector2(0, mr), mc + Vector2(0, mr), 1.0, Color(0.3, 0.9, 0.7, 0.08))
+
+
+## Under the planet list: what each of your Explorers is doing right now.
+func draw_trips(ci: CanvasItem, rx: float, y: float, u: float) -> void:
+	if me == null or not me.alive:
+		return
+	var out: Array = me.workers.filter(func(w): return w.role == "explorer" and w.ship != null and w.ship.state != "docked")
+	if out.is_empty():
+		return
+	panel(ci, Rect2(rx, y, 200 * u, (out.size() * 30 + 14) * u))
+	y += 21 * u
+	for w in out:
+		var s: Ship = w.ship
+		var md: Dictionary = EXPLORE_MODES[s.mode]
+		var col: Color = md["col"]
+		var fly_t := s.pos.distance_to(me.pos) / explorer_speed(me)
+		var what := "flying home  " + mmss(fly_t)
+		var full := 0.0 if s.haul.is_empty() else 1.0
+		if s.state == "explore" and s.target != null:
+			what = "flying there  " + mmss(s.pos.distance_to(s.target.pos) / explorer_speed(me))
+		elif s.state == "salvage":
+			what = "searching  " + mmss(s.t)
+			full = 1.0 - s.t / float(md["time"])
+		text(ci, Vector2(rx + 12 * u, y), md["name"], int(12 * u), col.lightened(0.25))
+		text(ci, Vector2(rx + 72 * u, y), what, int(12 * u), Color(1, 1, 1, 0.85))
+		bar(ci, Rect2(rx + 12 * u, y + 5 * u, 176 * u, 6 * u), full, col)
+		y += 30 * u
+
+
+## The window that opens when you click a satellite: pick how hard your Explorer should search.
+func draw_explore_window(ci: CanvasItem, size: Vector2, u: float) -> void:
+	var s := sel_sat()
+	if s == null:
+		sat_sel = 0
+		return
+	var r := Rect2(size.x / 2.0 - 300 * u, size.y * 0.5 - 160 * u, 600 * u, 322 * u)
+	ui_buttons.append({"r": r, "id": "block", "arg": null, "on": false})
+	panel(ci, r, 0.97)
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 3 * u)), Color("26a69a"))
+	var x := r.position.x + 18 * u
+	var y := r.position.y
+	text(ci, Vector2(x, y + 32 * u), "EXPLORE SATELLITE", int(20 * u), Color("80deea"))
+	text(ci, Vector2(x, y + 52 * u), "%.1fk away. Harder searches take longer and bring back better loot." % (me.pos.distance_to(s.pos) / 1000.0), int(13 * u), Color(1, 1, 1, 0.7))
+	button(ci, Rect2(r.end.x - 116 * u, y + 12 * u, 30 * u, 28 * u), "<", "sat_step", -1, true, Color("78909c"), int(15 * u))
+	button(ci, Rect2(r.end.x - 82 * u, y + 12 * u, 30 * u, 28 * u), ">", "sat_step", 1, true, Color("78909c"), int(15 * u))
+	button(ci, Rect2(r.end.x - 42 * u, y + 12 * u, 30 * u, 28 * u), "X", "sat_close", null, true, Color("ef5350"), int(15 * u))
+	var why := explore_block(me, s)
+	var cw := (r.size.x - 36 * u - 24 * u) / 3.0
+	for i in EXPLORE_MODES.size():
+		var md: Dictionary = EXPLORE_MODES[i]
+		var col: Color = md["col"]
+		var c := Rect2(x + i * (cw + 12 * u), y + 66 * u, cw, 204 * u)
+		var hov := c.has_point(mouse) and why == ""
+		ci.draw_rect(c, Color(col.darkened(0.7), 0.95) if hov else Color(0.05, 0.07, 0.13, 0.95))
+		ci.draw_rect(Rect2(c.position, Vector2(c.size.x, 4 * u)), col)
+		ci.draw_rect(c, Color(col, 0.9 if hov else 0.35), false, 1.5)
+		text(ci, c.position + Vector2(12, 28) * u, str(md["name"]).to_upper(), int(18 * u), col.lightened(0.2))
+		for k in 3:   # one to three lit dots
+			ci.draw_circle(Vector2(c.end.x - (46 - k * 15) * u, c.position.y + 22 * u), 5 * u, col if k <= i else Color(1, 1, 1, 0.12))
+		text(ci, c.position + Vector2(12, 47) * u, "Back in about %s" % mmss(explore_time(me, s, i)), int(12 * u), Color(1, 1, 1, 0.8))
+		var ly := c.position.y + 69 * u
+		bolt(ci, Vector2(c.position.x + 19 * u, ly - 5 * u), 0.8 * u, Color("ffd54f"))
+		text(ci, Vector2(c.position.x + 32 * u, ly), "%d-%d energy" % [md["energy"][0], md["energy"][1]], int(12 * u), Color("ffe082"))
+		var n := 0
+		for m in MAT_ORDER:   # materials in two columns
+			if md["mats"].has(m):
+				var mp := Vector2(c.position.x + (19 + (n % 2) * 78) * u, ly + (20 + (n / 2) * 20) * u)
+				mat_icon(ci, mp + Vector2(0, -4 * u), 0.85 * u, m)
+				text(ci, mp + Vector2(13 * u, 0), "%d-%d" % [md["mats"][m][0], md["mats"][m][1]], int(12 * u), (MATS[m]["color"] as Color).lightened(0.35))
+				n += 1
+		var tc := int(round(float(md["tech"]) * 100.0))
+		text(ci, c.position + Vector2(12, 150) * u, "%d%% rare tech" % tc if tc > 0 else "No rare tech", int(13 * u), Color("80d8ff") if tc > 0 else Color(1, 1, 1, 0.4))
+		button(ci, Rect2(c.position + Vector2(10, 162) * u, Vector2(cw - 20 * u, 32 * u)), "SEND", "send", i, why == "", col, int(15 * u))
+	# ---- who can go ----
+	var fy := r.end.y - 20 * u
+	if why == "":
+		var home: int = me.workers.filter(func(w): return w.role == "explorer" and w.job != null and w.ship != null and w.ship.state == "docked").size()
+		text(ci, Vector2(x, fy), "Explorers ready: %d of %d" % [home, count_w(me, "explorer")], int(13 * u), Color("a5d6a7"))
+	else:
+		text(ci, Vector2(x, fy), why, int(14 * u), Color("ffab91"))
+		if s.claimed == null:
+			var need := "explorer" if count_b(me, "pad") > 0 and count_w(me, "explorer") < capacity(me, "explorer") else "pad"
+			button(ci, Rect2(r.end.x - 176 * u, r.end.y - 41 * u, 158 * u, 32 * u), "Hire an Explorer" if need == "explorer" else "Get a Scout Pad", "sat_shop", need, true, Color("26a69a"), int(14 * u))

@@ -36,6 +36,7 @@ func start_match() -> void:
 		order.erase(my_pick)
 		order.push_front(my_pick)
 	my_sats = 0
+	sat_sel = 0
 	for i in n_players:
 		var p := Planet.new()
 		p.id = i
@@ -61,7 +62,7 @@ func start_match() -> void:
 		make_planet_look(p)
 		rebuild_shape(p)
 		planets.append(p)
-		for kind in ["hangar", "mill", "farm", "cannon"]:
+		for kind in ["hangar", "mill", "farm", "cannon", "pad"]:
 			var b := add_building(p, kind)
 			b["built"] = 1.0
 		# no pilots or grinders yet: at the start you mine rocks and grind ore by hand
@@ -78,7 +79,7 @@ func start_match() -> void:
 	var n_rocks := int(area * ROCK_DENSITY)
 	for i in n_rocks:
 		spawn_rock()
-	for i in SAT_COUNT:
+	for i in sat_count():
 		spawn_sat()
 	state = "playing"
 	paused = false
@@ -232,7 +233,7 @@ func add_worker(p: Planet, role: String) -> Worker:
 	w.ang = rng.randf() * TAU
 	w.anim = rng.randf() * 10.0
 	p.workers.append(w)
-	if role == "pilot":
+	if role == "pilot" or role == "explorer":
 		var s := Ship.new()
 		s.owner = p
 		s.pilot = w
@@ -336,15 +337,6 @@ func spawn_sat() -> void:
 	s.rspin = rng.randf_range(-0.15, 0.15)
 	s.style = rng.randi() % 3
 	s.seed = rng.randf() * 100.0
-	var roll := rng.randf()
-	if roll < 0.45:
-		s.loot = "tech:" + str(TECH.keys()[rng.randi() % TECH.size()])
-	elif roll < 0.72:
-		s.loot = "mats:metal=%d,copper=%d,crystal=%d,gold=%d,alloy=%d" % [rng.randi_range(3, 7), rng.randi_range(1, 4), rng.randi_range(1, 3), rng.randi_range(0, 2), rng.randi_range(0, 1)]
-	elif roll < 0.9:
-		s.loot = "energy:%d" % rng.randi_range(180, 400)
-	else:
-		s.loot = "food:%d" % rng.randi_range(80, 160)
 	sats.append(s)
 
 
