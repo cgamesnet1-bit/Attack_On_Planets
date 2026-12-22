@@ -193,24 +193,23 @@ func draw_menu(ci: CanvasItem) -> void:
 ## The planets going around the sun, and their orbit lanes. The far half of every orbit is drawn on a
 ## layer under the sun (front = false, see draw_menu_back), so planets really pass behind it.
 func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> void:
-	var h := size.y
 	var sun := menu_sun_pos(size)
-	var sr := h * 0.3
 	for i in mn_orbits.size():
 		var o: Dictionary = mn_orbits[i]
-		var rx := sr * 1.55 + i * h * 0.15
-		var ry := rx * 0.2   # flat enough that even the widest orbit goes behind the sun, not above it
+		var er := menu_orbit_size(size, i)
+		var rx := er.x
+		var ry := er.y
 		var pts := PackedVector2Array()
 		for j in 65:
 			var la := j * PI / 64.0 + (0.0 if front else PI)
 			pts.append(sun + Vector2(cos(la) * rx, sin(la) * ry))
 		ci.draw_polyline(pts, Color(o["col"], 0.18), 1.5 * u, true)
-		var a := fposmod(float(o["a"]) + float(o["sp"]) * game.t, TAU)
+		var a := menu_orbit_angle(o)
 		if (sin(a) >= 0.0) != front:
 			continue
 		var pp := sun + Vector2(cos(a) * rx, sin(a) * ry)
 		var w: Dictionary = MN_WORLDS[i % MN_WORLDS.size()]
-		var pr: float = float(w["r"]) * u * (1.0 + 0.25 * sin(a))   # bigger when it is closer to you
+		var pr := menu_world_r(i, a, u)
 		var to_sun := (sun - pp).normalized()
 		if i < mn_worlds.size():
 			var wn: Node2D = mn_worlds[i]
@@ -224,11 +223,46 @@ func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> v
 			menu_rings(ci, pp, pr, to_sun, 1.0)
 		if w["name"] == "lava":   # glowing cracks of lava light up its dark side
 			Prim.disc(ci, pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12))
-		if o["moon"]:
-			var ma := game.t * 0.8 + i
-			var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
-			if sin(ma) > -0.2 or mp.distance_to(pp) > pr * 1.05:   # hide it while it is behind the planet
-				menu_moon(ci, mp, pr * 0.3, (sun - mp).normalized(), 1.0)
+		if o["moon"]:   # while it is on the near side of its planet (see draw_menu_far_moons for the far side)
+			draw_orbit_moon(ci, i, pp, pr, sun, true)
+
+
+## How wide and how tall orbit i looks. Flat enough that even the widest one goes behind the sun, not above it.
+func menu_orbit_size(size: Vector2, i: int) -> Vector2:
+	var rx := size.y * 0.3 * 1.55 + i * size.y * 0.15
+	return Vector2(rx, rx * 0.2)
+
+
+func menu_orbit_angle(o: Dictionary) -> float:
+	return fposmod(float(o["a"]) + float(o["sp"]) * game.t, TAU)
+
+
+## The size of menu planet i: bigger when it is closer to you.
+func menu_world_r(i: int, a: float, u: float) -> float:
+	return float(MN_WORLDS[i % MN_WORLDS.size()]["r"]) * u * (1.0 + 0.25 * sin(a))
+
+
+## The moon of menu planet i, but only if it is on that side of its planet (near = the side facing you).
+func draw_orbit_moon(ci: CanvasItem, i: int, pp: Vector2, pr: float, sun: Vector2, near: bool) -> void:
+	var ma := game.t * 0.8 + i
+	if (sin(ma) >= 0.0) != near:
+		return
+	var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
+	menu_moon(ci, mp, pr * 0.3, (sun - mp).normalized(), 1.0)
+
+
+## Moons on the far side of their planet. Drawn by their own views under the planets, so the planet covers them
+## bit by bit. front: the planets on the near half of their orbit; the others are under the sun as well.
+func draw_menu_far_moons(ci: CanvasItem, front: bool) -> void:
+	if game.state != "menu" or not mn_ready:
+		return
+	var size := ci.get_viewport_rect().size
+	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
+	var sun := menu_sun_pos(size)
+	for i in mn_orbits.size():
+		var a := menu_orbit_angle(mn_orbits[i])
+		if mn_orbits[i]["moon"] and (sin(a) >= 0.0) == front:
+			draw_orbit_moon(ci, i, sun + Vector2.from_angle(a) * menu_orbit_size(size, i), menu_world_r(i, a, u), sun, false)
 
 
 ## Where the menu's sun is (the mouse moves it a little).

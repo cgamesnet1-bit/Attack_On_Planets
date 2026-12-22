@@ -17,6 +17,17 @@ visible = false
 material = SubResource("sun")
 mouse_filter = 2
 
+[node name="FarMoons" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
+script = ExtResource("2")
+role = "moons"
+menu = NodePath("..")
+
+[node name="FarMoonsBehindSun" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
+z_index = -1
+script = ExtResource("2")
+role = "moons_back"
+menu = NodePath("..")
+
 [node name="Worlds" type="Node2D" parent="."]
 
 [node name="BehindSun" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
