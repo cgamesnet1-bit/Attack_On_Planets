@@ -1836,8 +1836,9 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		ci.draw_rect(rect, Color(1, 1, 1, (0.04 if row % 2 == 0 else 0.015) * fade))
 		var won: bool = m["won"]
 		var alive: bool = m["alive"]
-		var res := "WON" if won else ("SURVIVED" if alive else "DESTROYED")
-		var rcol := Color("66bb6a") if won else (Color("fdd835") if alive else Color("ef5350"))
+		# matches from before the collapse could end with more than one planet left: those count as lost
+		var res := "WON" if won else ("LOST" if alive else "DESTROYED")
+		var rcol := Color("66bb6a") if won else Color("ef5350")
 		game.text(ci, Vector2(tx + 12 * u, ty + 18 * u), str(m["date"]), int(13 * u), Color(1, 1, 1, 0.55 * fade))
 		var bx := tx + 12 * u + tw * 0.14
 		var bwid := game.font.get_string_size(res, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11 * u)).x + 18 * u
