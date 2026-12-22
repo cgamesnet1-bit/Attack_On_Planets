@@ -8,14 +8,15 @@ func bot_think(p: Planet, delta: float) -> void:
 	p.bot_t -= delta
 	if p.bot_t > 0.0:
 		return
-	p.bot_t = rng.randf_range(0.7, 1.5) * DIFF_THINK[difficulty]
+	var lv: Dictionary = BOTS[bot_level]
+	p.bot_t = rng.randf_range(0.7, 1.5) * float(lv["think"])
 	var hpf := p.hp_frac()
 	var attacker = null
 	if p.last_hit_by != null and p.last_hit_by.alive and clock - p.last_hit_t < 8.0:
 		attacker = p.last_hit_by
 
 	# repair when hurt (you can't repair while you're being shot)
-	if hpf < 0.7 and p.energy > 80.0 and can_repair_now(p):
+	if hpf < float(lv["repair_at"]) and p.energy > 80.0 and can_repair_now(p) and rng.randf() < float(lv["repair"]):
 		do_repair(p)
 
 	# run away to another lane when losing a fight
@@ -40,8 +41,8 @@ func bot_think(p: Planet, delta: float) -> void:
 					if weakest == null or o.hp_frac() < weakest.hp_frac():
 						weakest = o
 				# bots get bolder as the match goes on and as they get rich
-				var bold := p.aggression * 0.3 + clock / 1500.0 + (0.2 if p.energy > 800.0 else 0.0)
-				if weakest != null and rng.randf() < bold and clock > 150.0:
+				var bold: float = (p.aggression * 0.3 + clock / 1500.0 + (0.2 if p.energy > 800.0 else 0.0)) * float(lv["bold"])
+				if weakest != null and rng.randf() < bold and clock > float(lv["peace"]):
 					do_target(p, weakest)
 					p.firing = true
 				elif p.target != null and not p.in_range.has(p.target):
@@ -69,7 +70,7 @@ func bot_think(p: Planet, delta: float) -> void:
 		var best = null
 		var best_d := INF
 		for s in sats:
-			if s.explored or s.claimed != null:
+			if s.explored or s.claimed != null or clock < s.bots_from or s.mode > int(lv["sat_mode"]):
 				continue
 			var d: float = s.pos.distance_to(p.pos) / (1.0 + 0.5 * s.mode)
 			if d < best_d:
@@ -82,7 +83,7 @@ func bot_think(p: Planet, delta: float) -> void:
 	if not p.moving() and p.energy > 320.0:
 		var dir := 0
 		var hunt := 0.04 + p.aggression * 0.05 + maxf(clock - 480.0, 0.0) / 8000.0
-		if p.in_range.is_empty() and clock > 480.0 and rng.randf() < hunt:
+		if p.in_range.is_empty() and clock > maxf(480.0, float(lv["peace"])) and rng.randf() < hunt * float(lv["bold"]):
 			# go after whoever is closest around the orbit
 			var nearest = null
 			var best_da := INF
@@ -119,6 +120,7 @@ func bot_think(p: Planet, delta: float) -> void:
 
 ## What a bot wants to buy next, most important first.
 func bot_wants(p: Planet) -> Array:
+	var lv: Dictionary = BOTS[bot_level]
 	var out: Array = []
 	# nothing automatic yet: first a pilot to fetch ore, then a grinder to grind it
 	if count_w(p, "pilot") == 0:
@@ -137,21 +139,26 @@ func bot_wants(p: Planet) -> Array:
 	var grinders := count_w(p, "grinder")
 	if p.ore.size() > grinders * 4 + 2 or grinders * 2.5 < pilots:
 		out.append(want_worker(p, "grinder"))
-	if pilots >= 2 and grinders >= 1 and count_w(p, "explorer") < (1 if clock < 420.0 else 2):
+	if pilots >= 2 and grinders >= 1 and count_w(p, "explorer") < (1 if clock < 420.0 else int(lv["explorers"])):
 		out.append(want_worker(p, "explorer"))
 	var r := rng.randf()
-	if count_b(p, "cannon") < 1 + int(clock / 300.0 * (0.5 + p.aggression)) and r < 0.3:
+	if count_b(p, "cannon") < int(lv["cannons"]) and count_b(p, "cannon") < 1 + int(clock / 300.0 * (0.5 + p.aggression)) and r < 0.3:
 		out.append("cannon")
-	if clock > 240.0 and count_b(p, "shield") < 1 + int(clock / 600.0) and r < 0.4:
+	if clock > 240.0 and count_b(p, "shield") < mini(int(lv["shields"]), 1 + int(clock / 600.0)) and r < 0.4:
 		out.append("shield")
 	if clock > 300.0 and count_w(p, "engineer") < 2 and r < 0.5:
 		out.append(want_worker(p, "engineer"))
-	if pilots >= 4 and upg(p, "engines") < 3 and r < 0.6:
+	if pilots >= 4 and upg(p, "engines") < mini(3, int(lv["upgrades"])) and r < 0.6:
 		out.append("engines")
-	out.append(want_worker(p, "pilot"))
-	# once the economy is full, everything goes into war
+	if p.workers.size() < int(lv["crew"]):
+		out.append(want_worker(p, "pilot"))
+	# once the economy is full, everything goes into war (as far as this level goes)
 	if clock > 400.0:
-		out.append_array(["laser", "range", "cannon", "armor", "shield", "workshop", "engineer"])
+		for id in ["laser", "range", "cannon", "armor", "shield", "workshop", "engineer"]:
+			var most: int = {"cannon": lv["cannons"], "shield": lv["shields"], "workshop": 9, "engineer": 99}.get(id, lv["upgrades"])
+			var have := count_b(p, id) if id in ["cannon", "shield", "workshop"] else (count_w(p, id) if id == "engineer" else upg(p, id))
+			if have < most and (id != "workshop" and id != "engineer" or p.workers.size() < int(lv["crew"])):
+				out.append(id)
 	return out
 
 

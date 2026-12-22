@@ -392,7 +392,7 @@ func update_worker(p: Planet, w: Worker, delta: float, work: float) -> void:
 				w.working = not w.walking
 				b["busy"] = 0.4
 				if w.t <= 0.0:
-					var gain: float = w.v * (DIFF_INCOME[difficulty] if p.control == "bot" else 1.0)
+					var gain: float = w.v * (float(BOTS[bot_level]["income"]) if p.control == "bot" else 1.0)
 					p.energy += gain
 					p.pending_e += gain
 					if p == watch and vrng.randf() < 0.5:

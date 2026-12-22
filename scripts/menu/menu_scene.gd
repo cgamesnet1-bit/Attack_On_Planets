@@ -876,7 +876,7 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 		game.button(ci, Rect2(x + 170 * u + i * 92 * u, y - 26 * u, 84 * u, 36 * u), game.DIFFS[i], "m_diff", i, true,
 			dcol[i] if i == game.difficulty else Color("5c6bc0"), int(16 * u))
 	y += 30 * u
-	var ddesc := ["Bots think slowly and earn less energy. Good for learning.", "A fair fight.", "Bots think fast and earn 30% more energy."]
+	var ddesc := ["Bots stay small, hit softly and leave you alone at first.", "Bots grow at a fair pace and attack later on.", "Bots grow fast, hit hard and attack early."]
 	game.text(ci, Vector2(x + 170 * u, y), ddesc[game.difficulty], int(13 * u), dim)
 	y += 44 * u
 	var rules := ["Last planet standing wins, or the most Power when time is up.",

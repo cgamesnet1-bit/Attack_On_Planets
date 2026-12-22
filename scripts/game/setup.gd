@@ -13,6 +13,7 @@ func start_match() -> void:
 	fx.clear()
 	pieces.clear()
 	feed.clear()
+	bot_level = difficulty
 	deaths = 0
 	dead_seen = false
 	n_lanes = n_players
@@ -343,6 +344,7 @@ func spawn_sat() -> void:
 		roll -= float(EXPLORE_MODES[s.mode]["chance"])
 		s.mode += 1
 	s.seed = rng.randf() * 100.0
+	s.bots_from = clock + rng.randf_range(BOT_SAT_WAIT[0], BOT_SAT_WAIT[1])
 	sats.append(s)
 
 

@@ -8,6 +8,7 @@ var rot: float = 0.0
 var rspin: float = 0.0
 var style: int = 0
 var mode: int = 0               # how hard it is to search: 0 easy, 1 medium, 2 hard (see EXPLORE_MODES)
+var bots_from: float = 0.0       # match time from which bots may send an Explorer, so players get a chance first
 var explored: bool = false
 var claimed = null           # the ship that is on its way to it or searching it
 var fade: float = 1.0

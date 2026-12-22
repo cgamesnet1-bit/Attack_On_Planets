@@ -186,14 +186,15 @@ func destroy_planet(p: Planet, killer: Planet) -> void:
 	for i in 16:
 		var rk := spawn_rock(p.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(PLANET_R * 0.5, PLANET_R * 1.6), true)
 		rk.vel = (rk.pos - p.pos).normalized() * rng.randf_range(20.0, 60.0)
-	# the killer takes part of the loot
-	var e_loot := p.energy * LOOT_SHARE + KILL_BONUS
-	var f_loot := p.food * LOOT_SHARE
+	# the killer takes part of the loot (easier bots get less)
+	var share: float = LOOT_SHARE * (float(BOTS[bot_level]["loot"]) if killer.control == "bot" else 1.0)
+	var e_loot := p.energy * share + KILL_BONUS * share / LOOT_SHARE
+	var f_loot := p.food * share
 	killer.energy += e_loot
 	killer.food += f_loot
 	var m_loot := {}
 	for m in p.mats:
-		var n := int(round(float(p.mats[m]) * LOOT_SHARE))
+		var n := int(round(float(p.mats[m]) * share))
 		if n > 0:
 			m_loot[m] = n
 	add_mats(killer, m_loot)

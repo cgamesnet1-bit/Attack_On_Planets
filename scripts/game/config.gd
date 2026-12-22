@@ -274,7 +274,8 @@ func shield_max(p: Planet) -> float:
 
 
 func cannon_dmg(p: Planet) -> float:
-	return CANNON_DMG * (1.0 + 0.2 * upg(p, "laser")) * (1.3 if has_tech(p, "plasma") else 1.0)
+	var level: float = float(BOTS[bot_level]["dmg"]) if p.control == "bot" else 1.0   # easier bots hit softer
+	return level * CANNON_DMG * (1.0 + 0.2 * upg(p, "laser")) * (1.3 if has_tech(p, "plasma") else 1.0)
 
 
 func can_repair_now(p: Planet) -> bool:
@@ -466,11 +467,25 @@ func pick_mill(p: Planet, wp: Vector2):
 # Main menu, settings and records (saved in the user folder)
 # =====================================================================
 const DIFFS := ["Easy", "Normal", "Hard"]
-const DIFF_THINK := [1.7, 1.0, 0.7]    # how long bots wait between decisions (times)
-const DIFF_INCOME := [0.75, 1.0, 1.3]  # how much energy bot grinders make (times)
+## How good the bots are on Easy, Normal and Hard.
+## think: how slowly they decide. income: energy their grinders make. dmg: how hard their cannons hit.
+## loot: how much of the normal loot they get for destroying a planet. crew, cannons, shields, upgrades: the most
+## they will buy (upgrades: levels of each). peace: seconds before they attack first. bold: how often they start a fight.
+## repair_at: they repair below this health, repair: how often they think of it. explorers: how many they hire.
+## sat_mode: the hardest satellites they search (0 easy, 1 medium, 2 hard).
+const BOTS := [
+	{"think": 3.0, "income": 0.5, "dmg": 0.5, "loot": 0.3, "crew": 9, "cannons": 1, "shields": 0, "upgrades": 0,
+		"peace": 540.0, "bold": 0.3, "repair_at": 0.4, "repair": 0.25, "explorers": 1, "sat_mode": 0},
+	{"think": 1.4, "income": 0.8, "dmg": 0.8, "loot": 0.6, "crew": 18, "cannons": 3, "shields": 1, "upgrades": 1,
+		"peace": 300.0, "bold": 0.7, "repair_at": 0.55, "repair": 0.6, "explorers": 1, "sat_mode": 1},
+	{"think": 0.7, "income": 1.25, "dmg": 1.0, "loot": 1.0, "crew": 999, "cannons": 6, "shields": 3, "upgrades": 9,
+		"peace": 150.0, "bold": 1.0, "repair_at": 0.7, "repair": 1.0, "explorers": 2, "sat_mode": 2},
+]
+const BOT_SAT_WAIT := [5.0, 8.0]       # seconds bots leave a new satellite alone (least and most)
 const SETTINGS_FILE := "user://settings.cfg"
 const RECORDS_FILE := "user://records.cfg"
-var difficulty: int = 1
+var difficulty: int = 1        # what you picked for practice matches and new lobbies
+var bot_level: int = 1         # the bots in the match being played (online: what the lobby says)
 var my_pick: int = 0           # which planet (name and color) you play as
 var tut_done: bool = true       # false until a new player has gone through every how-to-play page
 var opt_fullscreen: bool = false
@@ -656,7 +671,7 @@ func record_match() -> void:
 		records["best_min"] = maxf(float(records["best_min"]), mins)
 	var last: Array = records["last"]
 	last.push_front({"won": won, "alive": me.alive, "kills": me.kills, "min": mins, "players": planets.size(),
-		"diff": difficulty, "name": me.name, "date": Time.get_date_string_from_system()})
+		"diff": bot_level, "name": me.name, "date": Time.get_date_string_from_system()})
 	while last.size() > 6:
 		last.pop_back()
 	records["last"] = last
