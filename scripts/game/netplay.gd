@@ -11,6 +11,9 @@ extends "res://scripts/game/simulation.gd"
 ## computer that drifted a little is put right again.
 ## If the host leaves, everyone else carries on alone and the other players' planets become bots.
 
+const LobbyClient := preload("res://scripts/net/lobby_client.gd")
+var lobby = LobbyClient.new()      # the connection to the lobby server (also used by the menu)
+
 const NET_TURN := 6        # steps in one turn (10 turns a second)
 const NET_SYNC := 120      # steps between the host's true numbers (2 seconds)
 
@@ -258,9 +261,9 @@ func net_player_gone(lobby_id: String) -> void:
 		net_seat_ids.erase(lobby_id)
 
 
-## Sending goes through the lobby connection (draw_online.gd fills this in).
-func net_send(_d: Dictionary) -> void:
-	pass
+## Sending goes through the lobby connection.
+func net_send(d: Dictionary) -> void:
+	lobby.send_game(d)
 
 
 # ---------------------------------------------------------------------
@@ -333,3 +336,52 @@ func net_detail() -> String:
 	for s in ships:
 		out += " |S%d:%s:%.4f:%.2f,%.2f" % [s.owner.id, s.state, s.t, s.pos.x, s.pos.y]
 	return out
+
+
+# ---------------------------------------------------------------------
+# The lobby connection
+# ---------------------------------------------------------------------
+func net_connect() -> void:
+	lobby.name = acct_name
+	lobby.planet = my_pick
+	lobby.connect_to(server_url)
+
+
+## The host pressed START: everyone builds the same match from the room and the seed.
+func start_from_lobby(room: Dictionary) -> void:
+	var keep := [n_players, len_idx, difficulty, my_pick]
+	net_start(room, lobby.started_seed, lobby.my_id)
+	n_players = keep[0]
+	len_idx = keep[1]
+	difficulty = keep[2]
+	my_pick = keep[3]
+	if me != null:
+		say(me, "The match has started! Click the floating rocks near your planet to mine ore.", Color("b9f6ca"))
+
+
+## During an online match: pass the host's turns and the players' actions on, and notice who left.
+func net_update() -> void:
+	if not net_on and lobby.started.is_empty():
+		lobby.take_game_msgs()
+		return
+	if not net_on:
+		return
+	for gm in lobby.take_game_msgs():
+		net_receive(str(gm[0]), gm[1])
+	if state != "playing":
+		return
+	var room: Dictionary = lobby.room
+	if lobby.status != "online" or room.is_empty():
+		net_go_offline("Lost the connection to the server. The other players' planets are bots now.")
+		net_match = false
+		return
+	if str(room.get("host", "")) != net_host_id:
+		net_go_offline("The host left the match. The other players' planets are bots now.")
+		return
+	if net_host:
+		var here := {}
+		for p in room.get("players", []):
+			here[str(p["id"])] = true
+		for lid in net_seat_ids.keys():
+			if not here.has(lid) and lid != lobby.my_id:
+				net_player_gone(lid)

@@ -1,6 +1,25 @@
-extends "res://scripts/drawing/draw_hud.gd"
-## Drawing the main menu: an animated space scene behind the title, and the menu pages
-## (main buttons, match setup, how to play, settings, records).
+extends CanvasLayer
+## The main menu's pictures: the animated space scene, the title, the main buttons, the practice match page,
+## how to play and the records.
+##
+## The menu is its own scene (scenes/menu/main_menu.tscn) and its scripts build on each other:
+##   menu_scene (this file) -> menu_pages -> main_menu
+## They know nothing about how a match works. What the menu shares with the game (settings, the lobby,
+## drawing helpers, starting a match) goes through `game`.
+
+const Game := preload("res://scripts/drawing/draw_hud.gd")
+const Art := preload("res://scripts/drawing/art.gd")
+const Prim := preload("res://scripts/drawing/prim.gd")
+const Rock := preload("res://scripts/entities/rock.gd")
+const Satellite := preload("res://scripts/entities/satellite.gd")
+
+var game: Game = null          # the running game, given by setup() in main_menu.gd
+
+var menu_page: String = "main" # main, servers, lobby, play (offline), how, settings, records, account
+var menu_t: float = 0.0        # when the current menu page opened (for fades)
+var menu_sel: int = 0          # keyboard selection on the main page
+var how_page: int = 0
+var how_seen: int = 0          # the furthest how-to-play page a new player has reached
 
 const GAME_VERSION := "v0.5"
 const TIPS := [
@@ -45,40 +64,13 @@ const MN_WORLDS := [
 var mn_sat = null
 
 
-## Makes the shader sun and the two shader planets that sit under the menu drawing.
-## Called once from main.gd, before the menu view is added to the same layer.
-func menu_fx_setup(layer: CanvasLayer) -> void:
-	mn_sun = ColorRect.new()
-	var sm := ShaderMaterial.new()
-	sm.shader = SUN_SHADER
-	sm.set_shader_parameter("core", 0.3)
-	mn_sun.material = sm
-	mn_sun.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mn_sun.visible = false
-	layer.add_child(mn_sun)
-	mn_you = make_menu_globe_node(layer, COLORS[0], 3.0, 0.0)
-	mn_rival = make_menu_globe_node(layer, Color("ef5350"), 41.0, 0.55)
-	mn_worlds.clear()
-	for w in MN_WORLDS:
-		var n := make_menu_globe_node(layer, Color.WHITE, float(w["seed"]), 0.0)
-		for ch in n.get_children():
-			var m: ShaderMaterial = (ch as Polygon2D).material
-			var lc: Color = w["land"]
-			var oc: Color = w["sea"]
-			var ac: Color = w["air"]
-			m.set_shader_parameter("land_col", Vector3(lc.r, lc.g, lc.b))
-			m.set_shader_parameter("ocean_col", Vector3(oc.r, oc.g, oc.b))
-			m.set_shader_parameter("atmo_col", Vector3(ac.r, ac.g, ac.b))
-		mn_worlds.append(n)
-
-
 func make_menu_globe_node(layer: Node, col: Color, seed_v: float, dmg: float) -> Node2D:
 	var n := Node2D.new()
 	n.visible = false
 	for mode in [1, 0]:
 		var pl := Polygon2D.new()
 		var m := ShaderMaterial.new()
-		m.shader = PLANET_SHADER
+		m.shader = game.PLANET_SHADER
 		m.set_shader_parameter("mode", mode)
 		m.set_shader_parameter("planet_r", 1.0)
 		m.set_shader_parameter("halo_r", 1.35)
@@ -117,9 +109,9 @@ func place_menu_globe(n: Node2D, c: Vector2, r: float, light: Vector2, flash: fl
 	for ch in n.get_children():
 		var m: ShaderMaterial = (ch as Polygon2D).material
 		m.set_shader_parameter("light_dir", light)
-		m.set_shader_parameter("cloud_rot", t * 0.02)
+		m.set_shader_parameter("cloud_rot", game.t * 0.02)
 		m.set_shader_parameter("flash", flash)
-		m.set_shader_parameter("quality", opt_quality)
+		m.set_shader_parameter("quality", game.opt_quality)
 
 
 func hide_menu_fx() -> void:
@@ -156,7 +148,7 @@ func menu_init() -> void:
 			"r": lerpf(5.0, 26.0, depth * depth), "rot": r.randf() * TAU, "rs": r.randf_range(-0.6, 0.6),
 			"col": [Color("6d5f55"), Color("7b6b5e"), Color("8fa3b8"), Color("9e8a50")][r.randi() % 4]})
 	for i in 5:
-		mn_orbits.append({"a": r.randf() * TAU, "sp": r.randf_range(0.07, 0.13) / (1.0 + i * 0.35), "col": COLORS[(i + 2) % COLORS.size()],
+		mn_orbits.append({"a": r.randf() * TAU, "sp": r.randf_range(0.07, 0.13) / (1.0 + i * 0.35), "col": game.COLORS[(i + 2) % game.COLORS.size()],
 			"r": r.randf_range(7.0, 13.0), "moon": r.randf() < 0.5})
 	for i in 4:
 		mn_ships.append({"ph": r.randf(), "sp": r.randf_range(0.05, 0.09), "side": r.randf_range(-1.0, 1.0)})
@@ -168,18 +160,18 @@ func menu_init() -> void:
 func draw_menu(ci: CanvasItem) -> void:
 	var size := ci.get_viewport_rect().size
 	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
-	if opt_fps and state != "menu":
-		text(ci, Vector2(size.x - 92 * u, size.y - 10 * u), "%d FPS" % Engine.get_frames_per_second(), int(13 * u), Color(0.7, 1.0, 0.7, 0.8))
-	if state != "menu":
+	if game.opt_fps and game.state != "menu":
+		game.text(ci, Vector2(size.x - 92 * u, size.y - 10 * u), "%d FPS" % Engine.get_frames_per_second(), int(13 * u), Color(0.7, 1.0, 0.7, 0.8))
+	if game.state != "menu":
 		hide_menu_fx()
 		return
 	if not mn_ready:
 		menu_init()
-	batch_begin(ci)
-	var dt := clampf(t - mn_last_t, 0.0, 0.1)
-	mn_last_t = t
+	game.batch_begin(ci)
+	var dt := clampf(game.t - mn_last_t, 0.0, 0.1)
+	mn_last_t = game.t
 	draw_menu_scene(ci, size, u, dt)
-	var fade := clampf((t - menu_t) / 0.35, 0.0, 1.0)
+	var fade := clampf((game.t - menu_t) / 0.35, 0.0, 1.0)
 	match menu_page:
 		"play":
 			draw_menu_play(ci, size, u, fade)
@@ -191,11 +183,11 @@ func draw_menu(ci: CanvasItem) -> void:
 			draw_menu_main(ci, size, u, fade)
 		_:
 			draw_menu_extra(ci, size, u, fade)
-	if opt_fps:
-		text(ci, Vector2(size.x - 92 * u, size.y - 10 * u), "%d FPS" % Engine.get_frames_per_second(), int(13 * u), Color(0.7, 1.0, 0.7, 0.8))
+	if game.opt_fps:
+		game.text(ci, Vector2(size.x - 92 * u, size.y - 10 * u), "%d FPS" % Engine.get_frames_per_second(), int(13 * u), Color(0.7, 1.0, 0.7, 0.8))
 	# the whole menu fades in from black when you arrive from a match or at startup
-	if t < 1.2:
-		ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - t / 1.2))
+	if game.t < 1.2:
+		ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - game.t / 1.2))
 
 
 ## The planets going around the sun, and their orbit lanes. The far half of every orbit is drawn on a
@@ -213,7 +205,7 @@ func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> v
 			var la := j * PI / 64.0 + (0.0 if front else PI)
 			pts.append(sun + Vector2(cos(la) * rx, sin(la) * ry))
 		ci.draw_polyline(pts, Color(o["col"], 0.18), 1.5 * u, true)
-		var a := fposmod(float(o["a"]) + float(o["sp"]) * t, TAU)
+		var a := fposmod(float(o["a"]) + float(o["sp"]) * game.t, TAU)
 		if (sin(a) >= 0.0) != front:
 			continue
 		var pp := sun + Vector2(cos(a) * rx, sin(a) * ry)
@@ -233,7 +225,7 @@ func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> v
 		if w["name"] == "lava":   # glowing cracks of lava light up its dark side
 			Prim.disc(ci, pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12))
 		if o["moon"]:
-			var ma := t * 0.8 + i
+			var ma := game.t * 0.8 + i
 			var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
 			if sin(ma) > -0.2 or mp.distance_to(pp) > pr * 1.05:   # hide it while it is behind the planet
 				menu_moon(ci, mp, pr * 0.3, (sun - mp).normalized(), 1.0)
@@ -241,15 +233,15 @@ func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> v
 
 ## Where the menu's sun is (the mouse moves it a little).
 func menu_sun_pos(size: Vector2) -> Vector2:
-	return Vector2(size.x * 1.02, size.y * 0.5) - (mouse - size * 0.5) / size * 8.0
+	return Vector2(size.x * 1.02, size.y * 0.5) - (game.mouse - size * 0.5) / size * 8.0
 
 
 ## Everything that is behind the menu's sun. Drawn by its own view, under the sun.
 func draw_menu_back(ci: CanvasItem) -> void:
-	if state != "menu" or not mn_ready:
+	if game.state != "menu" or not mn_ready:
 		return
 	var size := ci.get_viewport_rect().size
-	batch_begin(ci)
+	game.batch_begin(ci)
 	draw_menu_orbits(ci, size, clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6), false)
 
 
@@ -258,22 +250,22 @@ func draw_menu_back(ci: CanvasItem) -> void:
 # ---------------------------------------------------------------------
 func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void:
 	var h := size.y
-	var par := (mouse - size * 0.5) / size   # the mouse tilts the view a little (parallax)
+	var par := (game.mouse - size * 0.5) / size   # the mouse tilts the view a little (parallax)
 	# the nebula and star layers are painted by the space shader behind this layer (see sync_fancy);
 	# a few extra bright foreground stars drift past on top
-	for s in stars:
+	for s in game.stars:
 		if s.z < 0.75:
 			continue
 		var depth: float = s.z
-		var x: float = fposmod(s.x * size.x - t * (3.0 + depth * 10.0) - par.x * depth * 30.0, size.x)
+		var x: float = fposmod(s.x * size.x - game.t * (3.0 + depth * 10.0) - par.x * depth * 30.0, size.x)
 		var y: float = s.y * size.y - par.y * depth * 30.0
-		var tw := 0.35 + 0.65 * absf(sin(t * (0.6 + depth) + s.x * 40.0))
-		batch_dot(Vector2(x, y), (0.5 + depth * 1.4) * u, Color(0.85, 0.9, 1.0, (0.2 + 0.6 * depth) * tw), 6)
-	batch_flush(ci)
+		var tw := 0.35 + 0.65 * absf(sin(game.t * (0.6 + depth) + s.x * 40.0))
+		game.batch_dot(Vector2(x, y), (0.5 + depth * 1.4) * u, Color(0.85, 0.9, 1.0, (0.2 + 0.6 * depth) * tw), 6)
+	game.batch_flush(ci)
 	# shooting stars every few seconds
-	var sp := fmod(t, 6.5) / 1.1
+	var sp := fmod(game.t, 6.5) / 1.1
 	if sp < 1.0:
-		var k := int(t / 6.5)
+		var k := int(game.t / 6.5)
 		var s0 := Vector2(fposmod(k * 0.37, 0.7) + 0.2, fposmod(k * 0.23, 0.3)) * size
 		var dir := Vector2(-1.0, 0.45).normalized()
 		var head := s0 + dir * sp * size.x * 0.35
@@ -287,36 +279,36 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	if mn_sun != null:
 		var half := sr / 0.3
 		mn_sun.visible = true
-		(mn_sun.material as ShaderMaterial).set_shader_parameter("quality", opt_quality)
+		(mn_sun.material as ShaderMaterial).set_shader_parameter("quality", game.opt_quality)
 		mn_sun.position = sun - Vector2(half, half)
 		mn_sun.size = Vector2(half, half) * 2.0
 	draw_menu_orbits(ci, size, u, true)
 
 	# ---- the broken satellite tumbling past ----
-	var sat_p := fposmod(t * 0.018, 1.0)
+	var sat_p := fposmod(game.t * 0.018, 1.0)
 	var sat_c := Vector2(lerpf(size.x * 1.1, -size.x * 0.1, sat_p), h * (0.3 + 0.08 * sin(sat_p * 6.0))) - par * 20.0
 	if mn_sat == null:
 		mn_sat = Satellite.new()
 		mn_sat.seed = 7.0
 		mn_sat.broken_side = 1
 	mn_sat.pos = sat_c
-	mn_sat.rot = t * 0.18
+	mn_sat.rot = game.t * 0.18
 	mn_sat.size = 0.9 * u
-	paint_satellite(ci, mn_sat, (sun - sat_c).normalized(), 0.0, 1.0)
-	var ping := fposmod(t * 0.5, 1.0)
+	game.paint_satellite(ci, mn_sat, (sun - sat_c).normalized(), 0.0, 1.0)
+	var ping := fposmod(game.t * 0.5, 1.0)
 	ci.draw_arc(sat_c, (30.0 + ping * 70.0) * u, 0, TAU, 40, Color(1.0, 0.85, 0.3, (1.0 - ping) * 0.35), 1.5 * u, true)
 
 	# ---- the rival planet (top left), cracked from your shots ----
-	var rv := Vector2(size.x * 0.13, h * 0.2) + Vector2(sin(t * 0.2), cos(t * 0.17)) * 6.0 * u - par * 30.0
+	var rv := Vector2(size.x * 0.13, h * 0.2) + Vector2(sin(game.t * 0.2), cos(game.t * 0.17)) * 6.0 * u - par * 30.0
 	var rr2 := h * 0.075
 	var flash := 0.0
-	var cycle := fmod(t, 4.0)
+	var cycle := fmod(game.t, 4.0)
 	if cycle > 1.35 and cycle < 1.65:
 		flash = 1.0 - (cycle - 1.35) / 0.3
 	place_menu_globe(mn_rival, rv, rr2, (sun - rv).normalized(), flash)
 	# smoke from the burning side
 	for k in 4:
-		var ph := fposmod(t * 0.3 + k / 4.0, 1.0)
+		var ph := fposmod(game.t * 0.3 + k / 4.0, 1.0)
 		var sp0 := rv + Vector2.from_angle(2.6 + k * 0.25) * rr2 * 0.8
 		Prim.disc(ci, sp0 + Vector2(-ph * 30.0, -ph * 50.0) * u, (4.0 + ph * 14.0) * u, Color(0.2, 0.17, 0.16, (1.0 - ph) * 0.35))
 	for k in 5:   # cracks
@@ -330,39 +322,39 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	# ---- your planet (bottom left) ----
 	var yp := Vector2(size.x * 0.11, h * 0.92) - par * 45.0
 	var yr := h * 0.25
-	var pc: Color = COLORS[my_pick]
+	var pc: Color = game.COLORS[game.my_pick]
 	var to_sun := (sun - yp).normalized()
 	if mn_you != null and mn_you.get_meta("col", Color.BLACK) != pc:
 		menu_globe_colors(mn_you, pc)
 	place_menu_globe(mn_you, yp, yr, to_sun, 0.0)
 	# the same buildings and homes as in the game, standing on the top edge
-	var bsc := BSCALE * u * 0.95
+	var bsc := game.BSCALE * u * 0.95
 	var gun_a := -1.02
-	for k in (3 if opt_quality > 0 else 0):   # homes, on both sides of the bigger buildings
+	for k in (3 if game.opt_quality > 0 else 0):   # homes, on both sides of the bigger buildings
 		var ha: float = [-2.27, -1.97, -0.1][k]
-		cur_dark = clampf(-Vector2.from_angle(ha).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
+		game.cur_dark = clampf(-Vector2.from_angle(ha).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
 		ci.draw_set_transform(yp + Vector2.from_angle(ha) * (yr - 4.0 * u), ha + PI / 2.0, Vector2(bsc, bsc) * 0.85)
-		draw_home_shape(ci, ["flats", "house", "dome"][k], k + 3, pc)
+		game.draw_home_shape(ci, ["flats", "house", "dome"][k], k + 3, pc)
 	var bdirs := [[-1.66, "farm"], [-1.33, "hangar"], [-0.7, "mill"], [-0.4, "shield"]]
-	var dummy := {"anim": t, "busy": 1.0, "door": 0.5 + 0.5 * sin(t * 0.7), "aim": 0.0, "recoil": 0.0, "cd": 0.0, "grow": 0.75 + 0.2 * sin(t * 0.4), "slot": 0}
+	var dummy := {"anim": game.t, "busy": 1.0, "door": 0.5 + 0.5 * sin(game.t * 0.7), "aim": 0.0, "recoil": 0.0, "cd": 0.0, "grow": 0.75 + 0.2 * sin(game.t * 0.4), "slot": 0}
 	for bd in bdirs:
 		var ba: float = bd[0]
 		var bp := yp + Vector2.from_angle(ba) * (yr - 3.0 * u)
-		cur_dark = clampf(-Vector2.from_angle(ba).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
+		game.cur_dark = clampf(-Vector2.from_angle(ba).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
 		ci.draw_set_transform(bp, ba + PI / 2.0, Vector2(bsc, bsc))
-		draw_building_shape(ci, bd[1], dummy, pc)
-		if opt_quality > 0:
-			building_extras(ci, bd[1], dummy, pc)
+		game.draw_building_shape(ci, bd[1], dummy, pc)
+		if game.opt_quality > 0:
+			game.building_extras(ci, bd[1], dummy, pc)
 	# the cannon turns to aim at the rival planet, and kicks back when it fires
 	var gun_base := yp + Vector2.from_angle(gun_a) * (yr - 3.0 * u)
 	var pivot := gun_base + Vector2.from_angle(gun_a) * 14.0 * bsc
 	var aim := (rv - pivot).normalized()
-	var cyc0 := fmod(t, 4.0)
-	var gun := {"anim": t, "aim": aim.angle() - gun_a, "recoil": maxf(0.0, 1.0 - cyc0 / 0.3) if cyc0 < 0.3 else 0.0, "cd": 0.0, "slot": 1}
-	cur_dark = 0.0
+	var cyc0 := fmod(game.t, 4.0)
+	var gun := {"anim": game.t, "aim": aim.angle() - gun_a, "recoil": maxf(0.0, 1.0 - cyc0 / 0.3) if cyc0 < 0.3 else 0.0, "cd": 0.0, "slot": 1}
+	game.cur_dark = 0.0
 	ci.draw_set_transform(gun_base, gun_a + PI / 2.0, Vector2(bsc, bsc))
-	draw_building_shape(ci, "cannon", gun, pc)
-	building_extras(ci, "cannon", gun, pc)
+	game.draw_building_shape(ci, "cannon", gun, pc)
+	game.building_extras(ci, "cannon", gun, pc)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var muzzle := pivot + aim * 44.0 * bsc
 	# laser shots at the rival planet every 4 seconds
@@ -374,7 +366,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 			ci.draw_line(tail, head, Color(pc, 0.35), 10.0 * u)
 			ci.draw_line(tail, head, Color(1, 1, 1, 0.95), 3.0 * u)
 			Prim.disc(ci, muzzle, (8.0 - f * 6.0) * u, Color(1, 1, 0.8, 0.8))
-	var shot := int(t / 4.0)
+	var shot := int(game.t / 4.0)
 	if cycle > 1.35 and shot != mn_last_shot:
 		mn_last_shot = shot
 		var hit := rv - aim * rr2 * 0.9
@@ -387,11 +379,11 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		if float(s["l"]) <= 0.0:
 			mn_sparks.remove_at(i)
 		else:
-			batch_dot(s["p"], 2.2 * u, Color(s["c"], float(s["l"])), 6)
+			game.batch_dot(s["p"], 2.2 * u, Color(s["c"], float(s["l"])), 6)
 
 	# ---- mining ships flying out to the rocks and back ----
 	for sh in mn_ships:
-		var ph := fposmod(float(sh["ph"]) + t * float(sh["sp"]), 1.0)
+		var ph := fposmod(float(sh["ph"]) + game.t * float(sh["sp"]), 1.0)
 		var go := ph < 0.5
 		var f := ph * 2.0 if go else (1.0 - ph) * 2.0
 		var a := yp + Vector2.from_angle(-0.35 + float(sh["side"]) * 0.25) * yr * 1.02
@@ -402,49 +394,49 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		var p2 := a.lerp(mid, e + 0.01).lerp(mid.lerp(b, e + 0.01), e + 0.01)
 		var dir := (p2 - p).normalized() * (1.0 if go else -1.0)
 		for j in 8:
-			batch_dot(p - dir * (8.0 + j * 4.0) * u, (3.0 - j * 0.3) * u, Color(0.5, 0.85, 1.0, 0.5 - j * 0.06), 6)
-		var pcol: Color = COLORS[my_pick]
-		paint_ship(ci, Transform2D(dir.angle(), Vector2(0.75, 0.75) * u, 0.0, p), "miner", pcol, t + float(sh["ph"]) * 10.0, 1.0, 0 if go else 4, 1.0, Color("a1887f"), 1.0)
+			game.batch_dot(p - dir * (8.0 + j * 4.0) * u, (3.0 - j * 0.3) * u, Color(0.5, 0.85, 1.0, 0.5 - j * 0.06), 6)
+		var pcol: Color = game.COLORS[game.my_pick]
+		game.paint_ship(ci, Transform2D(dir.angle(), Vector2(0.75, 0.75) * u, 0.0, p), "miner", pcol, game.t + float(sh["ph"]) * 10.0, 1.0, 0 if go else 4, 1.0, Color("a1887f"), 1.0)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- asteroids drifting across the bottom ----
 	for rk in mn_rocks:
 		var depth: float = rk["d"]
-		if opt_quality == 0 and depth < 0.45:   # Low: only the nearer ones
+		if game.opt_quality == 0 and depth < 0.45:   # Low: only the nearer ones
 			continue
-		var x := fposmod(float(rk["x"]) * size.x * 1.2 - t * (6.0 + depth * 22.0) * u - par.x * depth * 60.0, size.x * 1.2) - size.x * 0.1
+		var x := fposmod(float(rk["x"]) * size.x * 1.2 - game.t * (6.0 + depth * 22.0) * u - par.x * depth * 60.0, size.x * 1.2) - size.x * 0.1
 		var y := float(rk["y"]) * h - par.y * depth * 40.0
 		var rad: float = float(rk["r"]) * u
-		var xf := Transform2D(float(rk["rot"]) + t * float(rk["rs"]), Vector2(rad, rad), 0.0, Vector2(x, y))
+		var xf := Transform2D(float(rk["rot"]) + game.t * float(rk["rs"]), Vector2(rad, rad), 0.0, Vector2(x, y))
 		var tris: PackedVector2Array = mn_rock_tris[int(rk["s"])]
 		var col: Color = (rk["col"] as Color).darkened(0.5 - depth * 0.4)
 		var to_sun_r := Vector2(1.0, -0.15).normalized()
-		var rot := float(rk["rot"]) + t * float(rk["rs"])
-		batch_v.append_array(xf * tris)
+		var rot := float(rk["rot"]) + game.t * float(rk["rs"])
+		game.batch_v.append_array(xf * tris)
 		var cols := PackedColorArray()
 		cols.resize(tris.size())
 		cols.fill(col.darkened(0.35))
-		batch_c.append_array(cols)
+		game.batch_c.append_array(cols)
 		var xf2 := Transform2D(rot, Vector2(rad, rad) * 0.82, 0.0, Vector2(x, y) + to_sun_r * rad * 0.1)
-		batch_v.append_array(xf2 * tris)
+		game.batch_v.append_array(xf2 * tris)
 		var cols2 := PackedColorArray()
 		cols2.resize(tris.size())
 		cols2.fill(col)
-		batch_c.append_array(cols2)
+		game.batch_c.append_array(cols2)
 		var xf3 := Transform2D(rot, Vector2(rad, rad) * 0.5, 0.0, Vector2(x, y) + to_sun_r * rad * 0.3)
-		batch_v.append_array(xf3 * tris)
+		game.batch_v.append_array(xf3 * tris)
 		var cols3 := PackedColorArray()
 		cols3.resize(tris.size())
 		cols3.fill(col.lightened(0.2))
-		batch_c.append_array(cols3)
+		game.batch_c.append_array(cols3)
 		if rad > 12.0:
-			batch_dot(Vector2(x, y) + Vector2(-0.2, 0.25).rotated(rot) * rad, rad * 0.2, col.darkened(0.45), 10)
-			batch_dot(Vector2(x, y) + Vector2(0.25, -0.15).rotated(rot) * rad, rad * 0.14, col.darkened(0.4), 8)
+			game.batch_dot(Vector2(x, y) + Vector2(-0.2, 0.25).rotated(rot) * rad, rad * 0.2, col.darkened(0.45), 10)
+			game.batch_dot(Vector2(x, y) + Vector2(0.25, -0.15).rotated(rot) * rad, rad * 0.14, col.darkened(0.4), 8)
 			if (rk["col"] as Color) == Color("9e8a50"):
-				batch_dot(Vector2(x, y) + Vector2(0.1, 0.1).rotated(rot) * rad, rad * 0.08, Color(1.0, 0.9, 0.5, 0.6 + 0.4 * sin(t * 3.0 + x)), 6)
+				game.batch_dot(Vector2(x, y) + Vector2(0.1, 0.1).rotated(rot) * rad, rad * 0.08, Color(1.0, 0.9, 0.5, 0.6 + 0.4 * sin(game.t * 3.0 + x)), 6)
 			elif (rk["col"] as Color) == Color("8fa3b8"):
-				batch_dot(Vector2(x, y) + Vector2(-0.1, -0.2).rotated(rot) * rad, rad * 0.1, Color(1.0, 1.0, 1.0, 0.5), 6)
-	batch_flush(ci)
+				game.batch_dot(Vector2(x, y) + Vector2(-0.1, -0.2).rotated(rot) * rad, rad * 0.1, Color(1.0, 1.0, 1.0, 0.5), 6)
+	game.batch_flush(ci)
 	# darken the edges so the menu stands out
 	for k in 6:
 		var w := (90.0 - k * 15.0) * u
@@ -494,8 +486,8 @@ func menu_rings(ci: CanvasItem, c: Vector2, r: float, light: Vector2, fade: floa
 			var cc := col
 			if (mid - c).dot(light) < -r * 0.2 and absf((mid - c).cross(light)) < r * 0.95:
 				cc = col.darkened(0.6)   # in the planet's shadow
-			batch_quad(q[0], q[1], q[2], q[3], Color(cc, cc.a * fade))
-	batch_flush(ci)
+			game.batch_quad(q[0], q[1], q[2], q[3], Color(cc, cc.a * fade))
+	game.batch_flush(ci)
 
 
 ## A small grey moon with craters and a dark side.
@@ -535,11 +527,11 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 		var lat: float = blob[1]
 		var p := c + Vector2(sin(lon) * cos(lat * 1.2), sin(lat)) * r * 0.92
 		var sz: float = float(blob[2]) * r
-		mb_ell(p, sz * front, sz * 0.8 * cos(lat), land_col, 16)
-		mb_ell(p + Vector2(-0.15, -0.2) * sz * front, sz * front * 0.55, sz * 0.45 * cos(lat), land_col.lightened(0.12), 12)
+		game.mb_ell(p, sz * front, sz * 0.8 * cos(lat), land_col, 16)
+		game.mb_ell(p + Vector2(-0.15, -0.2) * sz * front, sz * front * 0.55, sz * 0.45 * cos(lat), land_col.lightened(0.12), 12)
 		if lights:
 			night.append([p, sz * front])
-	var land_mesh := mb_take()
+	var land_mesh := game.mb_take()
 	if land_mesh != null:
 		ci.draw_mesh(land_mesh, null)
 		ci.get_meta(&"kept").append(land_mesh)
@@ -556,8 +548,8 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 		var lat: float = cl[1]
 		var p := c + Vector2(sin(lon) * cos(lat), sin(lat)) * r * 0.9
 		var sz: float = float(cl[2]) * r
-		mb_ell(p, sz * 1.6 * front, sz * 0.45, Color(1, 1, 1, 0.42), 14)
-	var cloud_mesh := mb_take()
+		game.mb_ell(p, sz * 1.6 * front, sz * 0.45, Color(1, 1, 1, 0.42), 14)
+	var cloud_mesh := game.mb_take()
 	if cloud_mesh != null:
 		ci.draw_mesh(cloud_mesh, null)
 		ci.get_meta(&"kept").append(cloud_mesh)
@@ -574,8 +566,8 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 				var n := int(nl[1] / (r * 0.03))
 				for j in mini(n, 7):
 					var off := Vector2(sin(j * 2.3), cos(j * 1.7)) * float(nl[1]) * 0.5
-					batch_dot(p + off, r * 0.012 + 0.6, Color(1.0, 0.85, 0.45, 0.55 + 0.3 * sin(t * 3.0 + j)), 6)
-		batch_flush(ci)
+					game.batch_dot(p + off, r * 0.012 + 0.6, Color(1.0, 0.85, 0.45, 0.55 + 0.3 * sin(game.t * 3.0 + j)), 6)
+		game.batch_flush(ci)
 	# rim light from the sun
 	ci.draw_arc(c, r * 0.985, light.angle() - 1.2, light.angle() + 1.2, 40, Color(col.lightened(0.5), 0.55), r * 0.03, true)
 
@@ -585,29 +577,29 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 # ---------------------------------------------------------------------
 func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int) -> void:
 	var mx := size.x * 0.5
-	var bob := sin(t * 0.8) * 3.0 * u
+	var bob := sin(game.t * 0.8) * 3.0 * u
 	var title := "ATTACK ON PLANETS"
-	var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := game.font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ty := y + bob
 	# soft pulsing glow behind the letters
-	var pulse := 0.75 + 0.25 * sin(t * 1.5)
-	for k in (8 if opt_quality > 0 else 0):
-		var o := Vector2.from_angle(k * TAU / 8.0 + t * 0.5) * (7.0 + k % 2 * 4.0) * u
-		ctext(ci, Vector2(mx, ty) + o, title, fs, Color(1.0, 0.5, 0.05, 0.06 * pulse))
+	var pulse := 0.75 + 0.25 * sin(game.t * 1.5)
+	for k in (8 if game.opt_quality > 0 else 0):
+		var o := Vector2.from_angle(k * TAU / 8.0 + game.t * 0.5) * (7.0 + k % 2 * 4.0) * u
+		game.ctext(ci, Vector2(mx, ty) + o, title, fs, Color(1.0, 0.5, 0.05, 0.06 * pulse))
 	# deep shadow, then a thick dark-bronze outline
-	ctext(ci, Vector2(mx + 5 * u, ty + 7 * u), title, fs, Color(0, 0, 0, 0.75))
-	var edges := 12 if opt_quality > 0 else 4
+	game.ctext(ci, Vector2(mx + 5 * u, ty + 7 * u), title, fs, Color(0, 0, 0, 0.75))
+	var edges := 12 if game.opt_quality > 0 else 4
 	for k in edges:
 		var o := Vector2.from_angle(k * TAU / edges) * 4.0 * u
-		ctext(ci, Vector2(mx, ty) + o, title, fs, Color(0.24, 0.08, 0.0))
+		game.ctext(ci, Vector2(mx, ty) + o, title, fs, Color(0.24, 0.08, 0.0))
 	# metal bands: a deep orange base, bright gold, and a pale top shine
-	ctext(ci, Vector2(mx, ty + 3.0 * u), title, fs, Color("e65100"))
-	ctext(ci, Vector2(mx, ty), title, fs, Color("ffc107"))
-	ctext(ci, Vector2(mx, ty - 2.0 * u), title, fs, Color(1.0, 0.95, 0.7, 0.3))
+	game.ctext(ci, Vector2(mx, ty + 3.0 * u), title, fs, Color("e65100"))
+	game.ctext(ci, Vector2(mx, ty), title, fs, Color("ffc107"))
+	game.ctext(ci, Vector2(mx, ty - 2.0 * u), title, fs, Color(1.0, 0.95, 0.7, 0.3))
 	# sparkles that pop on the letters
 	for k in 5:
-		var ph := fposmod(t * 0.35 + k * 0.23, 1.0)
-		var sx := mx - w * 0.5 + fposmod(k * 0.37 + floorf(t * 0.35 + k * 0.23) * 0.29, 1.0) * w
+		var ph := fposmod(game.t * 0.35 + k * 0.23, 1.0)
+		var sx := mx - w * 0.5 + fposmod(k * 0.37 + floorf(game.t * 0.35 + k * 0.23) * 0.29, 1.0) * w
 		var sy := ty - fs * (0.2 + 0.45 * fposmod(k * 0.61, 1.0))
 		var a := sin(ph * PI)
 		var len := (6.0 + 8.0 * a) * u
@@ -617,7 +609,7 @@ func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int)
 	# a laser line sweeping under the title, with little planet markers at both ends
 	var ly := ty + fs * 0.32
 	ci.draw_line(Vector2(mx - w * 0.5, ly), Vector2(mx + w * 0.5, ly), Color(1.0, 0.6, 0.2, 0.3), 2.0 * u)
-	var sx2 := mx - w * 0.5 + fposmod(t * 0.45, 1.0) * w
+	var sx2 := mx - w * 0.5 + fposmod(game.t * 0.45, 1.0) * w
 	for k in 14:
 		ci.draw_line(Vector2(sx2 - k * 6.0 * u, ly), Vector2(sx2 - (k + 1) * 6.0 * u, ly), Color(1.0, 0.9, 0.6, 0.9 - k * 0.065), (3.2 - k * 0.2) * u)
 	Art.glow(ci, Vector2(sx2, ly), 4.0 * u, Color(1.0, 0.8, 0.4, 0.9))
@@ -625,12 +617,12 @@ func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int)
 		var ep := Vector2(mx + side * (w * 0.5 + 18 * u), ly)
 		Prim.disc(ci, ep, 7.0 * u, Color("ffb300").darkened(0.3))
 		Prim.disc(ci, ep + Vector2(-1.5, -1.5) * u, 5.0 * u, Color("ffca28"))
-		ci.draw_arc(ep, 12.0 * u, t * side, t * side + 4.4, 16, Color(1.0, 0.75, 0.3, 0.7), 1.5 * u, true)
+		ci.draw_arc(ep, 12.0 * u, game.t * side, game.t * side + 4.4, 16, Color(1.0, 0.75, 0.3, 0.7), 1.5 * u, true)
 
 
 ## A big slanted menu button. sel = picked with the keyboard.
 func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: String, sel: bool, accent: Color, u: float, fade: float) -> void:
-	var hov := r.has_point(mouse) or sel
+	var hov := r.has_point(game.mouse) or sel
 	var slide := (10.0 * u) if hov else 0.0
 	var rr := Rect2(r.position + Vector2(slide, 0), r.size)
 	var sk := 14.0 * u
@@ -651,7 +643,7 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 		ci.draw_line(Vector2(nx, rr.end.y - 5 * u), Vector2(nx - 4 * u, rr.end.y - 5 * u), Color(accent, 0.45 * fade), 2.0 * u)
 	# a light sheen that sweeps across when the mouse is on it
 	if hov:
-		var ph := fposmod(t * 0.9, 1.4)
+		var ph := fposmod(game.t * 0.9, 1.4)
 		if ph < 1.0:
 			var sx := rr.position.x + ph * rr.size.x
 			var sheen := PackedVector2Array([Vector2(sx, rr.position.y), Vector2(sx + 26 * u, rr.position.y), Vector2(sx + 26 * u - sk, rr.end.y), Vector2(sx - sk, rr.end.y)])
@@ -662,14 +654,14 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 	var icon_c := rr.position + Vector2(38 * u, rr.size.y * 0.5)
 	menu_icon(ci, id, icon_c, u, Color(accent.lightened(0.35), fade), hov)
 	var tx := 64.0 * u
-	text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -4) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
+	game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -4) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
 	if sub != "":
-		text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 22 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
+		game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 22 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
 	if hov:
-		var ax := rr.end.x - 34 * u + sin(t * 6.0) * 3.0 * u
+		var ax := rr.end.x - 34 * u + sin(game.t * 6.0) * 3.0 * u
 		var ay := rr.get_center().y
 		Prim.fill(ci, PackedVector2Array([Vector2(ax, ay - 8 * u), Vector2(ax + 10 * u, ay), Vector2(ax, ay + 8 * u)]), Color(accent.lightened(0.3), fade))
-	ui_buttons.append({"r": r, "id": id, "arg": null, "on": true})
+	game.ui_buttons.append({"r": r, "id": id, "arg": null, "on": true})
 
 
 ## Small icons on the big menu buttons.
@@ -686,7 +678,7 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 				ci.draw_line(c + Vector2(-9, -4 + k * 4) * s, c + Vector2(-3, -5 + k * 4) * s, Color(0, 0, 0, 0.4), 1.0 * s)
 				ci.draw_line(c + Vector2(3, -5 + k * 4) * s, c + Vector2(9, -4 + k * 4) * s, Color(0, 0, 0, 0.4), 1.0 * s)
 		"m_settings":
-			gear(ci, c, 11.0 * s, 8, t * (1.5 if hov else 0.3), col)
+			game.gear(ci, c, 11.0 * s, 8, game.t * (1.5 if hov else 0.3), col)
 			Prim.disc(ci, c, 4.0 * s, Color(0, 0, 0, 0.5))
 		"m_records":
 			Prim.fill(ci, PackedVector2Array([c + Vector2(-8, -9) * s, c + Vector2(8, -9) * s, c + Vector2(6, -1) * s, c + Vector2(2, 3) * s, c + Vector2(-2, 3) * s, c + Vector2(-6, -1) * s]), col)
@@ -722,7 +714,7 @@ const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play"
 
 func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
 	draw_menu_title(ci, size, u, size.y * 0.17, int(74 * u))
-	ctext(ci, Vector2(size.x * 0.5, size.y * 0.17 + 46 * u), "Mine space rocks. Feed your aliens. Loot old satellites. Blow up rival planets.", int(17 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
+	game.ctext(ci, Vector2(size.x * 0.5, size.y * 0.17 + 46 * u), "Mine space rocks. Feed your aliens. Loot old satellites. Blow up rival planets.", int(17 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
 	var bw := 360 * u
 	var bh := 58 * u
 	var y0 := size.y * 0.36
@@ -731,24 +723,24 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	for k in int(back.size.y / (4 * u)):
 		if k % 2 == 0:
 			ci.draw_line(Vector2(back.position.x, back.position.y + k * 4 * u), Vector2(back.end.x, back.position.y + k * 4 * u), Color(0.5, 0.7, 1.0, 0.025 * fade), 1.0)
-	var scan_y := back.position.y + fposmod(t * 0.25, 1.0) * back.size.y
+	var scan_y := back.position.y + fposmod(game.t * 0.25, 1.0) * back.size.y
 	ci.draw_line(Vector2(back.position.x, scan_y), Vector2(back.end.x, scan_y), Color(0.6, 0.85, 1.0, 0.12 * fade), 2.0 * u)
 	menu_brackets(ci, back, u, Color(1.0, 0.75, 0.3, 0.8 * fade))
 	for i in MAIN_ITEMS.size():
 		var it: Array = MAIN_ITEMS[i]
 		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 12 * u), bw, bh)
-		if r.has_point(mouse):
+		if r.has_point(game.mouse):
 			menu_sel = i
 		menu_button(ci, r, it[0], it[1], it[2], menu_sel == i, Color(it[3]), u, fade)
 	# quick look at the match you would start
-	var info := "%s  ·  playing as %s  ·  ID #%s" % [acct_name, NAMES[my_pick], acct_id]
-	ctext(ci, Vector2(size.x * 0.5, y0 + 5 * (bh + 12 * u) + 18 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
+	var info := "%s  ·  playing as %s  ·  ID #%s" % [game.acct_name, game.NAMES[game.my_pick], game.acct_id]
+	game.ctext(ci, Vector2(size.x * 0.5, y0 + 5 * (bh + 12 * u) + 18 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
 	# tip of the moment, bottom center
-	var tip: String = TIPS[int(t / 7.0) % TIPS.size()]
-	if not opt_tips:
+	var tip: String = TIPS[int(game.t / 7.0) % TIPS.size()]
+	if not game.opt_tips:
 		tip = ""
-	var ta := 0.0 if tip == "" else clampf(minf(fmod(t, 7.0), 7.0 - fmod(t, 7.0)) * 2.0, 0.0, 1.0)
-	var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u)).x + 40 * u
+	var ta := 0.0 if tip == "" else clampf(minf(fmod(game.t, 7.0), 7.0 - fmod(game.t, 7.0)) * 2.0, 0.0, 1.0)
+	var tw := game.font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u)).x + 40 * u
 	var tip_r := Rect2(size.x * 0.5 - tw * 0.5 - 16 * u, size.y - 52 * u, tw + 16 * u, 30 * u)
 	ci.draw_rect(tip_r, Color(0.02, 0.04, 0.1, 0.75 * ta))
 	ci.draw_rect(tip_r, Color(1.0, 0.8, 0.3, 0.35 * ta), false, 1.0)
@@ -756,9 +748,9 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	Prim.disc(ci, bulb, 7.0 * u, Color(1.0, 0.85, 0.3, 0.25 * ta))
 	Prim.disc(ci, bulb, 4.5 * u, Color(1.0, 0.9, 0.45, ta))
 	ci.draw_rect(Rect2(bulb + Vector2(-2.5, 4) * u, Vector2(5, 3) * u), Color(0.7, 0.72, 0.75, ta))
-	ctext(ci, Vector2(size.x * 0.5 + 8 * u, size.y - 32 * u), tip, int(15 * u), Color(1.0, 0.93, 0.7, ta))
-	text(ci, Vector2(size.x - 70 * u, size.y - 12 * u), GAME_VERSION, int(12 * u), Color(1, 1, 1, 0.35))
-	text(ci, Vector2(14 * u, size.y - 12 * u), "Up/Down to pick, Enter to choose", int(12 * u), Color(1, 1, 1, 0.35))
+	game.ctext(ci, Vector2(size.x * 0.5 + 8 * u, size.y - 32 * u), tip, int(15 * u), Color(1.0, 0.93, 0.7, ta))
+	game.text(ci, Vector2(size.x - 70 * u, size.y - 12 * u), GAME_VERSION, int(12 * u), Color(1, 1, 1, 0.35))
+	game.text(ci, Vector2(14 * u, size.y - 12 * u), "Up/Down to pick, Enter to choose", int(12 * u), Color(1, 1, 1, 0.35))
 
 
 ## Corner brackets around a box (the "sci-fi frame" look).
@@ -793,43 +785,43 @@ func menu_page_panel(ci: CanvasItem, size: Vector2, u: float, fade: float, title
 	while gy < r.end.y:
 		ci.draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(0.5, 0.7, 1.0, 0.03 * fade), 1.0)
 		gy += gs
-	var scan := r.position.y + fposmod(t * 0.2, 1.0) * r.size.y
+	var scan := r.position.y + fposmod(game.t * 0.2, 1.0) * r.size.y
 	ci.draw_line(Vector2(r.position.x, scan), Vector2(r.end.x, scan), Color(0.6, 0.85, 1.0, 0.08 * fade), 3.0 * u)
 	ci.draw_rect(r, Color(0.5, 0.7, 1.0, 0.3 * fade), false, 2.0)
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 4 * u)), Color(1.0, 0.75, 0.2, 0.8 * fade))
 	menu_brackets(ci, r.grow(6 * u), u, Color(1.0, 0.75, 0.3, 0.9 * fade))
 	# a small animated planet badge next to the page title
 	var badge := r.position + Vector2(r.size.x - 170 * u, 37 * u)
-	draw_menu_ball(ci, badge, 11 * u, COLORS[my_pick], Vector2(0.7, -0.7))
-	ci.draw_arc(badge, 18 * u, t, t + 4.5, 20, Color(1.0, 0.8, 0.4, 0.6 * fade), 1.5 * u, true)
-	text(ci, r.position + Vector2(28 * u, 46 * u), title, int(30 * u), Color(1.0, 0.85, 0.35, fade))
-	if tut_done or menu_page != "how":
+	draw_menu_ball(ci, badge, 11 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7))
+	ci.draw_arc(badge, 18 * u, game.t, game.t + 4.5, 20, Color(1.0, 0.8, 0.4, 0.6 * fade), 1.5 * u, true)
+	game.text(ci, r.position + Vector2(28 * u, 46 * u), title, int(30 * u), Color(1.0, 0.85, 0.35, fade))
+	if game.tut_done or menu_page != "how":
 		menu_back_button(ci, Rect2(r.end.x - 140 * u, r.position.y + 18 * u, 120 * u, 40 * u), u, fade)
 	else:   # a new player has to finish the tutorial first
-		text(ci, Vector2(r.end.x - 134 * u, r.position.y + 44 * u), "Page %d of 4" % (how_page + 1), int(17 * u), Color(1.0, 0.85, 0.35, fade))
+		game.text(ci, Vector2(r.end.x - 134 * u, r.position.y + 44 * u), "Page %d of 4" % (how_page + 1), int(17 * u), Color(1.0, 0.85, 0.35, fade))
 	# a thin glowing line under the page title
-	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * u)).x
+	var tw := game.font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * u)).x
 	var ly := r.position.y + 56 * u
 	ci.draw_line(Vector2(r.position.x + 28 * u, ly), Vector2(r.position.x + 28 * u + tw, ly), Color(1.0, 0.75, 0.2, 0.6 * fade), 2.0 * u)
-	var lx := r.position.x + 28 * u + fposmod(t * 0.6, 1.0) * tw
+	var lx := r.position.x + 28 * u + fposmod(game.t * 0.6, 1.0) * tw
 	Art.glow(ci, Vector2(lx, ly), 3.0 * u, Color(1.0, 0.85, 0.4, 0.8 * fade))
 	return r
 
 
 func menu_back_button(ci: CanvasItem, r: Rect2, u: float, fade: float) -> void:
-	var hov := r.has_point(mouse)
+	var hov := r.has_point(game.mouse)
 	var col := Color("90a4ae") if not hov else Color("ffca28")
 	ci.draw_rect(Rect2(r.position + Vector2(2, 3) * u, r.size), Color(0, 0, 0, 0.4 * fade))
 	ci.draw_rect(r, Color(0.08, 0.1, 0.16, 0.95 * fade) if not hov else Color(0.2, 0.16, 0.06, 0.95 * fade))
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45)), Color(1, 1, 1, 0.05 * fade))
 	ci.draw_rect(r, Color(col, 0.8 * fade), false, 1.5 * u)
-	var ax := r.position.x + 20 * u - (sin(t * 6.0) * 3.0 * u if hov else 0.0)
+	var ax := r.position.x + 20 * u - (sin(game.t * 6.0) * 3.0 * u if hov else 0.0)
 	var ay := r.get_center().y
 	Prim.fill(ci, PackedVector2Array([Vector2(ax, ay), Vector2(ax + 9 * u, ay - 7 * u), Vector2(ax + 9 * u, ay + 7 * u)]), Color(col, fade))
 	ci.draw_rect(Rect2(ax + 8 * u, ay - 2.5 * u, 8 * u, 5 * u), Color(col, fade))
-	text(ci, Vector2(r.position.x + 38 * u, ay + 6 * u), "BACK", int(16 * u), Color(1, 1, 1, fade))
-	text(ci, Vector2(r.end.x - 34 * u, ay + 5 * u), "Esc", int(11 * u), Color(1, 1, 1, 0.45 * fade))
-	ui_buttons.append({"r": r, "id": "m_back", "arg": null, "on": true})
+	game.text(ci, Vector2(r.position.x + 38 * u, ay + 6 * u), "BACK", int(16 * u), Color(1, 1, 1, fade))
+	game.text(ci, Vector2(r.end.x - 34 * u, ay + 5 * u), "Esc", int(11 * u), Color(1, 1, 1, 0.45 * fade))
+	game.ui_buttons.append({"r": r, "id": "m_back", "arg": null, "on": true})
 
 
 ## A rounded pill shape (for switches and badges).
@@ -848,44 +840,44 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	var dim := Color(0.8, 0.86, 1.0, 0.6 * fade)
 	# your planet
 	play_label(ci, Vector2(x, y), "Your planet", "planet", u, lab)
-	for i in NAMES.size():
+	for i in game.NAMES.size():
 		var c := Vector2(x + 20 * u + i * 52 * u, y + 34 * u)
 		var br := Rect2(c - Vector2(22, 22) * u, Vector2(44, 44) * u)
-		var hov := br.has_point(mouse)
-		if i == my_pick:
-			Art.glow(ci, c, 18 * u, Color(COLORS[i], 0.35 * fade))
+		var hov := br.has_point(game.mouse)
+		if i == game.my_pick:
+			Art.glow(ci, c, 18 * u, Color(game.COLORS[i], 0.35 * fade))
 			for k in 8:
-				var a0 := t * 0.8 + k * TAU / 8.0
+				var a0 := game.t * 0.8 + k * TAU / 8.0
 				ci.draw_arc(c, 24 * u, a0, a0 + 0.45, 6, Color(1, 1, 1, fade), 3.0 * u, true)
 		elif hov:
 			ci.draw_arc(c, 23 * u, 0, TAU, 28, Color(1, 1, 1, 0.4 * fade), 2.0 * u, true)
-		draw_menu_ball(ci, c + Vector2(0, -3 * u if hov else 0.0), 16 * u, COLORS[i], Vector2(0.7, -0.7))
-		if hov and i != my_pick:
-			ctext(ci, c + Vector2(0, 40 * u), NAMES[i], int(12 * u), Color(COLORS[i].lightened(0.3), fade))
-		ui_buttons.append({"r": br, "id": "m_pick", "arg": i, "on": true})
+		draw_menu_ball(ci, c + Vector2(0, -3 * u if hov else 0.0), 16 * u, game.COLORS[i], Vector2(0.7, -0.7))
+		if hov and i != game.my_pick:
+			game.ctext(ci, c + Vector2(0, 40 * u), game.NAMES[i], int(12 * u), Color(game.COLORS[i].lightened(0.3), fade))
+		game.ui_buttons.append({"r": br, "id": "m_pick", "arg": i, "on": true})
 	y += 110 * u
 	play_label(ci, Vector2(x, y), "Players", "players", u, lab)
-	button(ci, Rect2(x + 170 * u, y - 26 * u, 40 * u, 36 * u), "-", "players-", null, n_players > MIN_PLAYERS, Color("5c6bc0"), int(22 * u))
-	ctext(ci, Vector2(x + 240 * u, y), str(n_players), int(26 * u), Color(1.0, 0.88, 0.5, fade))
-	button(ci, Rect2(x + 270 * u, y - 26 * u, 40 * u, 36 * u), "+", "players+", null, n_players < MAX_PLAYERS, Color("5c6bc0"), int(22 * u))
-	text(ci, Vector2(x + 325 * u, y - 8 * u), "you + %d bots" % (n_players - 1), int(13 * u), dim)
-	for i in n_players:
-		var bc: Color = COLORS[my_pick] if i == 0 else COLORS[(my_pick + i) % COLORS.size()]
+	game.button(ci, Rect2(x + 170 * u, y - 26 * u, 40 * u, 36 * u), "-", "players-", null, game.n_players > game.MIN_PLAYERS, Color("5c6bc0"), int(22 * u))
+	game.ctext(ci, Vector2(x + 240 * u, y), str(game.n_players), int(26 * u), Color(1.0, 0.88, 0.5, fade))
+	game.button(ci, Rect2(x + 270 * u, y - 26 * u, 40 * u, 36 * u), "+", "players+", null, game.n_players < game.MAX_PLAYERS, Color("5c6bc0"), int(22 * u))
+	game.text(ci, Vector2(x + 325 * u, y - 8 * u), "you + %d bots" % (game.n_players - 1), int(13 * u), dim)
+	for i in game.n_players:
+		var bc: Color = game.COLORS[game.my_pick] if i == 0 else game.COLORS[(game.my_pick + i) % game.COLORS.size()]
 		draw_menu_ball(ci, Vector2(x + 332 * u + i * 17 * u, y + 6 * u), 6 * u, bc, Vector2(0.7, -0.7))
 	y += 54 * u
 	play_label(ci, Vector2(x, y), "Match length", "time", u, lab)
-	for i in MATCH_LENGTHS.size():
-		button(ci, Rect2(x + 170 * u + i * 92 * u, y - 26 * u, 84 * u, 36 * u), "%d min" % MATCH_LENGTHS[i], "len", i, true,
-			Color("ffb300") if i == len_idx else Color("5c6bc0"), int(16 * u))
+	for i in game.MATCH_LENGTHS.size():
+		game.button(ci, Rect2(x + 170 * u + i * 92 * u, y - 26 * u, 84 * u, 36 * u), "%d min" % game.MATCH_LENGTHS[i], "len", i, true,
+			Color("ffb300") if i == game.len_idx else Color("5c6bc0"), int(16 * u))
 	y += 54 * u
 	play_label(ci, Vector2(x, y), "Bots", "bot", u, lab)
 	var dcol := [Color("66bb6a"), Color("ffb300"), Color("ef5350")]
-	for i in DIFFS.size():
-		button(ci, Rect2(x + 170 * u + i * 92 * u, y - 26 * u, 84 * u, 36 * u), DIFFS[i], "m_diff", i, true,
-			dcol[i] if i == difficulty else Color("5c6bc0"), int(16 * u))
+	for i in game.DIFFS.size():
+		game.button(ci, Rect2(x + 170 * u + i * 92 * u, y - 26 * u, 84 * u, 36 * u), game.DIFFS[i], "m_diff", i, true,
+			dcol[i] if i == game.difficulty else Color("5c6bc0"), int(16 * u))
 	y += 30 * u
 	var ddesc := ["Bots think slowly and earn less energy. Good for learning.", "A fair fight.", "Bots think fast and earn 30% more energy."]
-	text(ci, Vector2(x + 170 * u, y), ddesc[difficulty], int(13 * u), dim)
+	game.text(ci, Vector2(x + 170 * u, y), ddesc[game.difficulty], int(13 * u), dim)
 	y += 44 * u
 	var rules := ["Last planet standing wins, or the most Power when time is up.",
 		"Every player gets an orbit lane. W / S moves you to the next lane.",
@@ -893,33 +885,33 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	var ricons := ["best", "lanes", "rock"]
 	for i in rules.size():
 		play_icon(ci, ricons[i], Vector2(x + 8 * u, y - 5 * u), u * 0.7, Color(1.0, 0.8, 0.3, 0.9 * fade))
-		text(ci, Vector2(x + 24 * u, y), rules[i], int(14 * u), Color(0.8, 0.86, 1.0, 0.8 * fade))
+		game.text(ci, Vector2(x + 24 * u, y), rules[i], int(14 * u), Color(0.8, 0.86, 1.0, 0.8 * fade))
 		y += 24 * u
 	# preview on the right: your planet and the lanes
 	var pc := Vector2(r.end.x - 200 * u, r.position.y + 230 * u)
-	for i in n_players:
+	for i in game.n_players:
 		var orr := (60.0 + i * 15.0) * u
 		ci.draw_arc(pc, orr, 0, TAU, 48, Color(1, 1, 1, 0.08 * fade), 1.0, true)
-		var a := t * 0.25 / (1.0 + i * 0.3) + i * 2.4
-		var col: Color = COLORS[my_pick] if i == 0 else COLORS[(my_pick + i) % COLORS.size()]
+		var a := game.t * 0.25 / (1.0 + i * 0.3) + i * 2.4
+		var col: Color = game.COLORS[game.my_pick] if i == 0 else game.COLORS[(game.my_pick + i) % game.COLORS.size()]
 		var pp := pc + Vector2.from_angle(a) * orr
 		draw_menu_ball(ci, pp, (6.5 if i == 0 else 4.5) * u, col, (pc - pp).normalized())
 		if i == 0:
 			ci.draw_arc(pp, 11.0 * u, 0, TAU, 16, Color(1, 1, 1, 0.7 * fade), 1.5, true)
-			text(ci, pp + Vector2(12, -8) * u, "YOU", int(11 * u), Color(1, 1, 1, 0.85 * fade))
+			game.text(ci, pp + Vector2(12, -8) * u, "YOU", int(11 * u), Color(1, 1, 1, 0.85 * fade))
 	for k in 16:
-		var ra := k * TAU / 16.0 + t * 0.15
-		var rl := (44.0 + 8.0 * sin(t * 1.7 + k * 2.3)) * u
+		var ra := k * TAU / 16.0 + game.t * 0.15
+		var rl := (44.0 + 8.0 * sin(game.t * 1.7 + k * 2.3)) * u
 		Prim.fill(ci, PackedVector2Array([pc + Vector2.from_angle(ra - 0.09) * 26 * u, pc + Vector2.from_angle(ra) * rl, pc + Vector2.from_angle(ra + 0.09) * 26 * u]), Color(1.0, 0.7, 0.25, 0.22 * fade))
 	Art.glow(ci, pc, 30 * u, Color(1.0, 0.55, 0.1, 0.5 * fade))
 	Prim.disc(ci, pc, 30 * u, Color("f57c00"))
 	Prim.disc(ci, pc + Vector2(-2, -2) * u, 26 * u, Color("fb8c00"))
 	for k in 10:
-		var cp := pc + Vector2.from_angle(k * 2.4 + t * 0.2) * (6.0 + fposmod(k * 7.3, 17.0)) * u
-		Prim.disc(ci, cp, (2.5 + fposmod(k * 3.1, 3.0)) * u, Color(1.0, 0.85, 0.45, 0.35 + 0.2 * sin(t * 2.0 + k)))
+		var cp := pc + Vector2.from_angle(k * 2.4 + game.t * 0.2) * (6.0 + fposmod(k * 7.3, 17.0)) * u
+		Prim.disc(ci, cp, (2.5 + fposmod(k * 3.1, 3.0)) * u, Color(1.0, 0.85, 0.45, 0.35 + 0.2 * sin(game.t * 2.0 + k)))
 	Prim.disc(ci, pc + Vector2(-8, -8) * u, 8 * u, Color(1.0, 0.95, 0.75, 0.35))
-	ctext(ci, pc + Vector2(0, 170 * u), NAMES[my_pick], int(26 * u), Color(COLORS[my_pick], fade))
-	ctext(ci, pc + Vector2(0, 194 * u), "%d orbit lanes" % n_players, int(13 * u), dim)
+	game.ctext(ci, pc + Vector2(0, 170 * u), game.NAMES[game.my_pick], int(26 * u), Color(game.COLORS[game.my_pick], fade))
+	game.ctext(ci, pc + Vector2(0, 194 * u), "%d orbit lanes" % game.n_players, int(13 * u), dim)
 	# start
 	var sb := Rect2(r.end.x - 300 * u, r.end.y - 84 * u, 270 * u, 60 * u)
 	menu_button(ci, sb, "START MATCH", "Enter", "play", false, Color("66bb6a"), u, fade)
@@ -928,7 +920,7 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 ## A row label on the New Match page, with a small icon in front.
 func play_label(ci: CanvasItem, p: Vector2, label: String, icon: String, u: float, col: Color) -> void:
 	play_icon(ci, icon, p + Vector2(10 * u, -7 * u), u * 0.8, Color(1.0, 0.8, 0.35, col.a))
-	text(ci, p + Vector2(26 * u, 0), label, int(19 * u), col)
+	game.text(ci, p + Vector2(26 * u, 0), label, int(19 * u), col)
 
 
 func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -> void:
@@ -942,13 +934,13 @@ func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -
 			ci.draw_rect(Rect2(c + Vector2(-10, 2) * u, Vector2(9, 7) * u), col)
 			ci.draw_rect(Rect2(c + Vector2(1, 2) * u, Vector2(9, 7) * u), col)
 		"bot":
-			var dc: Color = [Color("66bb6a"), Color("ffb300"), Color("ef5350")][difficulty]
+			var dc: Color = [Color("66bb6a"), Color("ffb300"), Color("ef5350")][game.difficulty]
 			ci.draw_rect(Rect2(c - Vector2(9, 7) * u, Vector2(18, 14) * u), dc)
 			ci.draw_line(c + Vector2(0, -7) * u, c + Vector2(0, -12) * u, dc, 1.5 * u)
 			Prim.disc(ci, c + Vector2(0, -12) * u, 2 * u, dc)
 			Prim.disc(ci, c + Vector2(-4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
 			Prim.disc(ci, c + Vector2(4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
-			if difficulty == 2:
+			if game.difficulty == 2:
 				ci.draw_line(c + Vector2(-7, -5) * u, c + Vector2(-2, -3) * u, Color(0, 0, 0, 0.8), 1.5 * u)
 				ci.draw_line(c + Vector2(7, -5) * u, c + Vector2(2, -3) * u, Color(0, 0, 0, 0.8), 1.5 * u)
 			ci.draw_line(c + Vector2(-4, 4) * u, c + Vector2(4, 4) * u, Color(0, 0, 0, 0.8), 1.5 * u)
@@ -962,22 +954,22 @@ func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -
 
 
 func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
-	var r := menu_page_panel(ci, size, u, fade, "HOW TO PLAY" if tut_done else "WELCOME! HERE IS HOW TO PLAY")
+	var r := menu_page_panel(ci, size, u, fade, "HOW TO PLAY" if game.tut_done else "WELCOME! HERE IS HOW TO PLAY")
 	var tabs := ["Getting started", "Workers & shop", "Fighting", "Satellites"]
 	for i in tabs.size():
-		button(ci, Rect2(r.position.x + 28 * u + i * 150 * u, r.position.y + 72 * u, 142 * u, 34 * u), tabs[i], "m_howtab", i, tut_done or i <= how_seen,
+		game.button(ci, Rect2(r.position.x + 28 * u + i * 150 * u, r.position.y + 72 * u, 142 * u, 34 * u), tabs[i], "m_howtab", i, game.tut_done or i <= how_seen,
 			Color("ffb300") if i == how_page else Color("455a64"), int(14 * u))
 	var art := Rect2(r.position.x + 30 * u, r.position.y + 130 * u, 330 * u, 330 * u)
 	ci.draw_rect(art, Color(0.01, 0.02, 0.05, fade))
 	for i in 46:
-		var sp := art.position + Vector2(fposmod(i * 0.371 + t * 0.004 * (1 + i % 3), 1.0), fposmod(i * 0.619, 1.0)) * art.size
-		var tw := 0.4 + 0.6 * absf(sin(t * (0.5 + fposmod(i * 0.13, 1.0)) + i))
+		var sp := art.position + Vector2(fposmod(i * 0.371 + game.t * 0.004 * (1 + i % 3), 1.0), fposmod(i * 0.619, 1.0)) * art.size
+		var tw := 0.4 + 0.6 * absf(sin(game.t * (0.5 + fposmod(i * 0.13, 1.0)) + i))
 		ci.draw_rect(Rect2(sp, Vector2(1.5, 1.5) * u), Color(0.85, 0.9, 1.0, 0.5 * tw * fade))
 	ci.draw_rect(art, Color(0.5, 0.7, 1.0, 0.25 * fade), false, 1.5)
 	menu_brackets(ci, art.grow(4 * u), u, Color(1.0, 0.75, 0.3, 0.7 * fade))
 	how_rect = art
 	how_fade = fade
-	how_drawn_at = t
+	how_drawn_at = game.t
 	var x := art.end.x + 30 * u
 	var y := art.position.y + 20 * u
 	var lines: Array = []
@@ -1008,13 +1000,13 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 		2:
 			lines = ["Planets in range can shoot each other. Buy barrels to reach farther.",
 				"",
-				"Click a planet (or press %s) to target it. Press %s to fire." % [key_name("target"), key_name("fire")],
+				"Click a planet (or press %s) to target it. Press %s to fire." % [game.key_name("target"), game.key_name("fire")],
 				"Every hit dents and cracks the planet, and can wreck buildings.",
-				"Repair with %s, but not while you are under fire." % key_name("repair"),
+				"Repair with %s, but not while you are under fire." % game.key_name("repair"),
 				"",
-				"Move to another orbit lane with %s (out) or %s (in) to chase" % [key_name("lane_out"), key_name("lane_in")],
+				"Move to another orbit lane with %s (out) or %s (in) to chase" % [game.key_name("lane_out"), game.key_name("lane_in")],
 				"or escape. A lane change costs energy and snaps you onto the lane.",
-				"Hold %s or %s for 2 seconds to boost left or right along your lane." % [key_name("boost_left"), key_name("boost_right")],
+				"Hold %s or %s for 2 seconds to boost left or right along your lane." % [game.key_name("boost_left"), game.key_name("boost_right")],
 				"",
 				"Destroy a planet to take half of its loot."]
 		3:
@@ -1030,11 +1022,11 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"",
 				"Each satellite can only be searched once, so get there first!"]
 	for ln in lines:
-		text(ci, Vector2(x, y), ln, int(16 * u), Color(0.88, 0.92, 1.0, 0.92 * fade))
+		game.text(ci, Vector2(x, y), ln, int(16 * u), Color(0.88, 0.92, 1.0, 0.92 * fade))
 		y += 28 * u
 	var last := how_page == tabs.size() - 1
-	button(ci, Rect2(r.end.x - 250 * u, r.end.y - 62 * u, 100 * u, 38 * u), "< Prev", "m_howprev", null, how_page > 0, Color("5c6bc0"), int(15 * u))
-	button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Let's play!" if last and not tut_done else "Next >", "m_hownext", null, not last or not tut_done, Color("43a047") if last and not tut_done else Color("5c6bc0"), int(15 * u))
+	game.button(ci, Rect2(r.end.x - 250 * u, r.end.y - 62 * u, 100 * u, 38 * u), "< Prev", "m_howprev", null, how_page > 0, Color("5c6bc0"), int(15 * u))
+	game.button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Let's play!" if last and not game.tut_done else "Next >", "m_hownext", null, not last or not game.tut_done, Color("43a047") if last and not game.tut_done else Color("5c6bc0"), int(15 * u))
 	for i in tabs.size():
 		Prim.disc(ci, Vector2(r.position.x + r.size.x * 0.5 + (i - (tabs.size() - 1) * 0.5) * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
 
@@ -1059,7 +1051,7 @@ func how_rock(key: String, kind: String, rad: float, seed_v: int) -> Rock:
 	r.seed = seed_v
 	var rk := Rock.new()
 	rk.kind = kind
-	for kd in ROCK_KINDS:
+	for kd in game.ROCK_KINDS:
 		if kd["name"] == kind:
 			rk.color = kd["color"]
 	rk.r = rad
@@ -1086,26 +1078,26 @@ func how_draw_rock(ci: CanvasItem, rk: Rock, p: Vector2, rad: float, rot: float,
 	rk.hit_flash = flash
 	rk.pos = p
 	# draw_rock lights rocks from the world centre; in the clip that is the top-left corner
-	draw_rock(ci, rk)
+	game.draw_rock(ci, rk)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## A building standing on the ground at p, leaning with the ground.
 func how_building(ci: CanvasItem, kind: String, p: Vector2, ang: float, sc: float, busy: float, grow := 0.8, home := 1) -> void:
-	var dummy := {"anim": t, "busy": busy, "door": 0.5 + 0.5 * sin(t * 0.7), "aim": -0.4, "recoil": 0.0, "cd": 0.0, "grow": grow, "slot": 0, "home": home}
-	cur_dark = 0.0
+	var dummy := {"anim": game.t, "busy": busy, "door": 0.5 + 0.5 * sin(game.t * 0.7), "aim": -0.4, "recoil": 0.0, "cd": 0.0, "grow": grow, "slot": 0, "home": home}
+	game.cur_dark = 0.0
 	ci.draw_set_transform(p, ang, Vector2(sc, sc))
-	draw_building_shape(ci, kind, dummy, COLORS[my_pick])
-	building_extras(ci, kind, dummy, COLORS[my_pick])
+	game.draw_building_shape(ci, kind, dummy, game.COLORS[game.my_pick])
+	game.building_extras(ci, kind, dummy, game.COLORS[game.my_pick])
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## A round picture of a worker, like in the shop.
 func how_portrait(ci: CanvasItem, role: String, c: Vector2, sc: float) -> void:
 	Prim.disc(ci, c, 23 * sc, Color(0.05, 0.07, 0.13, 0.95))
-	ci.draw_arc(c, 23 * sc, 0, TAU, 32, ROLE_SUIT[role], 2.0 * sc, true)
-	Art.draw_alien(ci, Transform2D(0.0, Vector2(2.3, 2.3) * sc, 0.0, c + Vector2(0, 17) * sc), role, COLORS[my_pick].lerp(Color("aed581"), 0.4),
-		t * 1.3, false, fposmod(t + c.x * 0.01, 3.2) < 0.12, 0.0, false, 1.0)
+	ci.draw_arc(c, 23 * sc, 0, TAU, 32, game.ROLE_SUIT[role], 2.0 * sc, true)
+	Art.draw_alien(ci, Transform2D(0.0, Vector2(2.3, 2.3) * sc, 0.0, c + Vector2(0, 17) * sc), role, game.COLORS[game.my_pick].lerp(Color("aed581"), 0.4),
+		game.t * 1.3, false, fposmod(game.t + c.x * 0.01, 3.2) < 0.12, 0.0, false, 1.0)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1118,7 +1110,7 @@ func how_key(ci: CanvasItem, c: Vector2, label: String, down: bool, s: float) ->
 	ci.draw_rect(r, Color("ffca28") if down else Color("cfd8dc"))
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 4 * s)), Color(1, 1, 1, 0.5))
 	ci.draw_rect(r, Color(0, 0, 0, 0.5), false, 1.0)
-	ctext(ci, r.get_center() + Vector2(0, 5) * s, label, int(13 * s), Color(0.1, 0.1, 0.12))
+	game.ctext(ci, r.get_center() + Vector2(0, 5) * s, label, int(13 * s), Color(0.1, 0.1, 0.12))
 
 
 ## A little number that floats up and fades, like "+12".
@@ -1126,8 +1118,8 @@ func how_pop(ci: CanvasItem, p: Vector2, txt: String, age: float, col: Color, s:
 	if age < 0.0 or age > 1.2:
 		return
 	var a := 1.0 - age / 1.2
-	ctext(ci, p + Vector2(0, -age * 30.0) * s + Vector2(1, 1) * s, txt, int(15 * s), Color(0, 0, 0, a * 0.7))
-	ctext(ci, p + Vector2(0, -age * 30.0) * s, txt, int(15 * s), Color(col, a))
+	game.ctext(ci, p + Vector2(0, -age * 30.0) * s + Vector2(1, 1) * s, txt, int(15 * s), Color(0, 0, 0, a * 0.7))
+	game.ctext(ci, p + Vector2(0, -age * 30.0) * s, txt, int(15 * s), Color(col, a))
 
 
 ## A spray of sparks at p, 'age' seconds after a hit.
@@ -1166,8 +1158,8 @@ func how_frame(ci: CanvasItem, a: Rect2, s: float, vt: float, cap: String, step:
 	var cb := Rect2(a.position.x, a.end.y - 54 * s, a.size.x, 40 * s)
 	ci.draw_rect(cb, Color(0.0, 0.0, 0.02, 0.78))
 	ci.draw_rect(Rect2(cb.position, Vector2(4 * s, cb.size.y)), Color("ffb300"))
-	text(ci, cb.position + Vector2(12, 15) * s, "STEP %d / %d" % [step, steps], int(10 * s), Color(1.0, 0.8, 0.35, 0.9))
-	text(ci, cb.position + Vector2(12, 32) * s, cap, int(13 * s), Color(1, 1, 1, 0.95))
+	game.text(ci, cb.position + Vector2(12, 15) * s, "STEP %d / %d" % [step, steps], int(10 * s), Color(1.0, 0.8, 0.35, 0.9))
+	game.text(ci, cb.position + Vector2(12, 32) * s, cap, int(13 * s), Color(1, 1, 1, 0.95))
 	var pb := Rect2(a.position.x, a.end.y - 14 * s, a.size.x, 14 * s)
 	ci.draw_rect(pb, Color(0.02, 0.03, 0.06))
 	Prim.fill(ci, PackedVector2Array([pb.position + Vector2(7, 3) * s, pb.position + Vector2(14, 7) * s, pb.position + Vector2(7, 11) * s]), Color(1, 1, 1, 0.85))
@@ -1175,11 +1167,11 @@ func how_frame(ci: CanvasItem, a: Rect2, s: float, vt: float, cap: String, step:
 	ci.draw_rect(bar, Color(1, 1, 1, 0.2))
 	ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * vt / HOW_LEN, bar.size.y)), Color("ef5350"))
 	Prim.disc(ci, bar.position + Vector2(bar.size.x * vt / HOW_LEN, bar.size.y * 0.5), 4.5 * s, Color.WHITE)
-	text(ci, Vector2(bar.end.x + 8 * s, pb.position.y + 11 * s), "0:%02d / 0:%02d" % [int(vt), int(HOW_LEN)], int(10 * s), Color(1, 1, 1, 0.7))
+	game.text(ci, Vector2(bar.end.x + 8 * s, pb.position.y + 11 * s), "0:%02d / 0:%02d" % [int(vt), int(HOW_LEN)], int(10 * s), Color(1, 1, 1, 0.7))
 	var tg := Rect2(a.end.x - 84 * s, a.position.y + 8 * s, 76 * s, 18 * s)
 	ci.draw_rect(tg, Color(0, 0, 0, 0.55))
-	Prim.disc(ci, tg.position + Vector2(9, 9) * s, 3.5 * s, Color(1.0, 0.25, 0.2, 0.5 + 0.5 * sin(t * 4.0)))
-	text(ci, tg.position + Vector2(17, 13) * s, "TUTORIAL", int(10 * s), Color(1, 1, 1, 0.85))
+	Prim.disc(ci, tg.position + Vector2(9, 9) * s, 3.5 * s, Color(1.0, 0.25, 0.2, 0.5 + 0.5 * sin(game.t * 4.0)))
+	game.text(ci, tg.position + Vector2(17, 13) * s, "TUTORIAL", int(10 * s), Color(1, 1, 1, 0.85))
 
 
 ## Which caption is showing at time vt: beats is [[start time, caption], ...].
@@ -1203,25 +1195,13 @@ var how_drawn_at := -1.0
 var how_used := 0
 
 
-func how_fx_setup(layer: Node) -> void:
-	how_clip = Control.new()
-	how_clip.clip_contents = true
-	how_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	how_clip.visible = false
-	layer.add_child(how_clip)
-	how_space = Node2D.new()
-	how_clip.add_child(how_space)
-	for i in 3:
-		how_globes.append(make_menu_globe_node(how_space, COLORS[0], 3.0 + i * 19.0, 0.0))
-
-
 ## A shader planet in the clip. kind is "you", "rival" or "ground"; damage 0..1 scorches and cracks it.
 func how_globe(c: Vector2, r: float, light: Vector2, kind: String, damage := 0.0, flash := 0.0) -> void:
 	if how_used >= how_globes.size():
 		return
 	var n: Node2D = how_globes[how_used]
 	how_used += 1
-	var col: Color = Color("ef5350") if kind == "rival" else COLORS[my_pick]
+	var col: Color = Color("ef5350") if kind == "rival" else game.COLORS[game.my_pick]
 	if n.get_meta("col", Color.BLACK) != col or n.get_meta("kind", "") != kind:
 		menu_globe_colors(n, col)
 		n.set_meta("kind", kind)
@@ -1238,7 +1218,7 @@ func how_globe(c: Vector2, r: float, light: Vector2, kind: String, damage := 0.0
 ## Draws the clip in its window (called by the "how" view every time the menu is drawn).
 func draw_how_front(ci: CanvasItem) -> void:
 	how_used = 0
-	var showing := state == "menu" and menu_page == "how" and how_drawn_at >= t - 0.5
+	var showing := game.state == "menu" and menu_page == "how" and how_drawn_at >= game.t - 0.5
 	if how_clip != null:
 		how_clip.visible = showing
 	if not showing:
@@ -1254,7 +1234,7 @@ func draw_how_front(ci: CanvasItem) -> void:
 
 func draw_how_art(ci: CanvasItem, a: Rect2, u: float) -> void:
 	var s := a.size.x / 330.0
-	var vt := fmod(t, HOW_LEN)
+	var vt := fmod(game.t, HOW_LEN)
 	var o := a.position
 	match how_page:
 		0:
@@ -1285,7 +1265,7 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	how_building(ci, "mill", mill_p, mill_a + PI / 2.0, 0.85 * s, 1.0 if grinding else 0.0)
 	# the rock: shrinks when the chunk breaks off
 	var rk := how_rock("start", "iron", 36, 77)
-	var rp := o + Vector2(236, 92) * s + Vector2(sin(t * 0.7), cos(t * 0.5)) * 3.0 * s
+	var rp := o + Vector2(236, 92) * s + Vector2(sin(game.t * 0.7), cos(game.t * 0.5)) * 3.0 * s
 	var clicks := [1.4, 2.0, 2.6]
 	var flash := 0.0
 	for ck in clicks:
@@ -1293,7 +1273,7 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 			flash = 1.0 - (vt - ck) / 0.25
 	var broke := vt > 3.0
 	rk.chunks = 2 if broke else 3
-	how_draw_rock(ci, rk, rp, 36 * s, t * 0.25, flash)
+	how_draw_rock(ci, rk, rp, 36 * s, game.t * 0.25, flash)
 	for i in clicks.size():
 		how_sparks(ci, rp + Vector2(-8, 10) * s, vt - float(clicks[i]), s)
 		if i == clicks.size() - 1 or vt < float(clicks[i + 1]):
@@ -1312,13 +1292,13 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		var mid := (rp + mill_p) * 0.5 + Vector2(30, -40) * s
 		var q := rp.lerp(mid, fly).lerp(mid.lerp(mill_p + Vector2(0, -20) * s, fly), fly)
 		var ck := how_rock("chunk", "iron", 12, 5)
-		how_draw_rock(ci, ck, q, 12 * s, t * 4.0, 0.0)
+		how_draw_rock(ci, ck, q, 12 * s, game.t * 4.0, 0.0)
 		for k in 5:
 			Prim.disc(ci, q - (mill_p - rp).normalized() * (k + 1) * 6 * s, (4.0 - k * 0.6) * s, Color(1.0, 0.8, 0.5, 0.3 - k * 0.05))
 	# ore waiting by the mill
 	if vt > 4.4 and vt < 7.4:
 		var left := 1.0 - hw(vt, 5.0, 7.4)
-		ore_icon(ci, mill_p + Vector2(-34, -8) * s, (0.6 + 0.6 * left) * s)
+		game.ore_icon(ci, mill_p + Vector2(-34, -8) * s, (0.6 + 0.6 * left) * s)
 	var mclicks := [5.2, 5.75, 6.3, 6.85]
 	for i in mclicks.size():
 		how_sparks(ci, mill_p + Vector2(10, -34) * s, vt - float(mclicks[i]), s, Color(0.7, 0.9, 1.0))
@@ -1330,16 +1310,16 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	var eb := Rect2(o + Vector2(8, 8) * s, Vector2(74, 24) * s)
 	ci.draw_rect(eb, Color(0.03, 0.03, 0.02, 0.85))
 	ci.draw_rect(eb, Color(1.0, 0.85, 0.3, 0.5 if vt < 7.4 or vt > 8.4 else 1.0), false, 1.0)
-	bolt(ci, eb.position + Vector2(12, 12) * s, 0.8 * s, Color("ffd54f"))
-	text(ci, eb.position + Vector2(24, 18) * s, str(en), int(15 * s), Color("ffe082"))
+	game.bolt(ci, eb.position + Vector2(12, 12) * s, 0.8 * s, Color("ffd54f"))
+	game.text(ci, eb.position + Vector2(24, 18) * s, str(en), int(15 * s), Color("ffe082"))
 	# the shop button lights up at the end
 	var sb := Rect2(o + Vector2(248, 228) * s, Vector2(72, 36) * s)
 	var glow_on := vt > 8.2
 	ci.draw_rect(sb, Color("ffb300").darkened(0.2 if glow_on else 0.6))
 	ci.draw_rect(Rect2(sb.position, Vector2(sb.size.x, 4 * s)), Color(1, 1, 1, 0.3))
 	if glow_on:
-		ci.draw_rect(sb.grow((2.0 + 2.0 * sin(t * 8.0)) * s), Color(1.0, 0.85, 0.3, 0.9), false, 2.0)
-	ctext(ci, sb.get_center() + Vector2(0, 5) * s, "SHOP", int(15 * s), Color.WHITE)
+		ci.draw_rect(sb.grow((2.0 + 2.0 * sin(game.t * 8.0)) * s), Color(1.0, 0.85, 0.3, 0.9), false, 2.0)
+	game.ctext(ci, sb.get_center() + Vector2(0, 5) * s, "SHOP", int(15 * s), Color.WHITE)
 	# the cursor's path: to the rock, to the mill, to the shop
 	var cur := o + Vector2(160, 190) * s
 	cur = cur.lerp(rp + Vector2(4, 6) * s, hw(vt, 0.3, 1.2))
@@ -1374,7 +1354,7 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 	# rock up in the sky that the ship mines
 	var rk := how_rock("workers", "ice", 26, 31)
 	var rp := o + Vector2(250, 70) * s
-	how_draw_rock(ci, rk, rp, 26 * s, t * 0.2, 0.0)
+	how_draw_rock(ci, rk, rp, 26 * s, game.t * 0.2, 0.0)
 	# the pilot gets into the ship and flies off
 	var pop := hw(vt, 1.4, 1.9)
 	var hp: Vector2 = h[0]
@@ -1396,11 +1376,11 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 		cargo = 1 if vt > 4.4 else 0
 		if go >= 1.0 and back <= 0.0:
 			# mining beam and bits of ice
-			ci.draw_line(ship_p + Vector2(18, -6) * s, rp + Vector2(-10, 6) * s, Color(0.5, 0.9, 1.0, 0.5 + 0.5 * sin(t * 20.0)), 3.0 * s)
+			ci.draw_line(ship_p + Vector2(18, -6) * s, rp + Vector2(-10, 6) * s, Color(0.5, 0.9, 1.0, 0.5 + 0.5 * sin(game.t * 20.0)), 3.0 * s)
 			ci.draw_line(ship_p + Vector2(18, -6) * s, rp + Vector2(-10, 6) * s, Color(1, 1, 1, 0.9), 1.0 * s)
 			how_sparks(ci, rp + Vector2(-10, 6) * s, fmod(vt, 0.45), s, Color(0.7, 0.95, 1.0))
-	Art.draw_ship(ci, Transform2D(ship_a, Vector2(1.1, 1.1) * s, 0.0, ship_p), "miner", COLORS[my_pick], t, thrust, cargo,
-		COLORS[my_pick].lerp(Color("aed581"), 0.4), vt >= 2.5, 1.0, Color("9ad7ee"))
+	Art.draw_ship(ci, Transform2D(ship_a, Vector2(1.1, 1.1) * s, 0.0, ship_p), "miner", game.COLORS[game.my_pick], game.t, thrust, cargo,
+		game.COLORS[game.my_pick].lerp(Color("aed581"), 0.4), vt >= 2.5, 1.0, Color("9ad7ee"))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# the grinder hammers at the mill; the farmer waters the crops
 	var mp: Vector2 = m[0]
@@ -1411,12 +1391,12 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 	how_portrait(ci, "farmer", fp + Vector2(0, -66) * s, s)
 	if vt > 7.6:
 		for k in 6:   # water drops
-			var ph := fposmod(t * 1.5 + k / 6.0, 1.0)
+			var ph := fposmod(game.t * 1.5 + k / 6.0, 1.0)
 			Prim.disc(ci, fp + Vector2(-20 + ph * 10, -26 + ph * 22).rotated(float(f[1])) * s, 1.8 * s, Color(0.5, 0.8, 1.0, 1.0 - ph))
 	# a ring around whoever the caption is about
 	var b := how_beat(vt, beats)
 	var focus: Vector2 = [hp + Vector2(20, -20) * s, rp, mp + Vector2(-20, -24) * s, fp + Vector2(-20, -24) * s][b]
-	ci.draw_arc(focus, (40.0 + 3.0 * sin(t * 6.0)) * s, 0, TAU, 40, Color(1.0, 0.85, 0.3, 0.8), 2.0 * s, true)
+	ci.draw_arc(focus, (40.0 + 3.0 * sin(game.t * 6.0)) * s, 0, TAU, 40, Color(1.0, 0.85, 0.3, 0.8), 2.0 * s, true)
 	# a little shop card that slides in at the start; the cursor clicks it
 	var slide := hw(vt, 0.1, 0.6) * (1.0 - hw(vt, 2.0, 2.4))
 	if slide > 0.0:
@@ -1427,12 +1407,12 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 		var bought := vt > 1.3
 		ci.draw_rect(card, Color("66bb6a") if bought else Color(1, 1, 1, 0.2), false, 1.5)
 		how_portrait(ci, "pilot", card.position + Vector2(27, 40) * s, 0.9 * s)
-		text(ci, card.position + Vector2(48, 26) * s, "Pilot", int(15 * s), Color.WHITE)
-		bolt(ci, card.position + Vector2(54, 44) * s, 0.7 * s, Color("ffd54f"))
-		text(ci, card.position + Vector2(62, 50) * s, "45", int(13 * s), Color("ffe082"))
+		game.text(ci, card.position + Vector2(48, 26) * s, "Pilot", int(15 * s), Color.WHITE)
+		game.bolt(ci, card.position + Vector2(54, 44) * s, 0.7 * s, Color("ffd54f"))
+		game.text(ci, card.position + Vector2(62, 50) * s, "45", int(13 * s), Color("ffe082"))
 		var bb := Rect2(card.position + Vector2(92, 46) * s, Vector2(40, 20) * s)
 		ci.draw_rect(bb, Color("43a047") if not bought else Color("2e7d32"))
-		ctext(ci, bb.get_center() + Vector2(0, 4) * s, "HIRED" if bought else "BUY", int(10 * s), Color.WHITE)
+		game.ctext(ci, bb.get_center() + Vector2(0, 4) * s, "HIRED" if bought else "BUY", int(10 * s), Color.WHITE)
 		var cur := (o + Vector2(200, 200) * s).lerp(bb.get_center() + Vector2(-2, 0), hw(vt, 0.5, 1.1))
 		draw_menu_cursor(ci, cur, s, vt > 1.2 and vt < 1.35)
 	how_frame(ci, a, s, vt, beats[b][1], b + 1, beats.size())
@@ -1444,7 +1424,7 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		[4.6, "Every hit dents and cracks the planet."], [5.6, "Shields soak up shots coming at you."], [7.6, "Repair with R when nobody is shooting."]]
 	var yp := o + Vector2(96, 196) * s
 	var yr := 54.0 * s
-	var ep := o + Vector2(238, 98) * s + Vector2(0, sin(t * 0.6) * 3.0) * s
+	var ep := o + Vector2(238, 98) * s + Vector2(0, sin(game.t * 0.6) * 3.0) * s
 	var er := 46.0 * s
 	var light := Vector2(-0.3, -1).normalized()
 	var landed := 0
@@ -1467,11 +1447,11 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	for sh_t in shots:
 		if vt > sh_t and vt < sh_t + 0.25:
 			recoil = 1.0 - (vt - sh_t) / 0.25
-	var gun := {"anim": t, "aim": aim.angle() - gun_a, "recoil": recoil, "cd": 0.0, "slot": 1}
-	cur_dark = 0.0
+	var gun := {"anim": game.t, "aim": aim.angle() - gun_a, "recoil": recoil, "cd": 0.0, "slot": 1}
+	game.cur_dark = 0.0
 	ci.draw_set_transform(base, gun_a + PI / 2.0, Vector2(0.8, 0.8) * s)
-	draw_building_shape(ci, "cannon", gun, COLORS[my_pick])
-	building_extras(ci, "cannon", gun, COLORS[my_pick])
+	game.draw_building_shape(ci, "cannon", gun, game.COLORS[game.my_pick])
+	game.building_extras(ci, "cannon", gun, game.COLORS[game.my_pick])
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var muzzle := base + aim * 34 * s
 	# shots fly across; each one that lands leaves a dent and a crack
@@ -1490,32 +1470,32 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		var ang := (-aim).angle() + (k - 1) * 0.45
 		var dp := ep + Vector2.from_angle(ang) * er * 0.8
 		ci.draw_circle(dp, 4.5 * s, Color(0.12, 0.04, 0.02, 0.55))
-		ci.draw_circle(dp, 2.5 * s, Color(1.0, 0.55, 0.2, 0.55 + 0.35 * sin(t * 6.0 + k)))
+		ci.draw_circle(dp, 2.5 * s, Color(1.0, 0.55, 0.2, 0.55 + 0.35 * sin(game.t * 6.0 + k)))
 	# enemy health bar over it
 	var ehp := 1.0 - hits * 0.15
 	var eb := Rect2(ep + Vector2(-40, -er / s - 22) * s, Vector2(80, 7) * s)
 	ci.draw_rect(eb.grow(1.0), Color(0, 0, 0, 0.8))
-	ci.draw_rect(Rect2(eb.position, Vector2(eb.size.x * ehp, eb.size.y)), hp_col(ehp))
+	ci.draw_rect(Rect2(eb.position, Vector2(eb.size.x * ehp, eb.size.y)), game.hp_col(ehp))
 	# the target lock: brackets close in after the click
 	var lock := hw(vt, 0.9, 1.4)
 	if lock > 0.0:
 		var rr := er * (1.9 - 0.6 * lock)
 		for k in 4:
-			var cang := PI * 0.25 + k * PI * 0.5 + t * 0.5
+			var cang := PI * 0.25 + k * PI * 0.5 + game.t * 0.5
 			var cp := ep + Vector2.from_angle(cang) * rr
 			ci.draw_line(cp, cp + Vector2.from_angle(cang + PI * 0.75) * 12 * s, Color(1.0, 0.3, 0.25, lock), 2.5 * s)
 			ci.draw_line(cp, cp + Vector2.from_angle(cang - PI * 0.75) * 12 * s, Color(1.0, 0.3, 0.25, lock), 2.5 * s)
 		if vt < 4.6:
-			ctext(ci, ep + Vector2(0, er / s + 20) * s, "TARGET LOCKED", int(11 * s), Color(1.0, 0.4, 0.35, lock))
+			game.ctext(ci, ep + Vector2(0, er / s + 20) * s, "TARGET LOCKED", int(11 * s), Color(1.0, 0.4, 0.35, lock))
 	# the enemy shoots back; your shield bubble catches it
 	var back := (vt - 5.8) / 0.6
 	var shield_on := vt > 5.6 and vt < 7.6
 	if shield_on:
-		var sa := 0.35 + 0.15 * sin(t * 5.0)
+		var sa := 0.35 + 0.15 * sin(game.t * 5.0)
 		Prim.disc(ci, yp, yr * 1.28, Color(0.3, 0.8, 1.0, 0.08))
 		ci.draw_arc(yp, yr * 1.28, 0, TAU, 60, Color(0.5, 0.9, 1.0, sa + 0.4), 2.0 * s, true)
 		for k in 10:   # hex shimmer
-			var hp2 := yp + Vector2.from_angle(k * TAU / 10.0 + t * 0.3) * yr * 1.15
+			var hp2 := yp + Vector2.from_angle(k * TAU / 10.0 + game.t * 0.3) * yr * 1.15
 			ci.draw_arc(hp2, 9 * s, 0, TAU, 6, Color(0.6, 0.95, 1.0, 0.2), 1.0)
 	if back > 0.0 and back < 1.0:
 		var q2 := ep.lerp(yp + (ep - yp).normalized() * yr * 1.28, back)
@@ -1528,18 +1508,18 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	var yb := Rect2(yp + Vector2(-44, -yr / s - 30) * s, Vector2(88, 7) * s)
 	if vt > 7.6:
 		ci.draw_rect(yb.grow(1.0), Color(0, 0, 0, 0.8))
-		ci.draw_rect(Rect2(yb.position, Vector2(yb.size.x * yhp, yb.size.y)), hp_col(yhp))
+		ci.draw_rect(Rect2(yb.position, Vector2(yb.size.x * yhp, yb.size.y)), game.hp_col(yhp))
 		var wr := yp + Vector2(0, -8) * s
-		ci.draw_set_transform(wr, sin(t * 8.0) * 0.5, Vector2(s, s))
+		ci.draw_set_transform(wr, sin(game.t * 8.0) * 0.5, Vector2(s, s))
 		ci.draw_rect(Rect2(-3, -2, 6, 22), Color("b0bec5"))
 		ci.draw_arc(Vector2(0, -6), 8.0, PI * 0.15, PI * 1.85, 12, Color("b0bec5"), 5.0)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		how_pop(ci, yp + Vector2(0, -30) * s, "+ repair", fmod(vt - 7.8, 1.0), Color("a5d6a7"), s)
 	# key caps for this step
 	var keys_y := o.y + 24 * s
-	how_key(ci, Vector2(o.x + 24 * s, keys_y), key_name("target"), vt > 0.9 and vt < 1.3, s)
-	how_key(ci, Vector2(o.x + 56 * s, keys_y), key_name("fire"), shots.any(func(x): return vt > x - 0.05 and vt < x + 0.15), s)
-	how_key(ci, Vector2(o.x + 88 * s, keys_y), key_name("repair"), vt > 7.8 and vt < 8.2, s)
+	how_key(ci, Vector2(o.x + 24 * s, keys_y), game.key_name("target"), vt > 0.9 and vt < 1.3, s)
+	how_key(ci, Vector2(o.x + 56 * s, keys_y), game.key_name("fire"), shots.any(func(x): return vt > x - 0.05 and vt < x + 0.15), s)
+	how_key(ci, Vector2(o.x + 88 * s, keys_y), game.key_name("repair"), vt > 7.8 and vt < 8.2, s)
 	var cur := (o + Vector2(170, 200) * s).lerp(ep + Vector2(8, 10) * s, hw(vt, 0.2, 0.9))
 	if vt < 1.6:
 		draw_menu_cursor(ci, cur, s, vt > 0.85 and vt < 1.0)
@@ -1567,11 +1547,11 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 	var keep_size: float = mn_sat.size
 	mn_sat.pos = sp
 	mn_sat.size = 1.1 * s
-	Art.draw_satellite(ci, mn_sat, Vector2(-1, -0.4).normalized(), t)
+	Art.draw_satellite(ci, mn_sat, Vector2(-1, -0.4).normalized(), game.t)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	mn_sat.pos = keep_pos
 	mn_sat.size = keep_size
-	var ping := fposmod(t * 0.8, 1.0)
+	var ping := fposmod(game.t * 0.8, 1.0)
 	ci.draw_arc(sp, (30 + ping * 40) * s, 0, TAU, 40, Color(1.0, 0.85, 0.3, (1.0 - ping) * 0.5), 1.5, true)
 	# the ship: out, searching, back
 	var home := pc + Vector2.from_angle(pad_a) * (pr + 26 * s)
@@ -1582,36 +1562,36 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 		var ship_p := home.lerp(at, go).lerp(home, back)
 		var ang := (at - home).angle() + (PI if back > 0.0 else 0.0)
 		if go >= 1.0 and back <= 0.0:
-			Prim.fill(ci, PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(t * 6.0)))
+			Prim.fill(ci, PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(game.t * 6.0)))
 			var br := Rect2(sp + Vector2(-34, -52) * s, Vector2(68, 7) * s)
 			ci.draw_rect(br, Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(br.position, Vector2(br.size.x * hw(vt, 5.5, 7.6), br.size.y)), Color("ef5350"))
-		Art.draw_ship(ci, Transform2D(ang, Vector2(1.1, 1.1) * s, 0.0, ship_p), "scout", COLORS[my_pick], t, 1.0 if go < 1.0 or back > 0.0 else 0.1, 0,
-			COLORS[my_pick].lerp(Color("aed581"), 0.4), true, 1.0, Color.GRAY)
+		Art.draw_ship(ci, Transform2D(ang, Vector2(1.1, 1.1) * s, 0.0, ship_p), "scout", game.COLORS[game.my_pick], game.t, 1.0 if go < 1.0 or back > 0.0 else 0.1, 0,
+			game.COLORS[game.my_pick].lerp(Color("aed581"), 0.4), true, 1.0, Color.GRAY)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# loot pops out when it is home
 	var loot := ["gold", "crystal", "alloy"]
 	for i in loot.size():
 		var age := vt - 9.0 - i * 0.12
 		if age > 0.0:
-			mat_icon(ci, home + Vector2(-12 + i * 26, -14 - minf(age, 0.5) * 50) * s, 1.4 * s, loot[i])
+			game.mat_icon(ci, home + Vector2(-12 + i * 26, -14 - minf(age, 0.5) * 50) * s, 1.4 * s, loot[i])
 	# its tag, and the window with the SEND button
-	var md: Dictionary = EXPLORE_MODES[2]
+	var md: Dictionary = game.EXPLORE_MODES[2]
 	var col: Color = md["col"]
 	var tag := Rect2(sp + Vector2(-20, 46) * s, Vector2(48, 15) * s)
 	ci.draw_rect(tag, col.darkened(0.45))
 	ci.draw_rect(tag, col, false, 1.5)
-	ctext(ci, tag.get_center() + Vector2(0, 4) * s, "HARD", int(10 * s), Color.WHITE)
+	game.ctext(ci, tag.get_center() + Vector2(0, 4) * s, "HARD", int(10 * s), Color.WHITE)
 	var slide := hw(vt, 1.4, 1.9) * (1.0 - hw(vt, 3.7, 4.0))
 	var cr := Rect2(o + Vector2(80, 126 + (1.0 - slide) * 30) * s, Vector2(150, 84) * s)
 	var pick := cr.position + Vector2(75, 64) * s
 	if slide > 0.0:
 		ci.draw_rect(cr, Color(0.06, 0.08, 0.14, slide))
 		ci.draw_rect(Rect2(cr.position, Vector2(cr.size.x, 3 * s)), Color(col, slide))
-		ctext(ci, cr.position + Vector2(75, 22) * s, "HARD SATELLITE", int(13 * s), Color(col.lightened(0.25), slide))
-		ctext(ci, cr.position + Vector2(75, 40) * s, "Search takes " + mmss(md["time"]), int(10 * s), Color(1, 1, 1, 0.8 * slide))
+		game.ctext(ci, cr.position + Vector2(75, 22) * s, "HARD SATELLITE", int(13 * s), Color(col.lightened(0.25), slide))
+		game.ctext(ci, cr.position + Vector2(75, 40) * s, "Search takes " + game.mmss(md["time"]), int(10 * s), Color(1, 1, 1, 0.8 * slide))
 		ci.draw_rect(Rect2(cr.position + Vector2(35, 52) * s, Vector2(80, 24) * s), Color(col.lightened(0.15) if vt > 3.05 else col.darkened(0.25), slide))
-		ctext(ci, cr.position + Vector2(75, 69) * s, "SEND", int(12 * s), Color(1, 1, 1, slide))
+		game.ctext(ci, cr.position + Vector2(75, 69) * s, "SEND", int(12 * s), Color(1, 1, 1, slide))
 	var cur := (o + Vector2(150, 230) * s).lerp(sp + Vector2(4, 4) * s, hw(vt, 0.3, 1.0)).lerp(pick, hw(vt, 2.0, 2.9))
 	if vt < 3.9:
 		draw_menu_cursor(ci, cur, s, (vt > 1.15 and vt < 1.35) or (vt > 3.05 and vt < 3.25))
@@ -1652,18 +1632,18 @@ func menu_opt_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color
 				var off: float = 0.0 if (on or k == 0) else 6.0
 				for i in 17:
 					var xx := -16.0 + i * 2.0
-					pts.append(c + Vector2(xx, -6 + k * 12 + sin(xx * 0.4 + t * 3.0 + off) * 4.0) * u)
+					pts.append(c + Vector2(xx, -6 + k * 12 + sin(xx * 0.4 + game.t * 3.0 + off) * 4.0) * u)
 				ci.draw_polyline(pts, col, 2.0 * u, true)
 		"o_fps":    # a little speed gauge
 			ci.draw_arc(c + Vector2(0, 6) * u, 16 * u, PI, TAU, 20, col, 2.5 * u, true)
 			for i in 5:
 				var a := PI + i * PI / 4.0
 				ci.draw_line(c + Vector2(0, 6) * u + Vector2.from_angle(a) * 12 * u, c + Vector2(0, 6) * u + Vector2.from_angle(a) * 16 * u, col, 1.5 * u)
-			var na := PI + PI * (0.75 + 0.15 * sin(t * 2.0) if on else 0.25)
+			var na := PI + PI * (0.75 + 0.15 * sin(game.t * 2.0) if on else 0.25)
 			ci.draw_line(c + Vector2(0, 6) * u, c + Vector2(0, 6) * u + Vector2.from_angle(na) * 13 * u, Color(1.0, 0.4, 0.3, col.a), 2.5 * u)
 			Prim.disc(ci, c + Vector2(0, 6) * u, 3 * u, col)
 		"o_shake":  # a camera that wobbles
-			var wob := Vector2(sin(t * 30.0), cos(t * 27.0)) * 2.0 * u if on else Vector2.ZERO
+			var wob := Vector2(sin(game.t * 30.0), cos(game.t * 27.0)) * 2.0 * u if on else Vector2.ZERO
 			var cc := c + wob
 			ci.draw_rect(Rect2(cc - Vector2(15, 9) * u, Vector2(30, 20) * u), col)
 			ci.draw_rect(Rect2(cc + Vector2(-8, -13) * u, Vector2(10, 5) * u), col)
@@ -1676,27 +1656,27 @@ func menu_opt_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color
 
 ## The little monitor on the settings page.
 func draw_settings_preview(ci: CanvasItem, pv: Rect2, u: float, fade: float) -> void:
-	var bezel := 4.0 * u if opt_fullscreen else 12.0 * u
+	var bezel := 4.0 * u if game.opt_fullscreen else 12.0 * u
 	ci.draw_rect(pv.grow(bezel), Color(0.16, 0.18, 0.23, fade))
 	ci.draw_rect(pv.grow(bezel), Color(0.5, 0.6, 0.75, 0.4 * fade), false, 1.5 * u)
 	Prim.disc(ci, Vector2(pv.get_center().x, pv.end.y + bezel * 0.5), 1.8 * u, Color(0.3, 1.0, 0.4, fade))
 	ci.draw_rect(pv, Color(0.01, 0.015, 0.04, fade))
 	# every few seconds a laser hits a planet; with screen shake on, the picture jumps
-	var cyc := fmod(t, 3.0)
+	var cyc := fmod(game.t, 3.0)
 	var hit := cyc > 1.0 and cyc < 1.4
 	var jolt := Vector2.ZERO
-	if opt_shake and hit:
-		jolt = Vector2(sin(t * 70.0), cos(t * 63.0)) * 5.0 * u * (1.4 - cyc) / 0.4
+	if game.opt_shake and hit:
+		jolt = Vector2(sin(game.t * 70.0), cos(game.t * 63.0)) * 5.0 * u * (1.4 - cyc) / 0.4
 	var o := pv.position + jolt
 	for i in 40:
-		var sp := o + Vector2(fposmod(i * 0.37 * pv.size.x + t * 8.0 * (1 + i % 3), pv.size.x), fposmod(i * 0.61, 1.0) * pv.size.y)
+		var sp := o + Vector2(fposmod(i * 0.37 * pv.size.x + game.t * 8.0 * (1 + i % 3), pv.size.x), fposmod(i * 0.61, 1.0) * pv.size.y)
 		if pv.has_point(sp):
 			ci.draw_rect(Rect2(sp, Vector2(1.5, 1.5) * u), Color(0.85, 0.9, 1.0, (0.3 + 0.5 * fposmod(i * 0.29, 1.0)) * fade))
 	var p1 := o + Vector2(70, 150) * u
 	var p2 := o + Vector2(240, 70) * u
-	draw_menu_ball(ci, p1, 30 * u, COLORS[my_pick], Vector2(0.7, -0.7))
+	draw_menu_ball(ci, p1, 30 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7))
 	draw_menu_ball(ci, p2, 22 * u, Color("ef5350"), Vector2(-0.7, 0.7))
-	var ma := t * 1.2
+	var ma := game.t * 1.2
 	Prim.disc(ci, p1 + Vector2(cos(ma) * 46, sin(ma) * 18) * u, 5 * u, Color(0.75, 0.78, 0.82, fade))
 	if cyc < 1.0:
 		var a0 := p1 + (p2 - p1).normalized() * 32 * u
@@ -1705,79 +1685,79 @@ func draw_settings_preview(ci: CanvasItem, pv: Rect2, u: float, fade: float) -> 
 	elif hit:
 		Art.glow(ci, p2 - (p2 - p1).normalized() * 20 * u, (14.0 - (cyc - 1.0) * 25.0) * u, Color(1.0, 0.7, 0.3, 0.9 * fade))
 	# with V-Sync off, a tear line rolls down the picture
-	if not opt_vsync:
-		var ty := pv.position.y + fposmod(t * 0.7, 1.0) * pv.size.y
+	if not game.opt_vsync:
+		var ty := pv.position.y + fposmod(game.t * 0.7, 1.0) * pv.size.y
 		ci.draw_rect(Rect2(pv.position.x, ty, pv.size.x, 18 * u), Color(0.01, 0.015, 0.04, 0.85 * fade))
 		ci.draw_line(Vector2(pv.position.x, ty), Vector2(pv.end.x, ty), Color(0.8, 0.9, 1.0, 0.5 * fade), 1.0)
-	if opt_fps:
+	if game.opt_fps:
 		ci.draw_rect(Rect2(pv.end.x - 62 * u, pv.position.y + 6 * u, 56 * u, 20 * u), Color(0, 0, 0, 0.6 * fade))
-		text(ci, Vector2(pv.end.x - 58 * u, pv.position.y + 21 * u), "%d FPS" % Engine.get_frames_per_second(), int(12 * u), Color(0.6, 1.0, 0.6, fade))
+		game.text(ci, Vector2(pv.end.x - 58 * u, pv.position.y + 21 * u), "%d FPS" % Engine.get_frames_per_second(), int(12 * u), Color(0.6, 1.0, 0.6, fade))
 	# glass reflection
 	Prim.fill(ci, PackedVector2Array([pv.position, pv.position + Vector2(pv.size.x * 0.35, 0), pv.position + Vector2(pv.size.x * 0.15, pv.size.y), pv.position + Vector2(0, pv.size.y)]), Color(1, 1, 1, 0.03 * fade))
 
 
 func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
 	var r := menu_page_panel(ci, size, u, fade, "RECORDS", 960.0, 580.0)
-	var played := int(records["played"])
-	var wins := int(records["wins"])
+	var played := int(game.records["played"])
+	var wins := int(game.records["wins"])
 	var rate := float(wins) / maxf(1.0, played)
 	# win rate ring
 	var rc := r.position + Vector2(118 * u, 170 * u)
 	var rr := 66.0 * u
 	ci.draw_arc(rc, rr, 0, TAU, 64, Color(0.15, 0.18, 0.26, fade), 14 * u, true)
-	var shown := rate * clampf((t - menu_t) / 1.2, 0.0, 1.0)
+	var shown := rate * clampf((game.t - menu_t) / 1.2, 0.0, 1.0)
 	if shown > 0.0:
 		ci.draw_arc(rc, rr, -PI / 2.0, -PI / 2.0 + TAU * shown, 64, Color("66bb6a").lerp(Color("ffca28"), 1.0 - shown), 14 * u, true)
 		Art.glow(ci, rc + Vector2.from_angle(-PI / 2.0 + TAU * shown) * rr, 6 * u, Color(1.0, 0.95, 0.6, 0.7 * fade))
 	for k in 24:
 		var a := k * TAU / 24.0
 		ci.draw_line(rc + Vector2.from_angle(a) * (rr + 11 * u), rc + Vector2.from_angle(a) * (rr + 15 * u), Color(1, 1, 1, 0.15 * fade), 1.0)
-	ctext(ci, rc + Vector2(0, 8 * u), "%d%%" % int(round(rate * 100.0)), int(32 * u), Color(1, 1, 1, fade))
-	ctext(ci, rc + Vector2(0, 30 * u), "win rate", int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
-	ctext(ci, rc + Vector2(0, rr + 42 * u), "%d wins in %d matches" % [wins, played], int(13 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
+	game.ctext(ci, rc + Vector2(0, 8 * u), "%d%%" % int(round(rate * 100.0)), int(32 * u), Color(1, 1, 1, fade))
+	game.ctext(ci, rc + Vector2(0, 30 * u), "win rate", int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
+	game.ctext(ci, rc + Vector2(0, rr + 42 * u), "%d wins in %d matches" % [wins, played], int(13 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
 	# stat cards
 	var cards := [["Matches", str(played), Color("90caf9"), "matches"],
 		["Wins", str(wins), Color("a5d6a7"), "wins"],
-		["Planets destroyed", str(int(records["kills"])), Color("ef9a9a"), "kills"],
-		["Most in one match", str(int(records["best_kills"])), Color("ffcc80"), "best"],
-		["Satellites looted", str(int(records["sats"])), Color("80deea"), "sats"],
-		["Longest survival", "%d min" % int(float(records["best_min"])), Color("ce93d8"), "time"]]
+		["Planets destroyed", str(int(game.records["kills"])), Color("ef9a9a"), "kills"],
+		["Most in one match", str(int(game.records["best_kills"])), Color("ffcc80"), "best"],
+		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"],
+		["Longest survival", "%d min" % int(float(game.records["best_min"])), Color("ce93d8"), "time"]]
 	var gx := r.position.x + 250 * u
 	var cwid := (r.end.x - 28 * u - gx - 24 * u) / 3.0
 	for i in cards.size():
 		var cr := Rect2(gx + (i % 3) * (cwid + 12 * u), r.position.y + 84 * u + int(i / 3) * 104 * u, cwid, 92 * u)
 		var acc: Color = cards[i][2]
-		var hov := cr.has_point(mouse)
+		var hov := cr.has_point(game.mouse)
 		ci.draw_rect(Rect2(cr.position + Vector2(3, 4) * u, cr.size), Color(0, 0, 0, 0.35 * fade))
 		ci.draw_rect(cr, Color(0.06, 0.08, 0.14, 0.92 * fade) if not hov else Color(0.09, 0.12, 0.2, 0.95 * fade))
 		ci.draw_rect(Rect2(cr.position, Vector2(cr.size.x, 3 * u)), Color(acc, 0.8 * fade))
-		var sh := cr.position.x + fposmod(t * 0.3 + i * 0.17, 1.0) * cr.size.x
+		var sh := cr.position.x + fposmod(game.t * 0.3 + i * 0.17, 1.0) * cr.size.x
 		ci.draw_line(Vector2(sh, cr.position.y + 1.5 * u), Vector2(minf(sh + 30 * u, cr.end.x), cr.position.y + 1.5 * u), Color(1, 1, 1, 0.6 * fade), 3 * u)
 		ci.draw_rect(cr, Color(acc, (0.5 if hov else 0.15) * fade), false, 1.0)
 		record_icon(ci, cards[i][3], cr.end - Vector2(30, 56) * u, u, Color(acc, 0.85 * fade))
-		text(ci, cr.position + Vector2(16 * u, 30 * u), cards[i][0], int(14 * u), Color(1, 1, 1, 0.6 * fade))
-		text(ci, cr.position + Vector2(18 * u, 72 * u), cards[i][1], int(32 * u), Color(0, 0, 0, 0.5 * fade))
-		text(ci, cr.position + Vector2(16 * u, 70 * u), cards[i][1], int(32 * u), Color(acc, fade))
+		game.text(ci, cr.position + Vector2(16 * u, 30 * u), cards[i][0], int(14 * u), Color(1, 1, 1, 0.6 * fade))
+		game.text(ci, cr.position + Vector2(18 * u, 72 * u), cards[i][1], int(32 * u), Color(0, 0, 0, 0.5 * fade))
+		game.text(ci, cr.position + Vector2(16 * u, 70 * u), cards[i][1], int(32 * u), Color(acc, fade))
 	# match history table
 	var tx := r.position.x + 28 * u
 	var ty := r.position.y + 318 * u
 	var tw := r.size.x - 56 * u
-	text(ci, Vector2(tx, ty), "LAST MATCHES", int(15 * u), Color(1.0, 0.85, 0.35, fade))
+	game.text(ci, Vector2(tx, ty), "LAST MATCHES", int(15 * u), Color(1.0, 0.85, 0.35, fade))
 	ty += 14 * u
 	var cols := [["Date", 0.0], ["Result", 0.14], ["Planet", 0.29], ["Players", 0.45], ["Bots", 0.56], ["Kills", 0.69], ["Time", 0.8]]
 	ci.draw_rect(Rect2(tx, ty, tw, 28 * u), Color(0.12, 0.16, 0.28, 0.9 * fade))
 	for c in cols:
-		text(ci, Vector2(tx + 12 * u + tw * float(c[1]), ty + 19 * u), c[0], int(12 * u), Color(0.75, 0.85, 1.0, 0.8 * fade))
+		game.text(ci, Vector2(tx + 12 * u + tw * float(c[1]), ty + 19 * u), c[0], int(12 * u), Color(0.75, 0.85, 1.0, 0.8 * fade))
 	ty += 30 * u
-	var last: Array = records["last"]
+	var last: Array = game.records["last"]
 	if last.is_empty():
 		var box := Rect2(tx, ty, tw, 150 * u)
 		ci.draw_rect(box, Color(0.04, 0.05, 0.1, 0.7 * fade))
-		var al := box.position + Vector2(90 * u, 120 * u + sin(t * 1.5) * 6 * u)
-		Art.draw_alien(ci, Transform2D(sin(t * 0.8) * 0.15, Vector2(4.0, 4.0) * u, 0.0, al), "pilot", COLORS[my_pick].lerp(Color("aed581"), 0.4), t, false, fmod(t, 3.5) < 0.12, sin(t * 0.6), false, 1.0)
+		var al := box.position + Vector2(90 * u, 120 * u + sin(game.t * 1.5) * 6 * u)
+		Art.draw_alien(ci, Transform2D(sin(game.t * 0.8) * 0.15, Vector2(4.0, 4.0) * u, 0.0, al), "pilot", game.COLORS[game.my_pick].lerp(Color("aed581"), 0.4), game.t, false, fmod(game.t, 3.5) < 0.12, sin(game.t * 0.6), false, 1.0)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		text(ci, box.position + Vector2(170 * u, 62 * u), "No matches yet.", int(20 * u), Color(1, 1, 1, 0.85 * fade))
-		text(ci, box.position + Vector2(170 * u, 88 * u), "Your pilot is waiting. Play a match and your results show up here.", int(14 * u), Color(0.8, 0.86, 1.0, 0.65 * fade))
+		game.text(ci, box.position + Vector2(170 * u, 62 * u), "No matches yet.", int(20 * u), Color(1, 1, 1, 0.85 * fade))
+		game.text(ci, box.position + Vector2(170 * u, 88 * u), "Your pilot is waiting. Play a match and your results show up here.", int(14 * u), Color(0.8, 0.86, 1.0, 0.65 * fade))
 		var pb := Rect2(box.end.x - 200 * u, box.position.y + 92 * u, 180 * u, 42 * u)
 		menu_button(ci, pb, "PLAY NOW", "", "m_play", false, Color("66bb6a"), u, fade)
 		return
@@ -1791,22 +1771,22 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		var alive: bool = m["alive"]
 		var res := "WON" if won else ("SURVIVED" if alive else "DESTROYED")
 		var rcol := Color("66bb6a") if won else (Color("fdd835") if alive else Color("ef5350"))
-		text(ci, Vector2(tx + 12 * u, ty + 18 * u), str(m["date"]), int(13 * u), Color(1, 1, 1, 0.55 * fade))
+		game.text(ci, Vector2(tx + 12 * u, ty + 18 * u), str(m["date"]), int(13 * u), Color(1, 1, 1, 0.55 * fade))
 		var bx := tx + 12 * u + tw * 0.14
-		var bwid := font.get_string_size(res, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11 * u)).x + 18 * u
+		var bwid := game.font.get_string_size(res, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11 * u)).x + 18 * u
 		pill(ci, Rect2(bx, ty + 4 * u, bwid, 18 * u), Color(rcol, 0.85 * fade))
-		text(ci, Vector2(bx + 9 * u, ty + 17 * u), res, int(11 * u), Color(0, 0, 0, 0.85 * fade))
-		var pcol: Color = COLORS[NAMES.find(str(m["name"]))] if NAMES.has(str(m["name"])) else Color.WHITE
+		game.text(ci, Vector2(bx + 9 * u, ty + 17 * u), res, int(11 * u), Color(0, 0, 0, 0.85 * fade))
+		var pcol: Color = game.COLORS[game.NAMES.find(str(m["name"]))] if game.NAMES.has(str(m["name"])) else Color.WHITE
 		Prim.disc(ci, Vector2(tx + 20 * u + tw * 0.29, ty + 13 * u), 6 * u, Color(pcol, fade))
-		text(ci, Vector2(tx + 32 * u + tw * 0.29, ty + 18 * u), str(m["name"]), int(13 * u), Color(pcol.lightened(0.3), fade))
-		text(ci, Vector2(tx + 12 * u + tw * 0.45, ty + 18 * u), str(int(m["players"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
-		text(ci, Vector2(tx + 12 * u + tw * 0.56, ty + 18 * u), DIFFS[int(m["diff"])], int(13 * u), Color(1, 1, 1, 0.85 * fade))
+		game.text(ci, Vector2(tx + 32 * u + tw * 0.29, ty + 18 * u), str(m["name"]), int(13 * u), Color(pcol.lightened(0.3), fade))
+		game.text(ci, Vector2(tx + 12 * u + tw * 0.45, ty + 18 * u), str(int(m["players"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
+		game.text(ci, Vector2(tx + 12 * u + tw * 0.56, ty + 18 * u), game.DIFFS[int(m["diff"])], int(13 * u), Color(1, 1, 1, 0.85 * fade))
 		var kills := int(m["kills"])
 		for k in mini(kills, 6):
 			Prim.disc(ci, Vector2(tx + 18 * u + tw * 0.69 + k * 11 * u, ty + 13 * u), 4 * u, Color(1.0, 0.5, 0.4, fade))
 		if kills == 0:
-			text(ci, Vector2(tx + 12 * u + tw * 0.69, ty + 18 * u), "-", int(13 * u), Color(1, 1, 1, 0.5 * fade))
-		text(ci, Vector2(tx + 12 * u + tw * 0.8, ty + 18 * u), "%d min" % int(float(m["min"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
+			game.text(ci, Vector2(tx + 12 * u + tw * 0.69, ty + 18 * u), "-", int(13 * u), Color(1, 1, 1, 0.5 * fade))
+		game.text(ci, Vector2(tx + 12 * u + tw * 0.8, ty + 18 * u), "%d min" % int(float(m["min"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
 		ty += 28 * u
 		row += 1
 
@@ -1839,10 +1819,10 @@ func record_icon(ci: CanvasItem, kind: String, c: Vector2, u: float, col: Color)
 			ci.draw_arc(c + Vector2(0, -7) * u, 5 * u, PI * 0.2, PI * 0.8, 8, col, 1.5 * u)
 		"time":      # a clock
 			ci.draw_arc(c, 10 * u, 0, TAU, 24, col, 2.0 * u, true)
-			ci.draw_line(c, c + Vector2.from_angle(t * 0.5) * 7 * u, col, 2.0 * u)
-			ci.draw_line(c, c + Vector2.from_angle(t * 3.0) * 8.5 * u, col, 1.2 * u)
+			ci.draw_line(c, c + Vector2.from_angle(game.t * 0.5) * 7 * u, col, 2.0 * u)
+			ci.draw_line(c, c + Vector2.from_angle(game.t * 3.0) * 8.5 * u, col, 1.2 * u)
 
 
-## Pages that live in draw_online.gd (servers, lobby, account, settings).
+## Pages that live in menu_pages.gd (servers, lobby, account, settings).
 func draw_menu_extra(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
 	draw_menu_main(ci, size, u, fade)

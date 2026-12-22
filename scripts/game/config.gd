@@ -472,11 +472,6 @@ const SETTINGS_FILE := "user://settings.cfg"
 const RECORDS_FILE := "user://records.cfg"
 var difficulty: int = 1
 var my_pick: int = 0           # which planet (name and color) you play as
-var menu_page: String = "main" # main, servers, lobby, play (offline), how, settings, records, account
-var menu_t: float = 0.0        # when the current menu page opened (for fades)
-var menu_sel: int = 0          # keyboard selection on the main page
-var how_page: int = 0
-var how_seen: int = 0           # the furthest how-to-play page a new player has reached
 var tut_done: bool = true       # false until a new player has gone through every how-to-play page
 var opt_fullscreen: bool = false
 var opt_vsync: bool = true
@@ -686,3 +681,10 @@ func sel_sat() -> Satellite:
 ## How many satellites drift around: more when there are more planets to share them.
 func sat_count() -> int:
 	return 4 + int(planets.size() * 1.5)
+
+
+var sound: Node = null            # scripts/audio/sound.gd, made in main.gd
+
+func apply_volumes() -> void:
+	if sound != null:
+		sound.set_volumes(vol_master, vol_music, vol_sfx)

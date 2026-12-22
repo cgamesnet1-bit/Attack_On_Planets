@@ -1303,6 +1303,7 @@ func draw_range(ci: CanvasItem) -> void:
 const SMALL_SAT_PX := [100000.0, 130.0, 90.0]    # narrower than this on the screen = the simple shape (Low, Medium, High)
 const SMALL_SHIP_PX := [100000.0, 40.0, 26.0]
 var small_meshes: Dictionary = {}
+var small_meshes_old: Dictionary = {}   # still used by what is on screen just after a clean-out
 
 
 func paint_satellite(ci: CanvasItem, s: Satellite, sun_dir: Vector2, up_rot: float, zoom: float) -> void:
@@ -1377,7 +1378,8 @@ func paint_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color, at: f
 	var key := "%s|%s|%.1f|%s" % [kind, col.to_html(), shade, cargo_col.to_html() if cargo_n > 0 else ""]
 	if not small_meshes.has(key):
 		if small_meshes.size() > 300:
-			small_meshes.clear()
+			small_meshes_old = small_meshes
+			small_meshes = {}
 		build_small_ship(kind, col, pilot, shade, cargo_n > 0, cargo_col)
 		small_meshes[key] = mb_take()
 	ci.draw_mesh(small_meshes[key], null, xf)

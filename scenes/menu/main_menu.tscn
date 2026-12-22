@@ -1,0 +1,44 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/menu/main_menu.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/menu/menu_view.gd" id="2"]
+[ext_resource type="Shader" path="res://shaders/sun.gdshader" id="3"]
+
+[sub_resource type="ShaderMaterial" id="sun"]
+shader = ExtResource("3")
+shader_parameter/core = 0.3
+
+[node name="MainMenu" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1")
+
+[node name="Sun" type="ColorRect" parent="."]
+visible = false
+material = SubResource("sun")
+mouse_filter = 2
+
+[node name="Worlds" type="Node2D" parent="."]
+
+[node name="BehindSun" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
+z_index = -1
+script = ExtResource("2")
+role = "menu_back"
+menu = NodePath("..")
+
+[node name="Pages" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
+script = ExtResource("2")
+menu = NodePath("..")
+
+[node name="TutorialClip" type="Control" parent="."]
+visible = false
+clip_contents = true
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+
+[node name="Space" type="Node2D" parent="TutorialClip"]
+
+[node name="TutorialFront" type="Node2D" parent="." node_paths=PackedStringArray("menu")]
+script = ExtResource("2")
+role = "how"
+menu = NodePath("..")

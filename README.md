@@ -189,7 +189,9 @@ constants at the top of `scripts/game/config.gd`.
 
 ## How the code is organized
 ```
-scenes/main.tscn            the only scene (one node running scripts/main.gd)
+scenes/
+  main.tscn                 the game (scripts/main.gd), with the menu scene inside it
+  menu/main_menu.tscn       the main menu: the sun, the planets, the pages and the tutorial clips
 shaders/                    space background, sun and planet shaders
 scripts/
   main.gd                   startup, test flags, keyboard and mouse input
@@ -211,8 +213,11 @@ scripts/
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
     draw_shop.gd            the shop button and the shop panel
     draw_hud.gd             stats, minimap, lane and target panels, results
-    draw_menu.gd            the main menu, practice match, how to play, records
-    draw_online.gd          server list, lobby, account and settings pages
+  menu/                     the main menu (it only reaches the match through `game`)
+    menu_scene.gd           the space scene, main buttons, practice match, how to play, records
+    menu_pages.gd           server list, lobby, account and settings pages
+    main_menu.gd            what the menu's buttons and keys do
+    menu_view.gd            tiny node that asks the menu to draw a layer
   net/lobby_client.gd       talks to the lobby server
   audio/sound.gd            music and button sounds, made by code
 server/
@@ -221,6 +226,6 @@ server/
 ```
 The game scripts are layers: each one `extends` the one before it, in the order
 config → effects → setup → actions → combat → bots → simulation → netplay → draw_helpers →
-draw_world → draw_shop → draw_hud → draw_menu → draw_online → main. A file can use anything from the files before
+draw_world → draw_shop → draw_hud → main. The menu has its own short chain (menu_scene → menu_pages → main_menu). A file can use anything from the files before
 it, so if you add a function that an earlier file needs, put it in that earlier file
 (or in `config.gd`).

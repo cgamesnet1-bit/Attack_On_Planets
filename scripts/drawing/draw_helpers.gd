@@ -256,6 +256,7 @@ func ctext(ci: CanvasItem, pos: Vector2, s: String, fs: int, col: Color) -> void
 ## Panels and buttons are built once into a mesh for each size and state, then reused,
 ## so a whole detailed panel costs one draw instead of dozens.
 var ui_mesh_cache: Dictionary = {}
+var ui_mesh_old: Dictionary = {}   # the cache before the last clean-out: pictures on screen may still use those
 
 
 ## A line as two triangles in the mesh builder.
@@ -289,7 +290,8 @@ func cached_ui(ci: CanvasItem, key: String, build: Callable) -> void:
 	var m: ArrayMesh = ui_mesh_cache.get(key)
 	if m == null:
 		if ui_mesh_cache.size() > 400:
-			ui_mesh_cache.clear()
+			ui_mesh_old = ui_mesh_cache
+			ui_mesh_cache = {}
 		build.call()
 		m = mb_take()
 		ui_mesh_cache[key] = m

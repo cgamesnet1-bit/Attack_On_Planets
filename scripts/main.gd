@@ -1,4 +1,4 @@
-extends "res://scripts/drawing/draw_online.gd"
+extends "res://scripts/drawing/draw_hud.gd"
 ## ATTACK ON PLANETS
 ## Every player owns a planet that orbits the sun on one of the orbit lanes (one lane per player).
 ## Pilots fly mining ships out to space rocks and bring the ore home, grinders turn ore into energy,
@@ -14,9 +14,14 @@ extends "res://scripts/drawing/draw_online.gd"
 ##
 ## The code is split into layers that build on each other:
 ##   game/config -> effects -> setup -> actions -> combat -> bots -> simulation -> netplay
-##   -> drawing/draw_helpers -> draw_world -> draw_shop -> draw_hud -> draw_menu -> draw_online
-##   -> main (this file). Also: net/lobby_client.gd (talks to server/lobby_server.gd) and audio/sound.gd.
+##   -> drawing/draw_helpers -> draw_world -> draw_shop -> draw_hud
+##   -> main (this file). The main menu is its own scene: scenes/menu/main_menu.tscn, scripts in scripts/menu/.
+##   Also: net/lobby_client.gd (talks to server/lobby_server.gd) and audio/sound.gd.
 ## Tuning numbers are in scripts/game/config.gd.
+
+const MainMenu := preload("res://scripts/menu/main_menu.gd")
+@onready var menu: MainMenu = $MainMenu
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -51,14 +56,7 @@ func _ready() -> void:
 	add_child(hud_layer)
 	make_view("hud", hud_layer)      # labels that follow things in the world
 	make_view("panels", hud_layer)   # everything that stays in one place on the screen
-	var menu_layer := CanvasLayer.new()
-	menu_layer.layer = 10
-	add_child(menu_layer)
-	menu_fx_setup(menu_layer)
-	make_view("menu_back", menu_layer).z_index = -1   # planets passing behind the sun
-	make_view("menu", menu_layer)
-	how_fx_setup(menu_layer)                      # shader planets for the how-to-play clips
-	make_view("how", menu_layer)                  # and the rest of the clips, on top of them
+	menu.setup(self)
 
 	# Run with `-- --demo` to watch bots play, `-- --fast` to speed time up (for testing)
 	var args := OS.get_cmdline_user_args()
@@ -95,13 +93,13 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--menu="):
 			var parts := a.substr(7).split(",")
-			menu_open(parts[0])
+			menu.open_page(parts[0])
 			if parts.size() > 1:
-				how_page = clampi(int(parts[1]), 0, 3)
+				menu.how_page = clampi(int(parts[1]), 0, 3)
 	# the first time you play, How to play opens and stays open until you have seen every page
-	if not tut_done and state == "menu" and menu_page == "main" and shot_file == "":
-		how_page = 0
-		menu_open("how")
+	if not tut_done and state == "menu" and menu.menu_page == "main" and shot_file == "":
+		menu.how_page = 0
+		menu.open_page("how")
 	if "--sat" in args and me != null and not sats.is_empty():
 		sat_sel = sats[0].uid
 	if shot_file == "" and not bench_flag(args):
@@ -114,7 +112,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
-	menu_net_update(delta)
+	lobby.poll(delta)
+	net_update()
+	menu.update(delta)
 
 
 func make_view(role: String, parent: Node) -> Node2D:
@@ -129,13 +129,7 @@ func make_view(role: String, parent: Node) -> Node2D:
 # Input
 # =====================================================================
 func _input(event: InputEvent) -> void:
-	# waiting for a new key in Settings > Controls
-	if state == "menu" and mn_bind != "" and event is InputEventKey and event.pressed and not event.echo:
-		bind_key((event as InputEventKey).physical_keycode)
-		return
-	# typing into a text box in the menu
-	if state == "menu" and mn_edit != "" and event is InputEventKey and event.pressed:
-		edit_key(event as InputEventKey)
+	if state == "menu" and event is InputEventKey and menu.grab_key(event):
 		return
 	# hold the middle mouse button to move the camera
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
@@ -149,44 +143,19 @@ func _input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			click(mb.position)
-		elif state == "menu" and menu_page == "servers" and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			mn_scroll += -1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and state != "menu" and not over_shop(mb.position):
+		elif state == "menu":
+			if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				menu.wheel(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and not over_shop(mb.position):
 			zoom_goal = clampf(zoom_goal * 1.12, 0.08, 2.4)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and state != "menu" and not over_shop(mb.position):
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and not over_shop(mb.position):
 			zoom_goal = clampf(zoom_goal / 1.12, 0.08, 2.4)
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = (event as InputEventKey).physical_keycode
 	if state == "menu":
-		if k == KEY_ESCAPE or k == KEY_BACKSPACE:
-			menu_go_back()
-		elif menu_page == "main":
-			if k == KEY_UP or k == KEY_W:
-				menu_sel = (menu_sel + MAIN_ITEMS.size() - 1) % MAIN_ITEMS.size()
-			elif k == KEY_DOWN or k == KEY_S:
-				menu_sel = (menu_sel + 1) % MAIN_ITEMS.size()
-			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
-				press(MAIN_ITEMS[menu_sel][2], null)
-		elif menu_page == "play":
-			if k == KEY_LEFT or k == KEY_A:
-				n_players = maxi(MIN_PLAYERS, n_players - 1)
-			elif k == KEY_RIGHT or k == KEY_D:
-				n_players = mini(MAX_PLAYERS, n_players + 1)
-			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
-				save_settings()
-				start_match()
-		elif menu_page == "settings":
-			if k == KEY_UP or k == KEY_W:
-				set_tab = (set_tab + SET_TABS.size() - 1) % SET_TABS.size()
-			elif k == KEY_DOWN or k == KEY_S:
-				set_tab = (set_tab + 1) % SET_TABS.size()
-		elif menu_page == "how":
-			if k == KEY_LEFT or k == KEY_A:
-				press("m_howprev", null)
-			elif k == KEY_RIGHT or k == KEY_D or (not tut_done and k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]):
-				press("m_hownext", null)
+		menu.key(k)
 		return
 	if state == "over":
 		if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
@@ -255,13 +224,7 @@ func over_shop(pos: Vector2) -> bool:
 
 
 func click(pos: Vector2) -> void:
-	if mn_edit != "":
-		var on_field := false
-		for b in ui_buttons:
-			if b["id"] == "edit" and b["arg"] == mn_edit and (b["r"] as Rect2).has_point(pos):
-				on_field = true
-		if not on_field:
-			edit_commit()
+	menu.click_away(pos)
 	for i in range(ui_buttons.size() - 1, -1, -1):
 		var b: Dictionary = ui_buttons[i]
 		if (b["r"] as Rect2).has_point(pos):
@@ -332,140 +295,11 @@ func pick_planet(wp: Vector2):
 
 
 func press(id: String, arg) -> void:
-	if id != "bind":
-		mn_bind = ""
 	if sound != null and id != "slider":
 		sound.click()
+	if menu.press(id, arg):
+		return
 	match id:
-		"m_offline":
-			menu_open("play")
-		"m_account":
-			menu_open("account")
-		"set_tab":
-			set_tab = int(arg)
-		"o_quality":
-			opt_quality = int(arg)
-			save_settings()
-		"o_cap":
-			opt_fps_cap = int(arg)
-			apply_video()
-			save_settings()
-		"hints":
-			opt_hints = not opt_hints
-			save_settings()
-		"tips":
-			opt_tips = not opt_tips
-			save_settings()
-		"slider":
-			mn_slider = str(arg)
-			slide_to(mn_slider, mouse.x)
-		"bind":
-			mn_bind = "" if mn_bind == str(arg) else str(arg)
-		"keys_reset":
-			default_keys()
-			mn_bind = ""
-			mn_bind_note = "Every key is back to how it started."
-			mn_bind_note_t = 4.0
-			save_settings()
-		"edit":
-			edit_start(str(arg))
-		"net_retry":
-			net_connect()
-		"net_refresh":
-			lobby.refresh()
-		"net_default", "net_local":
-			server_url = DEFAULT_SERVER if id == "net_default" else LOCAL_SERVER
-			save_settings()
-			net_connect()
-		"net_host":
-			lobby.host({"name": acct_name + "'s game", "max": n_players, "len": len_idx, "diff": difficulty, "bots": true})
-		"net_join":
-			lobby.join(str(arg))
-		"net_leave":
-			lobby.leave()
-			menu_open("servers")
-		"net_ready":
-			lobby.set_ready(not lobby.me_in_room().get("ready", false))
-		"net_start":
-			lobby.start()
-		"net_kick":
-			lobby.kick(str(arg))
-		"lb_max":
-			lobby.set_room({"max": clampi(int(lobby.room.get("max", 6)) + int(arg), 4, 8)})
-		"lb_len":
-			lobby.set_room({"len": (int(lobby.room.get("len", 1)) + 1) % MATCH_LENGTHS.size()})
-		"lb_diff":
-			lobby.set_room({"diff": (int(lobby.room.get("diff", 1)) + 1) % DIFFS.size()})
-		"lb_bots":
-			lobby.set_room({"bots": not lobby.room.get("bots", true)})
-	match id:
-		"players-":
-			n_players = maxi(MIN_PLAYERS, n_players - 1)
-		"players+":
-			n_players = mini(MAX_PLAYERS, n_players + 1)
-		"len":
-			len_idx = int(arg)
-		"m_play":
-			menu_open("servers")
-		"m_how":
-			how_from = "settings" if menu_page == "settings" else "main"
-			menu_open("how")
-		"m_settings":
-			menu_open("settings")
-		"m_records":
-			menu_open("records")
-		"m_back":
-			menu_go_back()
-		"m_quit":
-			save_settings()
-			get_tree().quit()
-		"lb_pick":
-			lb_pick_open = true
-		"lb_pick_close":
-			lb_pick_open = false
-		"lb_noop":
-			pass
-		"lb_planet":
-			lb_pick_open = false
-			my_pick = int(arg)
-			save_settings()
-			lobby.profile(acct_name, my_pick)
-		"m_pick":
-			my_pick = int(arg)
-			save_settings()
-			lobby.profile(acct_name, my_pick)
-		"m_diff":
-			difficulty = int(arg)
-		"m_howtab":
-			how_page = int(arg)
-		"m_howprev":
-			how_page = maxi(0, how_page - 1)
-		"m_hownext":
-			if how_page == 3 and not tut_done:   # a new player finished the tutorial
-				tut_done = true
-				save_settings()
-				menu_open("main")
-			else:
-				how_page = mini(3, how_page + 1)
-				how_seen = maxi(how_seen, how_page)
-		"o_full":
-			opt_fullscreen = not opt_fullscreen
-			apply_video()
-			save_settings()
-		"o_vsync":
-			opt_vsync = not opt_vsync
-			apply_video()
-			save_settings()
-		"o_fps":
-			opt_fps = not opt_fps
-			save_settings()
-		"o_shake":
-			opt_shake = not opt_shake
-			save_settings()
-		"play":
-			save_settings()
-			net_stop()
-			start_match()
 		"to_lobby":
 			go_to_menu(not lobby.room.is_empty())
 		"menu":
@@ -540,7 +374,7 @@ func go_to_menu(keep_room := false) -> void:
 		net_stop()
 		lobby.leave()
 	state = "menu"
-	menu_open("lobby" if keep_room else "main")
+	menu.open_page("lobby" if keep_room else "main")
 	paused = false
 	shop_open = false
 	planets.clear()
@@ -560,22 +394,3 @@ func go_to_menu(keep_room := false) -> void:
 
 func bench_flag(args: PackedStringArray) -> bool:
 	return "--bench" in args or "--report" in args
-
-
-## BACK (or Esc) on a menu page.
-func menu_go_back() -> void:
-	match menu_page:
-		"how":
-			if not tut_done:
-				return
-			menu_open(how_from)
-		"lobby":
-			if lb_pick_open:
-				lb_pick_open = false
-				return
-			lobby.leave()
-			menu_open("servers")
-		"play":
-			menu_open("servers")
-		_:
-			menu_open("main")

@@ -4,7 +4,7 @@ extends Node2D
 ## a view that is not redrawn keeps its last picture, which costs almost nothing.
 
 var game = null
-var role: String = "world"   # "lanes", "range", "world", "hud", "panels", "menu" or "menu_back"
+var role: String = "world"   # "lanes", "range", "world", "hud" or "panels"
 
 
 func _process(_delta: float) -> void:
@@ -21,6 +21,3 @@ func _draw() -> void:
 		"world": game.draw_world(self)
 		"hud": game.draw_hud(self)
 		"panels": game.draw_panels(self)
-		"menu_back": game.draw_menu_back(self)
-		"how": game.draw_how_front(self)
-		_: game.draw_menu(self)
