@@ -4,6 +4,8 @@ shader_type canvas_item;
 
 uniform float core = 0.3; // sun radius as a fraction of half the quad
 
+uniform int quality = 2;           // 0 low, 1 medium, 2 high (Settings > Graphics)
+
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
@@ -21,12 +23,14 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
-	for (int i = 0; i < 6; i++) {
+	int layers = quality == 2 ? 6 : (quality == 1 ? 4 : 2);
+	for (int i = 0; i < layers; i++) {
 		v += a * noise(p);
 		p = p * 2.07 + vec2(5.3, 1.7);
 		a *= 0.5;
 	}
-	return v;
+	// the layers that were left out, at their average, so land and clouds stay in the same places
+	return v + (a - 0.0078125);
 }
 
 void fragment() {

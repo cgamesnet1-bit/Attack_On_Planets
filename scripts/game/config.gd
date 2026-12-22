@@ -485,6 +485,8 @@ var opt_shake: bool = true
 var opt_hints: bool = true     # the STEP 1/2/3 hints at the start of a match
 var opt_tips: bool = true      # tips at the bottom of the main menu
 var opt_fps_cap: int = 3       # index into FPS_CAPS, used when V-Sync is off
+var opt_quality: int = 2        # index into QUALITIES: how detailed everything is drawn
+const QUALITIES := ["Low", "Medium", "High"]
 const FPS_CAPS := [30, 60, 120, 144, 0]
 var vol_master: float = 0.8
 var vol_music: float = 0.6
@@ -560,6 +562,7 @@ func load_settings() -> void:
 		opt_tips = cf.get_value("game", "tips", true)
 		tut_done = cf.get_value("game", "tutorial_done", true)   # files from before this was saved: not a new player
 		opt_fps_cap = clampi(cf.get_value("video", "fps_cap", 3), 0, FPS_CAPS.size() - 1)
+		opt_quality = clampi(cf.get_value("video", "quality", 2), 0, QUALITIES.size() - 1)
 		vol_master = clampf(cf.get_value("audio", "master", 0.8), 0.0, 1.0)
 		vol_music = clampf(cf.get_value("audio", "music", 0.6), 0.0, 1.0)
 		vol_sfx = clampf(cf.get_value("audio", "sfx", 0.8), 0.0, 1.0)
@@ -606,6 +609,7 @@ func save_settings() -> void:
 	cf.set_value("game", "tips", opt_tips)
 	cf.set_value("game", "tutorial_done", tut_done)
 	cf.set_value("video", "fps_cap", opt_fps_cap)
+	cf.set_value("video", "quality", opt_quality)
 	cf.set_value("audio", "master", vol_master)
 	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)

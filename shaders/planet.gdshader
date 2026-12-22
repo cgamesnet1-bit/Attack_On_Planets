@@ -23,6 +23,8 @@ void vertex() {
 	lp = VERTEX;
 }
 
+uniform int quality = 2;           // 0 low, 1 medium, 2 high (Settings > Graphics)
+
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
@@ -40,12 +42,14 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
-	for (int i = 0; i < 6; i++) {
+	int layers = quality == 2 ? 6 : (quality == 1 ? 4 : 2);
+	for (int i = 0; i < layers; i++) {
 		v += a * noise(p);
 		p = p * 2.02 + vec2(3.1, 7.7);
 		a *= 0.5;
 	}
-	return v;
+	// the layers that were left out, at their average, so land and clouds stay in the same places
+	return v + (a - 0.0078125);
 }
 
 vec2 rot2(vec2 p, float a) {
@@ -91,9 +95,11 @@ void fragment() {
 			c = mix(c, vec3(0.46, 0.40, 0.34), smoothstep(0.14, 0.28, e + (mnt - 0.5) * 0.25));
 			c = mix(c, vec3(0.96, 0.97, 1.0), smoothstep(0.27, 0.36, e + (mnt - 0.5) * 0.2));
 			// rivers
-			float riv = smoothstep(0.015, 0.0, abs(fbm(q * 3.3 + 50.0) - 0.5)) * smoothstep(0.02, 0.06, e) * (1.0 - smoothstep(0.2, 0.3, e));
-			c = mix(c, ocean_col * 1.3, riv * 0.7);
-			c *= 0.85 + 0.3 * fbm(q * 16.0);
+			if (quality > 0) {
+				float riv = smoothstep(0.015, 0.0, abs(fbm(q * 3.3 + 50.0) - 0.5)) * smoothstep(0.02, 0.06, e) * (1.0 - smoothstep(0.2, 0.3, e));
+				c = mix(c, ocean_col * 1.3, riv * 0.7);
+				c *= 0.85 + 0.3 * fbm(q * 16.0);
+			}
 		}
 		// polar ice cap at the center (we are looking down at the pole)
 		float cap = smoothstep(0.30, 0.16, r + (fbm(q * 3.5) - 0.5) * 0.18);
@@ -111,7 +117,7 @@ void fragment() {
 		if (water) {
 			vec3 hv = normalize(L + vec3(0.0, 0.0, 1.0));
 			col += vec3(1.0, 0.95, 0.8) * pow(max(dot(n, hv), 0.0), 60.0) * 0.8 * lit;
-		} else {
+		} else if (quality > 0) {
 			float city = step(0.83, noise(q * 42.0)) * smoothstep(0.45, 0.7, fbm(q * 6.0 + 20.0));
 			city *= (1.0 - cap) * (1.0 - scorch);
 			col += vec3(1.0, 0.78, 0.40) * city * (1.0 - lit) * 1.1;
@@ -122,7 +128,7 @@ void fragment() {
 		// clouds and their shadows
 		vec2 cq = rot2(sp, cloud_rot) * 1.7 + vec2(seed * 1.7, 2.0);
 		float cl = smoothstep(0.48, 0.78, fbm(cq + vec2(TIME * 0.003, 0.0)));
-		float cl_shadow = smoothstep(0.48, 0.78, fbm(cq + vec2(TIME * 0.003, 0.0) - ld * 0.06));
+		float cl_shadow = quality == 2 ? smoothstep(0.48, 0.78, fbm(cq + vec2(TIME * 0.003, 0.0) - ld * 0.06)) : 0.0;
 		col *= 1.0 - cl_shadow * 0.35 * lit;
 		col = mix(col, vec3(1.0) * (0.08 + 0.95 * lit), cl * 0.78);
 

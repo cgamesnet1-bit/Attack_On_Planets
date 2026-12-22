@@ -119,6 +119,7 @@ func place_menu_globe(n: Node2D, c: Vector2, r: float, light: Vector2, flash: fl
 		m.set_shader_parameter("light_dir", light)
 		m.set_shader_parameter("cloud_rot", t * 0.02)
 		m.set_shader_parameter("flash", flash)
+		m.set_shader_parameter("quality", opt_quality)
 
 
 func hide_menu_fx() -> void:
@@ -285,6 +286,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	if mn_sun != null:
 		var half := sr / 0.3
 		mn_sun.visible = true
+		(mn_sun.material as ShaderMaterial).set_shader_parameter("quality", opt_quality)
 		mn_sun.position = sun - Vector2(half, half)
 		mn_sun.size = Vector2(half, half) * 2.0
 	draw_menu_orbits(ci, size, u, true)
@@ -324,7 +326,6 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		ci.draw_polyline(PackedVector2Array([c0, c1, c1 + Vector2.from_angle(a0 + PI - 0.3) * rr2 * 0.2]), Color(0.15, 0.03, 0.02, 0.8), 2.0 * u)
 	if flash > 0.0:
 		ci.draw_circle(rv, rr2 * (1.0 + 0.3 * flash), Color(1.0, 0.8, 0.5, 0.25 * flash))
-	text(ci, rv + Vector2(-rr2, rr2 + 20 * u), "Rival planet", int(12 * u), Color(1, 0.6, 0.55, 0.55))
 
 	# ---- your planet (bottom left) ----
 	var yp := Vector2(size.x * 0.11, h * 0.92) - par * 45.0
@@ -350,7 +351,8 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		cur_dark = clampf(-Vector2.from_angle(ba).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
 		ci.draw_set_transform(bp, ba + PI / 2.0, Vector2(bsc, bsc))
 		draw_building_shape(ci, bd[1], dummy, pc)
-		building_extras(ci, bd[1], dummy, pc)
+		if opt_quality > 0:
+			building_extras(ci, bd[1], dummy, pc)
 	# the cannon turns to aim at the rival planet, and kicks back when it fires
 	var gun_base := yp + Vector2.from_angle(gun_a) * (yr - 3.0 * u)
 	var pivot := gun_base + Vector2.from_angle(gun_a) * 14.0 * bsc

@@ -81,6 +81,8 @@ func sync_fancy(ci: CanvasItem) -> void:
 	bg_mat.set_shader_parameter("cam_rot", crot)
 	bg_mat.set_shader_parameter("zoom", cam.zoom.x if cam != null else 1.0)
 	bg_mat.set_shader_parameter("screen_size", vs)
+	bg_mat.set_shader_parameter("quality", opt_quality)
+	(sun_rect.material as ShaderMaterial).set_shader_parameter("quality", opt_quality)
 	var hide_world: bool = state == "menu" or planets.is_empty()
 	sun_rect.visible = state != "menu"
 	for key in planet_nodes.keys():
@@ -108,6 +110,7 @@ func sync_fancy(ci: CanvasItem) -> void:
 			m.set_shader_parameter("cloud_rot", t * 0.01)
 			m.set_shader_parameter("damage", 1.0 - p.hp_frac())
 			m.set_shader_parameter("flash", p.flash)
+			m.set_shader_parameter("quality", opt_quality)
 
 # =====================================================================
 # Drawing: background
@@ -188,7 +191,7 @@ func draw_world(ci: CanvasItem) -> void:
 	us = bench_mark("sats", us)
 	# far-away (small on screen) rocks are batched into one mesh, close ones get full detail
 	batch_begin(ci)
-	var lod := ROCK_LOD_PX / cam.zoom.x
+	var lod: float = ROCK_LOD_PX * [2.5, 1.5, 1.0][opt_quality] / cam.zoom.x
 	for rk in rocks:
 		if on_screen(rk.pos, rk.r * 1.6):
 			if rk.size() < lod:
@@ -430,7 +433,8 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 			if b["kind"] == "pad":   # a scout ship stands on the pad while an Explorer is home
 				b["home"] = p.workers.filter(func(w): return w.job == b and w.ship != null and w.ship.state == "docked").size()
 			draw_building_shape(ci, b["kind"], b, p.color)
-			building_extras(ci, b["kind"], b, p.color)
+			if opt_quality > 0:
+				building_extras(ci, b["kind"], b, p.color)
 		# the homes your crew lives in
 		for hm in planet_homes(p):
 			var a: float = hm["a"]
@@ -840,7 +844,7 @@ func draw_rock(ci: CanvasItem, rk: Rock) -> void:
 		rk.rim_cols[i] = Color(lit, clampf((f - 0.15) * 1.3, 0.0, 0.9))
 	ci.draw_polyline_colors(rk.rim_pts, rk.rim_cols, 0.035)
 	# 4) a few sparkles on minerals that catch the light
-	if rk.kind == "ice" or rk.kind == "gold":
+	if opt_quality > 0 and (rk.kind == "ice" or rk.kind == "gold"):
 		var gc := Color(1, 1, 1) if rk.kind == "ice" else Color(1, 0.95, 0.7)
 		for i in rk.glints.size():
 			var gp := rk.glints[i]
@@ -1124,7 +1128,7 @@ func draw_fx(ci: CanvasItem) -> void:
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"smoke":   # soft puff made of a few overlapping circles
 				var sz := float(f["size"]) * (1.6 - life)
-				for k in 3:
+				for k in opt_quality + 1:
 					var o := Vector2.from_angle(k * 2.1 + float(f["size"])) * sz * 0.35
 					ci.draw_circle(pos + o, sz * (0.75 - k * 0.1), Color(col.lightened(k * 0.08), 0.13 * life))
 			"flash":   # bright core with a wide glow

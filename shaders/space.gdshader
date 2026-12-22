@@ -7,6 +7,8 @@ uniform float cam_rot = 0.0;
 uniform float zoom = 1.0;
 uniform vec2 screen_size = vec2(1280.0, 720.0);
 
+uniform int quality = 2;           // 0 low, 1 medium, 2 high (Settings > Graphics)
+
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
@@ -24,12 +26,14 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
-	for (int i = 0; i < 6; i++) {
+	int layers = quality == 2 ? 6 : (quality == 1 ? 4 : 2);
+	for (int i = 0; i < layers; i++) {
 		v += a * noise(p);
 		p = p * 2.03 + vec2(17.1, 9.2);
 		a *= 0.5;
 	}
-	return v;
+	// the layers that were left out, at their average, so land and clouds stay in the same places
+	return v + (a - 0.0078125);
 }
 
 vec3 stars(vec2 p, float density, float size, float seed) {
@@ -77,13 +81,17 @@ void fragment() {
 	neb = mix(neb, vec3(0.10, 0.40, 0.38), smoothstep(0.6, 0.85, fbm(np * 2.4 + 70.0)) * 0.6);
 	float density = pow(smoothstep(0.32, 0.92, n1), 1.5);
 	col += neb * density * 0.6;
-	// bright filaments
-	col += neb * pow(smoothstep(0.6, 0.95, fbm(np * 4.0 + 5.0)), 3.0) * density * 0.9;
-	// dark dust lanes
-	col *= 0.6 + 0.4 * smoothstep(0.28, 0.68, fbm(np * 2.6 + 21.0));
+	if (quality > 0) {
+		// bright filaments
+		col += neb * pow(smoothstep(0.6, 0.95, fbm(np * 4.0 + 5.0)), 3.0) * density * 0.9;
+		// dark dust lanes
+		col *= 0.6 + 0.4 * smoothstep(0.28, 0.68, fbm(np * 2.6 + 21.0));
+	}
 
 	// three star layers, far to near
-	col += stars((cam_pos * 0.03 + r) / 14.0, 0.09, 0.09, 0.0) * 0.45;
+	if (quality > 0) {
+		col += stars((cam_pos * 0.03 + r) / 14.0, 0.09, 0.09, 0.0) * 0.45;
+	}
 	col += stars((cam_pos * 0.08 + r) / 26.0, 0.07, 0.07, 11.0) * 0.8;
 	col += stars((cam_pos * 0.18 + r * (0.6 + 0.4 * zoom)) / 55.0, 0.05, 0.05, 29.0) * 1.2;
 

@@ -85,6 +85,9 @@ func _ready() -> void:
 			shot_file = a.substr(7)
 	shop_open = shop_open or "--shop" in args
 	for a in args:
+		if a.begins_with("--quality="):
+			opt_quality = clampi(int(a.substr(10)), 0, QUALITIES.size() - 1)
+	for a in args:
 		if a.begins_with("--menu="):
 			var parts := a.substr(7).split(",")
 			menu_open(parts[0])
@@ -335,6 +338,9 @@ func press(id: String, arg) -> void:
 			menu_open("account")
 		"set_tab":
 			set_tab = int(arg)
+		"o_quality":
+			opt_quality = int(arg)
+			save_settings()
 		"o_cap":
 			opt_fps_cap = int(arg)
 			apply_video()

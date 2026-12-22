@@ -26,7 +26,7 @@ out first, the highest **Power** wins.
 - **Account**: your player name (click to type a new one), your player ID, your planet (pick one
   of the eight) and the planet customizing slots that are coming later. Your stats are in Records. It is saved on
   this computer for now.
-- **Settings** has tabs: **Graphics** (fullscreen, V-Sync, frame limit, FPS counter, with a preview),
+- **Settings** has tabs: **Graphics** (quality: Low, Medium or High, fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),
   **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play; it also opens by itself the first time you start the game, and you go through all 4 pages before the menu).
 - **Records** and **Quit**.
@@ -179,6 +179,7 @@ Pass these after `--`, for example `godot --path . -- --demo --fast`:
 - `--shop`: open the shop at start.
 - `--shot=FILE.png`: save a screenshot after 4 seconds, then quit.
 - `--bench`: fixed seed, no V-Sync; prints a BENCH line with frame times and draw calls.
+- `--quality=N`: graphics quality for this run (0 low, 1 medium, 2 high).
 - `--sat`: start with the explore window open.
 - `--menu=PAGE`: open a menu page (play, how, settings, records; `how,2` opens a how-to-play tab).
 

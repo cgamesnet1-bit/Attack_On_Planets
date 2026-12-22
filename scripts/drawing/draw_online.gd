@@ -303,7 +303,16 @@ func set_switch_row(ci: CanvasItem, r: Rect2, title: String, desc: String, key: 
 func set_graphics(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	var w := cr.size.x - 300 * u
 	var y := cr.position.y + 22 * u
-	var rh := 66.0 * u
+	var rh := 62.0 * u
+	var qr := Rect2(cr.position.x, y, w, rh + 40 * u)
+	var qc := Color("ab47bc")
+	ci.draw_rect(Rect2(qr.position.x, qr.position.y + rh, w, 40 * u), Color(0.06, 0.08, 0.15, 0.85 * fade))
+	ci.draw_rect(Rect2(qr.position.x, qr.position.y + rh, 4 * u, 40 * u), Color(qc, fade))
+	set_row(ci, Rect2(qr.position, Vector2(w, rh)), "Quality", ["Simple graphics, for slower computers.", "Fewer small details.", "All the details."][opt_quality], "graphics", qc, u, fade)
+	for i in QUALITIES.size():
+		var qw := (w - 86 * u) / QUALITIES.size()
+		button(ci, Rect2(qr.position.x + 70 * u + i * qw, qr.end.y - 36 * u, qw - 6 * u, 30 * u), QUALITIES[i], "o_quality", i, true, qc if i == opt_quality else Color("3949ab"), int(13 * u))
+	y += qr.size.y + 8 * u
 	set_switch_row(ci, Rect2(cr.position.x, y, w, rh), "Fullscreen", "Fill the whole screen.", "o_full", opt_fullscreen, Color("42a5f5"), u, fade)
 	y += rh + 8 * u
 	set_switch_row(ci, Rect2(cr.position.x, y, w, rh), "V-Sync", "Smooth frames, no tearing.", "o_vsync", opt_vsync, Color("66bb6a"), u, fade)
@@ -327,7 +336,7 @@ func set_graphics(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	var stand_top := Vector2(pv.get_center().x, pv.end.y + 8 * u)
 	ci.draw_colored_polygon(PackedVector2Array([stand_top + Vector2(-14, 0) * u, stand_top + Vector2(14, 0) * u, stand_top + Vector2(22, 26) * u, stand_top + Vector2(-22, 26) * u]), Color(0.25, 0.28, 0.34, fade))
 	ci.draw_rect(Rect2(stand_top + Vector2(-60, 26) * u, Vector2(120, 8) * u), Color(0.32, 0.35, 0.42, fade))
-	var cap := ["Windowed" if not opt_fullscreen else "Fullscreen",
+	var cap := ["%s quality" % QUALITIES[opt_quality], "Windowed" if not opt_fullscreen else "Fullscreen",
 		"V-Sync on" if opt_vsync else "V-Sync off, up to %s FPS" % ("any" if FPS_CAPS[opt_fps_cap] == 0 else str(FPS_CAPS[opt_fps_cap])),
 		"FPS counter shown" if opt_fps else "FPS counter hidden"]
 	var cy := pv.end.y + 62 * u

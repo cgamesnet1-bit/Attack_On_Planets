@@ -23,10 +23,15 @@ func add_floater(p: Planet, text_s: String, col: Color) -> void:
 	p.floaters.append({"text": text_s, "t": 1.8, "col": col, "x": vrng.randf_range(-50, 50)})
 
 
+## Fewer bits fly around on lower graphics quality.
+func fx_count(n: int) -> int:
+	return maxi(1, roundi(n * [0.3, 0.65, 1.0][opt_quality]))
+
+
 func add_sparks(pos: Vector2, col: Color, n: int, speed: float) -> void:
 	if pos.distance_to(view_c) > view_r + 600.0:
 		return
-	for i in n:
+	for i in fx_count(n):
 		fx.append({"k": "spark", "pos": pos, "vel": Vector2.from_angle(vrng.randf() * TAU) * vrng.randf_range(speed * 0.3, speed),
 			"life": vrng.randf_range(0.5, 1.0), "col": col})
 
@@ -34,7 +39,7 @@ func add_sparks(pos: Vector2, col: Color, n: int, speed: float) -> void:
 func add_chunks(pos: Vector2, col: Color, n: int, speed: float) -> void:
 	if pos.distance_to(view_c) > view_r + 400.0:
 		return
-	for i in n:
+	for i in fx_count(n):
 		fx.append({"k": "chunk", "pos": pos, "vel": Vector2.from_angle(vrng.randf() * TAU) * vrng.randf_range(speed * 0.3, speed),
 			"life": 1.0, "rot": vrng.randf() * TAU, "rs": vrng.randf_range(-5, 5), "col": col.darkened(0.1), "size": vrng.randf_range(3, 7)})
 
