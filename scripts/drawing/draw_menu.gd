@@ -72,7 +72,7 @@ func menu_fx_setup(layer: CanvasLayer) -> void:
 		mn_worlds.append(n)
 
 
-func make_menu_globe_node(layer: CanvasLayer, col: Color, seed_v: float, dmg: float) -> Node2D:
+func make_menu_globe_node(layer: Node, col: Color, seed_v: float, dmg: float) -> Node2D:
 	var n := Node2D.new()
 	n.visible = false
 	for mode in [1, 0]:
@@ -975,7 +975,9 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 		ci.draw_rect(Rect2(sp, Vector2(1.5, 1.5) * u), Color(0.85, 0.9, 1.0, 0.5 * tw * fade))
 	ci.draw_rect(art, Color(0.5, 0.7, 1.0, 0.25 * fade), false, 1.5)
 	menu_brackets(ci, art.grow(4 * u), u, Color(1.0, 0.75, 0.3, 0.7 * fade))
-	draw_how_art(ci, art, u)
+	how_rect = art
+	how_fade = fade
+	how_drawn_at = t
 	var x := art.end.x + 30 * u
 	var y := art.position.y + 20 * u
 	var lines: Array = []
@@ -1189,6 +1191,67 @@ func how_beat(vt: float, beats: Array) -> int:
 	return k
 
 
+## The clip is drawn in its own window above the menu page (made in main.gd with how_fx_setup), so it
+## can use the same shader-painted planets as the main menu: land, seas, clouds, night lights,
+## atmosphere, and scorched, lava-cracked ground when hit. The window cuts off anything that sticks out.
+var how_clip: Control = null        # cuts the picture to the video frame
+var how_space: Node2D = null        # moves screen positions into the window
+var how_globes: Array = []          # shader planets for the clips
+var how_rect := Rect2()
+var how_fade := 1.0
+var how_drawn_at := -1.0
+var how_used := 0
+
+
+func how_fx_setup(layer: Node) -> void:
+	how_clip = Control.new()
+	how_clip.clip_contents = true
+	how_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	how_clip.visible = false
+	layer.add_child(how_clip)
+	how_space = Node2D.new()
+	how_clip.add_child(how_space)
+	for i in 3:
+		how_globes.append(make_menu_globe_node(how_space, COLORS[0], 3.0 + i * 19.0, 0.0))
+
+
+## A shader planet in the clip. kind is "you", "rival" or "ground"; damage 0..1 scorches and cracks it.
+func how_globe(c: Vector2, r: float, light: Vector2, kind: String, damage := 0.0, flash := 0.0) -> void:
+	if how_used >= how_globes.size():
+		return
+	var n: Node2D = how_globes[how_used]
+	how_used += 1
+	var col: Color = Color("ef5350") if kind == "rival" else COLORS[my_pick]
+	if n.get_meta("col", Color.BLACK) != col or n.get_meta("kind", "") != kind:
+		menu_globe_colors(n, col)
+		n.set_meta("kind", kind)
+		for ch in n.get_children():
+			var m: ShaderMaterial = (ch as Polygon2D).material
+			m.set_shader_parameter("seed", 41.0 if kind == "rival" else 3.0)
+	for ch in n.get_children():
+		var m: ShaderMaterial = (ch as Polygon2D).material
+		m.set_shader_parameter("damage", damage)
+		m.set_shader_parameter("halo_r", 1.12 if kind == "ground" else 1.35)
+	place_menu_globe(n, c, r, light, flash)
+
+
+## Draws the clip in its window (called by the "how" view every time the menu is drawn).
+func draw_how_front(ci: CanvasItem) -> void:
+	how_used = 0
+	var showing := state == "menu" and menu_page == "how" and how_drawn_at >= t - 0.5
+	if how_clip != null:
+		how_clip.visible = showing
+	if not showing:
+		return
+	how_clip.position = how_rect.position
+	how_clip.size = how_rect.size
+	how_clip.modulate = Color(1, 1, 1, how_fade)
+	how_space.position = -how_rect.position
+	draw_how_art(ci, how_rect, how_rect.size.x / 330.0)
+	for i in range(how_used, how_globes.size()):
+		(how_globes[i] as Node2D).visible = false
+
+
 func draw_how_art(ci: CanvasItem, a: Rect2, u: float) -> void:
 	var s := a.size.x / 330.0
 	var vt := fmod(t, HOW_LEN)
@@ -1214,7 +1277,7 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	for k in 16:   # the dashed "reach" circle
 		var a0 := -1.25 + k * 0.0625
 		ci.draw_arc(pc, 205 * s, a0, a0 + 0.035, 3, Color(0.6, 1.0, 0.7, 0.55), 2.0, true)
-	draw_menu_globe(ci, pc, pr, COLORS[my_pick], mn_land, t * 0.04, Vector2(1, -0.6).normalized(), Color("689f38"), true)
+	how_globe(pc, pr, Vector2(1, -0.6).normalized(), "you")
 	var mill_a := -0.75
 	var mill_p := pc + Vector2.from_angle(mill_a) * (pr - 2 * s)
 	var grinding := vt > 5.0 and vt < 7.4
@@ -1297,7 +1360,7 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 		[5.4, "Grinders turn the ore into energy."], [7.6, "Farmers grow food. Every alien eats!"]]
 	var gc := o + Vector2(165, 720) * s
 	var gr := 520.0 * s
-	how_ground(ci, a, gc, gr, COLORS[my_pick].lerp(Color(0.35, 0.55, 0.3), 0.5).darkened(0.25))
+	how_globe(gc, gr, Vector2(-0.4, -1).normalized(), "ground")
 	var spot := func(x: float) -> Array:
 		var ang := -PI * 0.5 + (x - 165.0) * s / gr
 		return [gc + Vector2.from_angle(ang) * gr, ang + PI * 0.5]
@@ -1384,8 +1447,17 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	var ep := o + Vector2(238, 98) * s + Vector2(0, sin(t * 0.6) * 3.0) * s
 	var er := 46.0 * s
 	var light := Vector2(-0.3, -1).normalized()
-	draw_menu_globe(ci, ep, er, Color("ef5350"), mn_rival_land, t * 0.05, light, Color("8d6e63"), true)
-	draw_menu_globe(ci, yp, yr, COLORS[my_pick], mn_land, t * 0.04, light, Color("689f38"), true)
+	var landed := 0
+	for st: float in [1.9, 2.8, 3.7]:
+		if vt > st + 0.5:
+			landed += 1
+	var hit_flash := 0.0
+	for st: float in [1.9, 2.8, 3.7]:
+		var since := vt - st - 0.5
+		if since > 0.0 and since < 0.3:
+			hit_flash = 1.0 - since / 0.3
+	how_globe(ep, er, light, "rival", 0.15 + landed * 0.2, hit_flash)
+	how_globe(yp, yr, light, "you", 0.2 if vt > 6.4 and vt < 8.0 else 0.0)
 	# your cannon on top, aiming at the enemy
 	var gun_a := -0.75
 	var base := yp + Vector2.from_angle(gun_a) * (yr - 2 * s)
@@ -1414,13 +1486,11 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		if f >= 1.0:
 			hits += 1
 			how_sparks(ci, ep - aim * er * 0.9, vt - float(shots[i]) - 0.5, s * 1.4, Color(1.0, 0.6, 0.3))
-	for k in hits:
+	for k in hits:   # a glowing crater where each shot landed (the shader scorches and cracks the ground)
 		var ang := (-aim).angle() + (k - 1) * 0.45
-		var dp := ep + Vector2.from_angle(ang) * er * 0.82
-		Prim.disc(ci, dp, 7 * s, Color(0.15, 0.05, 0.03, 0.85))
-		Prim.disc(ci, dp + Vector2(1.5, 1.5) * s, 4 * s, Color(0.35, 0.12, 0.06))
-		ci.draw_polyline(PackedVector2Array([dp, dp + Vector2.from_angle(ang + PI + 0.5) * 14 * s, dp + Vector2.from_angle(ang + PI + 0.1) * 26 * s]), Color(0.1, 0.02, 0.0, 0.9), 2.0 * s)
-		ci.draw_polyline(PackedVector2Array([dp, dp + Vector2.from_angle(ang + PI - 0.6) * 12 * s]), Color(1.0, 0.5, 0.2, 0.6 + 0.4 * sin(t * 6.0 + k)), 1.5 * s)
+		var dp := ep + Vector2.from_angle(ang) * er * 0.8
+		ci.draw_circle(dp, 4.5 * s, Color(0.12, 0.04, 0.02, 0.55))
+		ci.draw_circle(dp, 2.5 * s, Color(1.0, 0.55, 0.2, 0.55 + 0.35 * sin(t * 6.0 + k)))
 	# enemy health bar over it
 	var ehp := 1.0 - hits * 0.15
 	var eb := Rect2(ep + Vector2(-40, -er / s - 22) * s, Vector2(80, 7) * s)
@@ -1484,7 +1554,7 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 	var b := how_beat(vt, beats)
 	var pc: Vector2 = o + Vector2(70, 262) * s
 	var pr := 70.0 * s
-	draw_menu_globe(ci, pc, pr, COLORS[my_pick], mn_land, t * 0.04, Vector2(1, -0.6).normalized(), Color("689f38"), true)
+	how_globe(pc, pr, Vector2(1, -0.6).normalized(), "you")
 	var pad_a := -0.8
 	how_building(ci, "pad", pc + Vector2.from_angle(pad_a) * (pr - 2 * s), pad_a + PI / 2.0, 0.8 * s, 1.0, 0.8, 0 if vt > 4.0 and vt < 9.0 else 1)
 	# the satellite, far away in the corner

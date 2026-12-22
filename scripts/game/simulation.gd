@@ -54,7 +54,7 @@ func view_due(role: String, view: Node2D) -> bool:
 	match role:
 		"panels":
 			return panels_due
-		"menu", "menu_back":
+		"menu", "menu_back", "how":
 			return menu_due
 		"lanes", "range":
 			return rings_changed(role, view)

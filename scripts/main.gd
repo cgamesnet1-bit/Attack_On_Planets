@@ -57,6 +57,8 @@ func _ready() -> void:
 	menu_fx_setup(menu_layer)
 	make_view("menu_back", menu_layer).z_index = -1   # planets passing behind the sun
 	make_view("menu", menu_layer)
+	how_fx_setup(menu_layer)                      # shader planets for the how-to-play clips
+	make_view("how", menu_layer)                  # and the rest of the clips, on top of them
 
 	# Run with `-- --demo` to watch bots play, `-- --fast` to speed time up (for testing)
 	var args := OS.get_cmdline_user_args()

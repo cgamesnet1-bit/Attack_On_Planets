@@ -22,4 +22,5 @@ func _draw() -> void:
 		"hud": game.draw_hud(self)
 		"panels": game.draw_panels(self)
 		"menu_back": game.draw_menu_back(self)
+		"how": game.draw_how_front(self)
 		_: game.draw_menu(self)
