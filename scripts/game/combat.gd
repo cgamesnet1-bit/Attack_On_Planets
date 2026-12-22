@@ -64,9 +64,6 @@ func apply_hit(tg: Planet, att: Planet, dmg: float, wpos: Vector2) -> void:
 			"life": 1.0, "rot": rng.randf() * TAU, "rs": rng.randf_range(-6, 6), "col": tg.land_col.darkened(0.3), "size": rng.randf_range(4, 9)})
 	add_smoke(wpos, Color(0.35, 0.3, 0.28), 40.0)
 	fx.append({"k": "flash", "pos": wpos, "life": 1.0, "r": 60.0, "col": Color(1, 0.8, 0.5)})
-	var stolen := minf(tg.energy, dmg * 0.3)
-	tg.energy -= stolen
-	att.energy += stolen
 	add_floater(tg, "-%d" % int(dmg), Color("ff8a80"))
 	# blasts can wreck buildings and hurt workers standing nearby
 	for b in tg.buildings:
@@ -156,13 +153,13 @@ func wreck_building(p: Planet, b: Dictionary, att: Planet) -> void:
 	say(p, "%s destroyed your %s!" % [att.name, shop_item(str(b["kind"]))["name"]], Color("ff8a80"))
 
 
+## killer is null when the planet went down with a collapsing ring.
 func destroy_planet(p: Planet, killer: Planet) -> void:
 	p.alive = false
 	p.hp = 0.0
 	deaths += 1
 	p.death_order = deaths
-	p.killed_by = killer.name
-	killer.kills += 1
+	p.killed_by = killer.name if killer != null else "the collapse"
 	# break the planet into pieces that drift apart
 	var k := 9
 	var ovel := Vector2.from_angle(p.theta + PI / 2.0) * orbit_w(p.orbit_r) * p.orbit_r
@@ -186,7 +183,35 @@ func destroy_planet(p: Planet, killer: Planet) -> void:
 	for i in 16:
 		var rk := spawn_rock(p.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(PLANET_R * 0.5, PLANET_R * 1.6), true)
 		rk.vel = (rk.pos - p.pos).normalized() * rng.randf_range(20.0, 60.0)
-	# the killer takes part of the loot (easier bots get less)
+	if killer != null:
+		take_loot(p, killer)
+	else:
+		add_feed("%s went down with its ring!" % p.name, Color("ff8a80"))
+	# everything on the planet is gone
+	for w in p.workers:
+		if w.ship != null:
+			var s: Ship = w.ship
+			if s.target is Rock:
+				s.target.claims = maxi(0, s.target.claims - 1)
+			elif s.target is Satellite:
+				s.target.claimed = null
+			ships.erase(s)
+	p.workers.clear()
+	p.buildings.clear()
+	p.ore.clear()
+	for o in planets:
+		if o.target == p:
+			o.target = null
+			o.firing = false
+	if p == watch or p == me:
+		shake = 30.0
+	if p == me:
+		shop_open = false
+
+
+## The killer gets a kill and takes part of the loot (easier bots get less).
+func take_loot(p: Planet, killer: Planet) -> void:
+	killer.kills += 1
 	var share: float = LOOT_SHARE * (float(BOTS[bot_level]["loot"]) if killer.control == "bot" else 1.0)
 	var e_loot := p.energy * share + KILL_BONUS * share / LOOT_SHARE
 	var f_loot := p.food * share
@@ -211,25 +236,3 @@ func destroy_planet(p: Planet, killer: Planet) -> void:
 		msg += ", %s" % stolen_tech
 	say(killer, msg, Color("ffe082"))
 	add_feed("%s destroyed %s!" % [killer.name, p.name], killer.color.lightened(0.3))
-	# everything on the planet is gone
-	for w in p.workers:
-		if w.ship != null:
-			var s: Ship = w.ship
-			if s.target is Rock:
-				s.target.claims = maxi(0, s.target.claims - 1)
-			elif s.target is Satellite:
-				s.target.claimed = null
-			ships.erase(s)
-	p.workers.clear()
-	p.buildings.clear()
-	p.ore.clear()
-	for o in planets:
-		if o.target == p:
-			o.target = null
-			o.firing = false
-	if p == watch or p == me:
-		shake = 30.0
-	if p == me:
-		shop_open = false
-
-

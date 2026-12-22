@@ -95,13 +95,21 @@ func do_buy(p: Planet, id: String) -> bool:
 func do_lane(p: Planet, dir: int) -> bool:
 	if p == null or not p.alive:
 		return false
-	if p.moving():
+	var fleeing := dir < 0 and in_danger(p)   # off a breaking ring: always possible, and free
+	if p.moving() and not fleeing:
 		say(p, "Already moving to another lane", Color(1, 1, 1, 0.8))
 		return false
-	var nl := p.lane + dir
+	var nl := (p.target_lane if fleeing else p.lane) + dir
 	if nl < 0 or nl >= n_lanes:
 		say(p, "There is no lane further %s" % ("out" if dir > 0 else "in"), Color(1, 1, 1, 0.8))
 		return false
+	if nl >= safe_lanes():
+		say(p, "That ring is breaking apart" if nl == breaking else "That ring is gone", Color("ff8a80"))
+		return false
+	if fleeing:
+		p.target_lane = nl
+		add_floater(p, "Escaping to lane %d" % (nl + 1), Color("ffcc80"))
+		return true
 	if p.energy < LANE_MOVE_COST:
 		say(p, "Moving lanes costs %d energy" % int(LANE_MOVE_COST), Color("ff8a80"))
 		return false

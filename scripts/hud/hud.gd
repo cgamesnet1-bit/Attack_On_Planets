@@ -183,6 +183,8 @@ func draw_front(ci: CanvasItem) -> void:
 	var tip := hud_tip
 	if game.can_control() and not game.paused:
 		draw_explore_window(ci, size, u)
+	if game.collapsing and game.state == "playing" and not game.paused:
+		draw_collapse_warning(ci, size, u)
 	if tip != "":
 		var lines := tip.split("\n")
 		var w := 0.0
@@ -213,7 +215,7 @@ func draw_front(ci: CanvasItem) -> void:
 		ci.draw_rect(screen, Color(0.2, 0, 0, 0.35))
 		game.panel(ci, r, 0.92)
 		game.ctext(ci, Vector2(size.x / 2.0, r.position.y + 50 * u), "YOUR PLANET WAS DESTROYED", int(30 * u), Color("ff8a80"))
-		game.ctext(ci, Vector2(size.x / 2.0, r.position.y + 86 * u), "%s took it down and grabbed your loot." % game.me.killed_by, int(17 * u), Color(1, 1, 1, 0.85))
+		game.ctext(ci, Vector2(size.x / 2.0, r.position.y + 86 * u), ("It went down with its ring." if game.me.killed_by == "the collapse" else "%s took it down and grabbed your loot." % game.me.killed_by), int(17 * u), Color(1, 1, 1, 0.85))
 		game.button(ci, Rect2(size.x / 2.0 - 200 * u, r.position.y + 116 * u, 190 * u, 50 * u), "Keep watching", "watch", null, true, Color("5c6bc0"), int(17 * u))
 		game.button(ci, Rect2(size.x / 2.0 + 10 * u, r.position.y + 116 * u, 190 * u, 50 * u), "Main menu", "menu", null, true, Color("ef5350"), int(17 * u))
 
@@ -230,7 +232,7 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 	sphere_icon(ci, Vector2(x + 9 * u, y - 7 * u), 10 * u, P.color)
 	var who := "(you)" if P == game.me else "(watching)"
 	game.text(ci, Vector2(x + 26 * u, y), "%s  %s" % [P.name, who], int(20 * u), Color.WHITE)
-	game.text(ci, Vector2(px + pw - 126 * u, y), "Lane %d / %d" % [P.lane + 1, game.n_lanes], int(15 * u), P.color.lightened(0.3), HORIZONTAL_ALIGNMENT_RIGHT, 106 * u)
+	game.text(ci, Vector2(px + pw - 126 * u, y), "Lane %d / %d" % [P.lane + 1, game.lanes_left], int(15 * u), P.color.lightened(0.3), HORIZONTAL_ALIGNMENT_RIGHT, 106 * u)
 	y += 12 * u
 	# energy and food in two read-out boxes
 	var hungry := P.food <= 0.0
@@ -352,8 +354,10 @@ func sphere_icon(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 
 
 func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
-	var mins := int(game.match_t) / 60
-	var secs := int(game.match_t) % 60
+	var left := game.match_t if not game.collapsing else ceilf(game.collapse_t)   # in the collapse: until the next ring
+	var mins := int(left) / 60
+	var secs := int(left) % 60
+	var last_ring := game.collapsing and game.lanes_left == 1
 	var mx := size.x / 2.0
 	var shopping := game.shop_open and game.can_control()
 	if shopping:
@@ -362,9 +366,9 @@ func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
 	game.panel(ci, tr, 1.0)
 	var lr := Rect2(tr.position + Vector2(52, 10) * u, Vector2(136, 34) * u)
 	lcd_box(ci, lr, u)
-	var tcol := Color("80deea") if game.match_t > 60 else Color("ff8a80")
-	game.ctext(ci, Vector2(mx, lr.position.y + 28 * u), "%d:%02d" % [mins, secs], int(26 * u), tcol)
-	game.text(ci, tr.position + Vector2(14, 31) * u, "TIME", int(9 * u), Color(1, 0.8, 0.45, 0.7))
+	var tcol := Color("80deea") if game.match_t > 60 else Color("ffcc80") if last_ring else Color("ff8a80")
+	game.ctext(ci, Vector2(mx, lr.position.y + 28 * u), "FIGHT!" if last_ring else "%d:%02d" % [mins, secs], int(26 * u), tcol)
+	game.text(ci, tr.position + Vector2(14, 31) * u, "RING" if game.collapsing else "TIME", int(9 * u), Color(1, 0.8, 0.45, 0.7))
 	var alive_n := game.alive_planets().size()
 	for i in game.planets.size():   # one light per planet still alive
 		var lp := Vector2(mx - (game.planets.size() - 1) * 7.0 * u + i * 14.0 * u, tr.end.y - 14 * u)
@@ -443,8 +447,10 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 	var msc := mr / game.field_r()
 	var rot := -game.cam.rotation
 	Prim.disc(ci, mc, game.SUN_R * msc + 2.0, Color("ffb300"))
-	for i in game.n_lanes:
+	for i in game.safe_lanes():
 		ci.draw_arc(mc, game.lane_r(i) * msc, 0, TAU, 64, Color(1, 1, 1, 0.1), 1.0, true)
+	if game.breaking >= 0:
+		ci.draw_arc(mc, game.lane_r(game.breaking) * msc, 0, TAU, 64, Color(1, 0.25, 0.2, 0.55 + 0.4 * cos(game.t * 10.0)), 2.0 * u, true)
 	for s in game.sats:
 		if not s.explored:
 			var mp: Vector2 = mc + s.pos.rotated(rot) * msc
@@ -501,7 +507,7 @@ func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var r := Rect2(14 * u, size.y - 106 * u, 300 * u, 92 * u)
 	draw_boost_bar(ci, Rect2(r.position.x, r.position.y - 42 * u, r.size.x, 36 * u), u)
 	game.panel(ci, r)
-	var title := "ORBIT LANE %d of %d" % [game.me.lane + 1, game.n_lanes]
+	var title := "ORBIT LANE %d of %d" % [game.me.lane + 1, game.lanes_left]
 	if game.me.moving():
 		title = "Moving to lane %d..." % (game.me.target_lane + 1)
 	game.text(ci, r.position + Vector2(12, 24) * u, title, int(16 * u), Color("ffcc80"))
@@ -509,8 +515,8 @@ func draw_lane_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var can := not game.me.moving() and game.me.energy >= game.LANE_MOVE_COST
 	var b1 := Rect2(r.position + Vector2(10, 36) * u, Vector2(136, 44) * u)
 	var b2 := Rect2(r.position + Vector2(154, 36) * u, Vector2(136, 44) * u)
-	var out_ok := can and game.me.lane < game.n_lanes - 1
-	var in_ok := can and game.me.lane > 0
+	var out_ok := can and game.me.lane < game.safe_lanes() - 1
+	var in_ok := (can and game.me.lane > 0) or game.in_danger(game.me)
 	game.button(ci, b1, "", "lane_out", null, out_ok, Color("ffa726"))
 	game.button(ci, b2, "", "lane_in", null, in_ok, Color("ffa726"))
 	game.arrow_icon(ci, b1.position + Vector2(24, 22) * u, 1.1 * u, true, Color(1, 1, 1, 1.0 if out_ok else 0.35))
@@ -601,6 +607,35 @@ func build_lcd(r: Rect2) -> void:
 	game.mb_hline(r.position.x, r.end.x, r.position.y + 1.0, 2.0, Color(0, 0, 0, 0.9))
 
 
+## The warning when time is up, and again whenever the ring you are on is breaking.
+func draw_collapse_warning(ci: CanvasItem, size: Vector2, u: float) -> void:
+	var danger := game.can_control() and game.in_danger(game.me)
+	if not danger and game.collapse_on > 6.0:
+		return
+	var pulse := 0.5 + 0.5 * cos(game.t * 10.0)
+	if danger:   # the edges of the screen glow red
+		for i in 4:
+			var e := (4 - i) * 7.0 * u
+			ci.draw_rect(Rect2(Vector2.ONE * e * 0.5, size - Vector2.ONE * e), Color(1, 0.1, 0.05, 0.1 + 0.2 * pulse), false, e)
+	var mx := size.x / 2.0
+	var w := 540.0 * u
+	if game.shop_open and game.can_control():   # beside the shop
+		var x1: float = shop.shop_rect(size, u).position.x - 10 * u
+		w = minf(w, x1 - 364 * u)
+		mx = x1 - w / 2.0
+	var r := Rect2(mx - w / 2.0, 214 * u, w, (134 if danger else 92) * u)
+	game.panel(ci, r, 0.95)
+	ci.draw_rect(r, Color(1, 0.25, 0.2, 0.5 + 0.5 * pulse), false, 3.0 * u)
+	var fs := int(minf(30.0 * u, w / 15.0))
+	game.ctext(ci, Vector2(mx, r.position.y + 40 * u), "SOLAR SYSTEM COLLAPSING", fs, Color(1, 0.4, 0.35).lerp(Color.WHITE, pulse * 0.4))
+	var line := "The rings break one by one, from the outside in. Fight!"
+	if danger:
+		line = "Your ring is breaking! Go down a ring: %d" % int(ceilf(game.collapse_t))
+	game.ctext(ci, Vector2(mx, r.position.y + 70 * u), line, int(minf((19.0 if danger else 16.0) * u, w / 26.0)), Color.WHITE)
+	if danger:
+		game.button(ci, Rect2(mx - 110 * u, r.position.y + 84 * u, 220 * u, 38 * u), "GO IN  (%s)" % game.key_name("lane_in"), "lane_in", null, true, Color("ef5350"), int(18 * u))
+
+
 func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.08, 0.85))
 	var ranked := game.planets.duplicate()
@@ -616,7 +651,7 @@ func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
 	if w == game.me:
 		head = "YOU WIN!"
 	game.ctext(ci, Vector2(mx, 110 * u), head, int(56 * u), w.color.lightened(0.2))
-	var why := "Last planet standing" if game.alive_planets().size() <= 1 else "Time is up: highest Power wins"
+	var why := "Last planet standing" if w.alive else "The collapse took everyone: the last planet to go wins"
 	game.ctext(ci, Vector2(mx, 148 * u), why, int(17 * u), Color(1, 1, 1, 0.65))
 	var y := 200 * u
 	for i in ranked.size():

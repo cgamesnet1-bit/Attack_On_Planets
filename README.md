@@ -10,8 +10,10 @@ machines and loot old satellites. When other planets come within range, you can 
 Every hit leaves dents and cracks, and enough hits break a planet apart. The killer gets
 part of its energy and tech.
 
-A match lasts 20, 30 or 45 minutes. You win by being the last planet standing. If time runs
-out first, the highest **Power** wins.
+A match lasts 20, 30 or 45 minutes. You win by being the last planet standing. When time
+runs out the solar system collapses: the rings blink red and break apart one by one, from the outside in. You have
+5 seconds to go down a ring (free) or you go down with it. The innermost ring stays, so the last players must fight.
+The numbers are `COLLAPSE_TIME` and `COLLAPSE_GAP` in `config.gd`.
 
 ## Main menu
 - **Play** opens the list of online games on the lobby server. Every game shows its name, host,
@@ -148,8 +150,8 @@ Auto-Grinder or Targeting AI.
 
 ## Damage and repair
 Cannons shoot straight through their own planet (and any other), so all of them can fire at a target in range.
-Each hit dents the planet's surface and adds cracks. A hit can also wreck a building, kill
-an alien or steal some energy. When the planet's health reaches 0, it breaks apart.
+Each hit dents the planet's surface and adds cracks. A hit can also wreck a building or kill
+an alien. Shots never take energy from the planet they hit; only destroying it gives loot. When the planet's health reaches 0, it breaks apart.
 If you survive, repairing fixes health and slowly smooths out the dents and cracks.
 
 ## Graphics

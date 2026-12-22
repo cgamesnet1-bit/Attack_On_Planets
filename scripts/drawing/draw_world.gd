@@ -162,6 +162,9 @@ func draw_world(ci: CanvasItem) -> void:
 	view_r = vs.length() * 0.5 / cam.zoom.x
 	var lw := 1.6 / cam.zoom.x
 
+	for br in broken:
+		draw_broken_ring(ci, br, lw)
+
 	var us := Time.get_ticks_usec()
 	batch_begin(ci)
 	for s in sats:
@@ -1258,7 +1261,7 @@ func rings_changed(role: String, view: Node2D) -> bool:
 		view.rotation = t * 0.02
 		key.append(attack_range(me))
 	else:
-		key.append(n_lanes)
+		key.append(safe_lanes())
 		if watch != null and watch.alive:
 			key.append_array([watch.lane, watch.target_lane, watch.color])
 		for i in n_lanes:
@@ -1273,10 +1276,36 @@ func lane_seen(i: int) -> bool:
 	return absf(view_c.length() - lane_r(i)) <= view_r + 60.0
 
 
+## A ring that breaks apart: it blinks red while there is still time to leave it, and its pieces drift out into space.
+func draw_broken_ring(ci: CanvasItem, br: Dictionary, lw: float) -> void:
+	var age: float = br["t"]
+	var r := lane_r(int(br["lane"]))
+	var warn := age < COLLAPSE_TIME
+	var a := 0.35 + 0.6 * (0.5 + 0.5 * cos(age * TAU * 1.6)) if warn else 0.6 * clampf((14.0 - age) / 9.0, 0.0, 1.0)
+	var col := Color(1.0, 0.2, 0.15, a) if warn else Color(1.0, 0.35, 0.2, a)
+	var n := 36
+	var half := PI / n * (1.0 - 0.3 * minf(1.0, age / COLLAPSE_TIME))   # the gaps between the pieces open up
+	var drift := pow(age, 1.7)
+	for i in n:
+		var h := fposmod(sin(i * 12.9898 + r) * 43758.5453, 1.0)   # a fixed random number for each piece
+		var mid := (i + 0.5) * TAU / n
+		var c := Vector2.from_angle(mid) * (r + drift * (6.0 + 16.0 * h))
+		if not on_screen(c, r * half + 40.0):
+			continue
+		var tilt := (h - 0.5) * 0.03 * drift
+		var home := Vector2.from_angle(mid) * r
+		var pts := PackedVector2Array()
+		for k in 9:
+			pts.append(c + (Vector2.from_angle(mid + half * (k / 4.0 - 1.0)) * r - home).rotated(tilt))
+		if warn:
+			ci.draw_polyline(pts, Color(col, a * 0.25), maxf(lw * 9.0, 26.0))
+		ci.draw_polyline(pts, col, maxf(lw * 2.5, 7.0), true)
+
+
 ## One orbit lane per player.
 func draw_lanes(ci: CanvasItem) -> void:
 	var lw := 1.6 / cam.zoom.x
-	for i in n_lanes:
+	for i in safe_lanes():
 		if not lane_seen(i):
 			continue
 		var col := Color(1, 1, 1, 0.07)

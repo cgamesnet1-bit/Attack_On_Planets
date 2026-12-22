@@ -5,6 +5,10 @@ extends "res://scripts/game/combat.gd"
 # Bots
 # =====================================================================
 func bot_think(p: Planet, delta: float) -> void:
+	if in_danger(p):   # its ring is breaking: get off it
+		p.bot_run -= delta
+		if p.bot_run <= 0.0:
+			do_lane(p, -1)
 	p.bot_t -= delta
 	if p.bot_t > 0.0:
 		return
@@ -22,7 +26,7 @@ func bot_think(p: Planet, delta: float) -> void:
 	# run away to another lane when losing a fight
 	if attacker != null and hpf < 0.35 and not p.moving() and p.energy > LANE_MOVE_COST + 20.0 and rng.randf() < 0.5:
 		var dir := 1 if attacker.orbit_r <= p.orbit_r else -1
-		if p.lane + dir < 0 or p.lane + dir >= n_lanes:
+		if p.lane + dir < 0 or p.lane + dir >= safe_lanes():
 			dir = -dir
 		do_lane(p, dir)
 	# dodge along the lane, away from the attacker
@@ -35,14 +39,14 @@ func bot_think(p: Planet, delta: float) -> void:
 			do_target(p, attacker)
 			p.firing = p.energy > 30.0
 		else:
-			if p.target == null or not p.in_range.has(p.target):
+			if p.target == null or not p.in_range.has(p.target) or (collapsing and not p.firing):
 				var weakest = null
 				for o in p.in_range:
 					if weakest == null or o.hp_frac() < weakest.hp_frac():
 						weakest = o
 				# bots get bolder as the match goes on and as they get rich
 				var bold: float = (p.aggression * 0.3 + clock / 1500.0 + (0.2 if p.energy > 800.0 else 0.0)) * float(lv["bold"])
-				if weakest != null and rng.randf() < bold and clock > float(lv["peace"]):
+				if weakest != null and (collapsing or (rng.randf() < bold and clock > float(lv["peace"]))):
 					do_target(p, weakest)
 					p.firing = true
 				elif p.target != null and not p.in_range.has(p.target):
@@ -79,6 +83,15 @@ func bot_think(p: Planet, delta: float) -> void:
 		if best != null:
 			do_explore(p, best)
 
+	# the last ring: go to whoever is closest, there is nowhere else to go
+	if collapsing and safe_lanes() == 1 and p.in_range.is_empty() and p.energy > BOOST_COST + 60.0:
+		var close = null
+		for o in planets:
+			if o != p and o.alive and (close == null or o.pos.distance_to(p.pos) < close.pos.distance_to(p.pos)):
+				close = o
+		if close != null:
+			do_boost(p, 1 if angle_difference(p.theta, close.theta) > 0.0 else -1)
+
 	# change lanes: late in the match, rich bots go hunting for other planets
 	if not p.moving() and p.energy > 320.0:
 		var dir := 0
@@ -102,7 +115,7 @@ func bot_think(p: Planet, delta: float) -> void:
 				var best_rel := -1.0
 				for dl in [-2, -1, 1, 2]:
 					var l: int = nearest.lane + dl
-					if l < 0 or l >= n_lanes:
+					if l < 0 or l >= safe_lanes():
 						continue
 					var rel := absf(orbit_w(lane_r(l)) - tw) - absf(l - p.lane) * 0.0002
 					if rel > best_rel:
@@ -113,7 +126,7 @@ func bot_think(p: Planet, delta: float) -> void:
 		elif rng.randf() < 0.01:
 			dir = 1 if rng.randf() < 0.5 else -1
 		if dir != 0:
-			if p.lane + dir < 0 or p.lane + dir >= n_lanes:
+			if p.lane + dir < 0 or p.lane + dir >= safe_lanes():
 				dir = -dir
 			do_lane(p, dir)
 

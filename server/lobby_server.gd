@@ -21,7 +21,7 @@ extends SceneTree
 ## Messages to a player:
 ##   welcome {id, motd, ver}  rooms {list}  room {room}  left {why}  started {room}  error {msg}  ping
 
-const VERSION := 6          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
+const VERSION := 7          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
 const MAX_ROOMS := 60
 const MAX_CLIENTS := 400
 const MAX_MSG := 16384

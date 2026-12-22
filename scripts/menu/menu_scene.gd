@@ -879,7 +879,7 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	var ddesc := ["Bots stay small, hit softly and leave you alone at first.", "Bots grow at a fair pace and attack later on.", "Bots grow fast, hit hard and attack early."]
 	game.text(ci, Vector2(x + 170 * u, y), ddesc[game.difficulty], int(13 * u), dim)
 	y += 44 * u
-	var rules := ["Last planet standing wins, or the most Power when time is up.",
+	var rules := ["Last planet standing wins. When time is up, the rings break apart!",
 		"Every player gets an orbit lane. W / S moves you to the next lane.",
 		"Start by clicking rocks near your planet, then your Grinder Mill."]
 	var ricons := ["best", "lanes", "rock"]

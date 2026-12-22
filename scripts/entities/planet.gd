@@ -55,6 +55,7 @@ var min_r: float = 0.0               # the lowest point of the surface
 # combat
 var target = null
 var firing: bool = false
+var bot_run: float = 0.0       # bots: seconds until it reacts to its ring breaking
 var in_range: Array = []
 var last_hit_by = null
 var last_hit_t: float = -99.0

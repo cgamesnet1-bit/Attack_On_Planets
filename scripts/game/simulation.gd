@@ -137,7 +137,7 @@ func sim_step(delta: float) -> void:
 	if state != "playing" or (paused and not net_on):
 		return
 	clock += delta
-	match_t -= delta
+	match_t = maxf(0.0, match_t - delta)
 
 	var fr := field_r()
 	var near: Array = []          # planets that are still there, and how far each is from the sun
@@ -211,12 +211,14 @@ func sim_step(delta: float) -> void:
 		if float(pc["t"]) > 16.0:
 			pieces.remove_at(i)
 
+	if match_t <= 0.0:
+		update_collapse(delta)
+
 	var al := alive_planets()
 	if report and clock >= report_t:
 		report_t += 60.0
 		print_report()
-	if match_t <= 0.0 or al.size() <= 1:
-		match_t = maxf(0.0, match_t)
+	if al.size() <= 1:
 		state = "over"
 		if not demo:
 			record_match()
@@ -225,6 +227,38 @@ func sim_step(delta: float) -> void:
 			print_report()
 			print("MATCH OVER")
 			get_tree().quit()
+
+
+## Time is up: the rings break one by one, from the outside in. Whoever is still on a ring when it is gone goes
+## down with it. The innermost ring stays, so the last planets have to fight it out.
+func update_collapse(delta: float) -> void:
+	if not collapsing:
+		collapsing = true
+		shake = 20.0
+	collapse_on += delta
+	for i in range(broken.size() - 1, -1, -1):
+		broken[i]["t"] = float(broken[i]["t"]) + delta
+		if float(broken[i]["t"]) > 14.0:
+			broken.remove_at(i)
+	collapse_t = maxf(0.0, collapse_t - delta)
+	if collapse_t > 0.0:
+		return
+	if breaking >= 0:
+		lanes_left = breaking
+		breaking = -1
+		collapse_t = COLLAPSE_GAP
+		for p in planets:
+			if p.alive and p.target_lane >= lanes_left:
+				destroy_planet(p, null)
+		if lanes_left == 1:
+			add_feed("Only the last ring is left. Fight!", Color("ffcc80"))
+	elif lanes_left > 1:
+		breaking = lanes_left - 1
+		collapse_t = COLLAPSE_TIME
+		broken.append({"lane": breaking, "t": 0.0})
+		add_feed("Ring %d is breaking apart!" % lanes_left, Color("ff8a80"))
+		for p in planets:
+			p.bot_run = rng.randf_range(0.4, 3.0)
 
 
 func print_report() -> void:

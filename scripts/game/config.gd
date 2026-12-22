@@ -19,6 +19,8 @@ const SUN_R := 460.0
 const LANE0 := 1700.0          # radius of the innermost orbit lane
 const LANE_GAP := 760.0        # distance between lanes
 const ORBIT_W0 := 0.026        # orbit speed (radians per second) on the innermost lane
+const COLLAPSE_TIME := 5.0     # when time is up the rings break, outermost first: seconds to get off a breaking ring
+const COLLAPSE_GAP := 25.0     # seconds between one ring being gone and the next one breaking
 const FIELD_PAD := 1400.0      # rocks exist this far past the outermost lane
 const ROCK_DENSITY := 1.0 / 300000.0
 const START_ZOOM := 0.9        # how close the camera starts (scroll to zoom out)
@@ -171,6 +173,12 @@ var fx: Array = []
 var pieces: Array = []
 var feed: Array = []
 var match_t: float = 0.0
+var collapsing: bool = false   # time is up: the solar system is breaking apart
+var collapse_t: float = 0.0    # seconds until the next step (a ring starts breaking, or is gone)
+var collapse_on: float = 0.0   # seconds since the collapse began
+var lanes_left: int = 6        # rings that are not gone yet (counts the breaking one)
+var breaking: int = -1         # the ring that is breaking right now (-1: none)
+var broken: Array = []         # rings drifting apart, for drawing: {lane, t}
 var match_len: float = 1800.0
 var clock: float = 0.0
 var t: float = 0.0
@@ -226,6 +234,16 @@ var bench_draw_us: Dictionary = {}
 # =====================================================================
 func lane_r(i: int) -> float:
 	return LANE0 + i * LANE_GAP
+
+
+## How many rings you can still stay on (without the one that is breaking).
+func safe_lanes() -> int:
+	return breaking if breaking >= 0 else lanes_left
+
+
+## True while p has to get off its ring or go down with it.
+func in_danger(p: Planet) -> bool:
+	return p != null and p.alive and breaking >= 0 and p.target_lane >= breaking
 
 
 func field_r() -> float:
@@ -665,11 +683,8 @@ func apply_video() -> void:
 func record_match() -> void:
 	if me == null:
 		return
-	var won := me.alive
-	if won:
-		for o in planets:
-			if o != me and o.alive and power(o) > power(me):
-				won = false
+	# the last one standing (or the last to go, if the collapse took everybody who was left)
+	var won := me.alive or (alive_planets().is_empty() and me.death_order == deaths)
 	var mins := clock / 60.0
 	records["played"] = int(records["played"]) + 1
 	records["wins"] = int(records["wins"]) + (1 if won else 0)

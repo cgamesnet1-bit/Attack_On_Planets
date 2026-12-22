@@ -19,6 +19,12 @@ func start_match() -> void:
 	n_lanes = n_players
 	match_len = float(MATCH_LENGTHS[len_idx]) * 60.0
 	match_t = match_len
+	collapsing = false
+	collapse_t = 0.0
+	collapse_on = 0.0
+	lanes_left = n_lanes
+	breaking = -1
+	broken.clear()
 	clock = 0.0
 	uid_next = 1
 	var lanes: Array = range(n_lanes)
