@@ -1,4 +1,4 @@
-extends "res://scripts/drawing/draw_hud.gd"
+extends "res://scripts/drawing/draw_world.gd"
 ## ATTACK ON PLANETS
 ## Every player owns a planet that orbits the sun on one of the orbit lanes (one lane per player).
 ## Pilots fly mining ships out to space rocks and bring the ore home, grinders turn ore into energy,
@@ -14,13 +14,16 @@ extends "res://scripts/drawing/draw_hud.gd"
 ##
 ## The code is split into layers that build on each other:
 ##   game/config -> effects -> setup -> actions -> combat -> bots -> simulation -> netplay
-##   -> drawing/draw_helpers -> draw_world -> draw_shop -> draw_hud
-##   -> main (this file). The main menu is its own scene: scenes/menu/main_menu.tscn, scripts in scripts/menu/.
+##   -> drawing/draw_helpers -> draw_world
+##   -> main (this file). The menu, the HUD and the shop are their own scenes, inside scenes/main.tscn:
+##   scenes/menu/main_menu.tscn, scenes/hud/hud.tscn and scenes/hud/shop.tscn.
 ##   Also: net/lobby_client.gd (talks to server/lobby_server.gd) and audio/sound.gd.
 ## Tuning numbers are in scripts/game/config.gd.
 
 const MainMenu := preload("res://scripts/menu/main_menu.gd")
+const Hud := preload("res://scripts/hud/hud.gd")
 @onready var menu: MainMenu = $MainMenu
+@onready var hud: Hud = $Hud
 
 
 func _ready() -> void:
@@ -51,11 +54,7 @@ func _ready() -> void:
 	cam.ignore_rotation = false
 	add_child(cam)
 	cam.make_current()
-	var hud_layer := CanvasLayer.new()
-	hud_layer.layer = 5
-	add_child(hud_layer)
-	make_view("hud", hud_layer)      # labels that follow things in the world
-	make_view("panels", hud_layer)   # everything that stays in one place on the screen
+	hud.setup(self)
 	menu.setup(self)
 
 	# Run with `-- --demo` to watch bots play, `-- --fast` to speed time up (for testing)
@@ -178,42 +177,19 @@ func _input(event: InputEvent) -> void:
 		cam_off = Vector2.ZERO
 	if paused or not can_control():
 		return
-	# the arrow keys and Tab always work too
-	var buys := ["buy1", "buy2", "buy3", "buy4", "buy5"]
-	var row := -1
-	for i in buys.size():
-		if key_is(k, buys[i]):
-			row = i
-	if shop_open and row >= 0:
-		var items := shop_items(shop_tab)
-		if row < items.size():
-			shop_buy(items[row]["id"])
-	elif shop_open and (key_is(k, "tab_prev") or k == KEY_LEFT):
-		shop_tab = (shop_tab + SHOP_TABS.size() - 1) % SHOP_TABS.size()
-	elif shop_open and (key_is(k, "tab_next") or k == KEY_RIGHT):
-		shop_tab = (shop_tab + 1) % SHOP_TABS.size()
-	elif key_is(k, "lane_out") or k == KEY_UP:
+	if hud.shop.key(k):
+		return
+	# the arrow keys always work too
+	if key_is(k, "lane_out") or k == KEY_UP:
 		act(["lane", 1])
 	elif key_is(k, "lane_in") or k == KEY_DOWN:
 		act(["lane", -1])
-	elif key_is(k, "shop") or k == KEY_TAB:
-		shop_open = not shop_open
-		sat_sel = 0
 	elif key_is(k, "fire"):
 		act(["fire", not me.firing])
 	elif key_is(k, "repair"):
 		act(["repair"])
 	elif key_is(k, "target"):
 		cycle_target()
-
-
-func shop_buy(id: String) -> void:
-	# the shop shows right away whether it worked; the buying itself goes through act()
-	if buy_block(me, id) == "":
-		shop_flash[id] = t
-	else:
-		shop_shake[id] = t
-	act(["buy", id])
 
 
 func over_shop(pos: Vector2) -> bool:
@@ -297,7 +273,7 @@ func pick_planet(wp: Vector2):
 func press(id: String, arg) -> void:
 	if sound != null and id != "slider":
 		sound.click()
-	if menu.press(id, arg):
+	if menu.press(id, arg) or hud.shop.press(id, arg):
 		return
 	match id:
 		"to_lobby":
@@ -308,16 +284,6 @@ func press(id: String, arg) -> void:
 			paused = false
 		"watch":
 			dead_seen = true
-		"shop":
-			shop_open = not shop_open
-			sat_sel = 0
-		"tab":
-			shop_tab = int(arg)
-		"buy":
-			shop_buy(str(arg))
-		"shop_go":
-			shop_tab = int(shop_item(str(arg))["tab"])
-			shop_flash[str(arg)] = t
 		"lane_out":
 			act(["lane", 1])
 		"lane_in":
@@ -344,8 +310,7 @@ func press(id: String, arg) -> void:
 		"sat_shop":
 			sat_sel = 0
 			shop_open = true
-			shop_tab = int(shop_item(str(arg))["tab"])
-			shop_flash[str(arg)] = t
+			hud.shop.show_item(str(arg))
 		"zoom+":
 			zoom_goal = clampf(zoom_goal * 1.25, 0.08, 2.4)
 		"zoom-":

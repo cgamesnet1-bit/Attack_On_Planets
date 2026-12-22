@@ -192,6 +192,8 @@ constants at the top of `scripts/game/config.gd`.
 scenes/
   main.tscn                 the game (scripts/main.gd), with the menu scene inside it
   menu/main_menu.tscn       the main menu: the sun, the planets, the pages and the tutorial clips
+  hud/hud.tscn              what is on the screen during a match, in layers (labels, panels, shop, front)
+  hud/shop.tscn             the shop, a part of the HUD
 shaders/                    space background, sun and planet shaders
 scripts/
   main.gd                   startup, test flags, keyboard and mouse input
@@ -211,8 +213,10 @@ scripts/
     art.gd                  detailed drawings: aliens, ships, rocks, satellites, small icons
     prim.gd                 circles and polygons that are cheap to redraw every frame (use these, not draw_circle)
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
-    draw_shop.gd            the shop button and the shop panel
-    draw_hud.gd             stats, minimap, lane and target panels, results
+  hud/                      the screen during a match (it reaches the match through `game`)
+    hud.gd                  stats, minimap, lane and target panels, explore window, pause, results
+    shop.gd                 the shop button and panel, and what its buttons and keys do
+    hud_view.gd             tiny node that draws one layer of the HUD
   menu/                     the main menu (it only reaches the match through `game`)
     menu_scene.gd           the space scene, main buttons, practice match, how to play, records
     menu_pages.gd           server list, lobby, account and settings pages
@@ -226,6 +230,6 @@ server/
 ```
 The game scripts are layers: each one `extends` the one before it, in the order
 config → effects → setup → actions → combat → bots → simulation → netplay → draw_helpers →
-draw_world → draw_shop → draw_hud → main. The menu has its own short chain (menu_scene → menu_pages → main_menu). A file can use anything from the files before
+draw_world → main. The menu has its own short chain (menu_scene → menu_pages → main_menu), and the HUD and the shop stand on their own. A file can use anything from the files before
 it, so if you add a function that an earlier file needs, put it in that earlier file
 (or in `config.gd`).

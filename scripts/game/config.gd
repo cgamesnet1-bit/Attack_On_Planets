@@ -334,6 +334,15 @@ func shop_item(id: String) -> Dictionary:
 	return {}
 
 
+## The items in one tab, in order.
+func shop_items(tab: int) -> Array:
+	var out: Array = []
+	for it in SHOP:
+		if int(it["tab"]) == tab:
+			out.append(it)
+	return out
+
+
 func surface_r(p: Planet, a: float) -> float:
 	if p.shape.size() < NSEG:
 		return PLANET_R

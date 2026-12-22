@@ -450,3 +450,8 @@ func arrow_icon(ci: CanvasItem, c: Vector2, s: float, up: bool, col: Color) -> v
 	ci.draw_rect(Rect2(c + Vector2(-3, y0) * s, Vector2(6, 8) * s), col)
 
 
+func draw_padlock(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	ci.draw_arc(c + Vector2(0, -3) * s, 5.0 * s, PI, TAU, 12, col, 2.4 * s, true)
+	ci.draw_rect(Rect2(c + Vector2(-7.5, -3) * s, Vector2(15, 12) * s), col)
+	Prim.disc(ci, c + Vector2(0, 2) * s, 1.9 * s, Color("263238"))
+	ci.draw_rect(Rect2(c + Vector2(-0.9, 2) * s, Vector2(1.8, 4) * s), Color("263238"))

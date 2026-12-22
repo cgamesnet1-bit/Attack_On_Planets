@@ -7,7 +7,7 @@ extends CanvasLayer
 ## They know nothing about how a match works. What the menu shares with the game (settings, the lobby,
 ## drawing helpers, starting a match) goes through `game`.
 
-const Game := preload("res://scripts/drawing/draw_hud.gd")
+const Game := preload("res://scripts/drawing/draw_world.gd")
 const Art := preload("res://scripts/drawing/art.gd")
 const Prim := preload("res://scripts/drawing/prim.gd")
 const Rock := preload("res://scripts/entities/rock.gd")

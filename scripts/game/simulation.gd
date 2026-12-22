@@ -52,7 +52,7 @@ func views_tick() -> void:
 
 func view_due(role: String, view: Node2D) -> bool:
 	match role:
-		"panels":
+		"panels", "shop", "front":
 			return panels_due
 		"menu", "menu_back", "how":
 			return menu_due
