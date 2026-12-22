@@ -10,6 +10,13 @@ const Ship := preload("res://scripts/entities/ship.gd")
 
 var game: Game = null     # the running game, given by setup()
 var hud: CanvasLayer = null
+# A tiny off-screen picture of your own planet's surface, painted by the same planet shader as the
+# game, so every worker and building in the shop stands on your real world.
+var portrait: SubViewport = null
+var portrait_mats: Array = []
+var portrait_for: Color = Color.BLACK
+const PORTRAIT := Vector2i(180, 110)
+const PORTRAIT_R := 330.0      # planet radius inside the picture, in its pixels
 
 
 func setup(the_game: Game, the_hud: CanvasLayer) -> void:
@@ -33,6 +40,7 @@ func draw_all(ci: CanvasItem) -> void:
 		return
 	var size := ci.get_viewport_rect().size
 	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
+	update_portrait()
 	draw_shop_button(ci, size, u)
 	if game.shop_open:
 		draw_shop(ci, size, u)
@@ -351,9 +359,8 @@ func draw_shop_row(ci: CanvasItem, r: Rect2, u: float, it: Dictionary, i: int, a
 
 	# ---- picture ----
 	var ib := Rect2(r.position + Vector2(9, 6) * u, Vector2(78, 82) * u)
-	ci.draw_rect(ib, Color(accent.darkened(0.82), 0.95))
-	Prim.disc(ci, ib.get_center(), 34 * u, Color(accent, 0.1))
-	draw_icon(ci, id, ib.get_center(), 0.74 * u)
+	var ground := draw_portrait(ci, ib, u)
+	draw_item_on_planet(ci, id, it, Vector2(ib.get_center().x, ground), ib, u)
 	if locked:
 		ci.draw_rect(ib, Color(0.03, 0.04, 0.09, 0.65))
 		game.draw_padlock(ci, ib.get_center(), 1.7 * u, Color("cfd8dc"))
@@ -469,6 +476,108 @@ func draw_shop_tech(ci: CanvasItem, r: Rect2, u: float) -> void:
 		Prim.disc(ci, p + Vector2(0, -4) * u, 4 * u, Color("80d8ff") if got else Color(1, 1, 1, 0.12))
 		game.text(ci, p + Vector2(11, 0) * u, game.TECH[id]["name"], int(11 * u), Color.WHITE if got else Color(1, 1, 1, 0.4))
 		i += 1
+
+
+## Makes (once) and updates the little planet picture. It only renders while the shop is open.
+func update_portrait() -> void:
+	if portrait == null:
+		portrait = SubViewport.new()
+		portrait.size = PORTRAIT
+		portrait.transparent_bg = true
+		portrait.disable_3d = true
+		add_child(portrait)
+		var holder := Node2D.new()
+		holder.position = Vector2(PORTRAIT.x * 0.5, 52.0 + PORTRAIT_R)
+		holder.scale = Vector2.ONE * (PORTRAIT_R / game.PLANET_R)
+		portrait.add_child(holder)
+		var circle := PackedVector2Array()
+		for k in 96:
+			circle.append(Vector2.from_angle(k * TAU / 96.0) * game.PLANET_R)
+		for mode in [1, 0]:
+			var poly2 := Polygon2D.new()
+			var m := ShaderMaterial.new()
+			m.shader = game.PLANET_SHADER
+			m.set_shader_parameter("mode", mode)
+			m.set_shader_parameter("planet_r", game.PLANET_R)
+			m.set_shader_parameter("halo_r", 1.12)
+			poly2.material = m
+			if mode == 1:
+				var hr := game.PLANET_R * 1.12
+				poly2.polygon = PackedVector2Array([Vector2(-hr, -hr), Vector2(hr, -hr), Vector2(hr, hr), Vector2(-hr, hr)])
+			else:
+				poly2.polygon = circle
+				poly2.antialiased = true
+			holder.add_child(poly2)
+			portrait_mats.append(m)
+	var show := game.shop_open and game.can_control()
+	portrait.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
+	if not show or game.me == null:
+		return
+	var p: Planet = game.me
+	for m in portrait_mats:
+		var mm: ShaderMaterial = m
+		if portrait_for != p.color:
+			var land: Color = p.color.lerp(Color(0.35, 0.55, 0.3), 0.35).darkened(0.15)
+			var ocean: Color = Color(0.04, 0.14, 0.34).lerp(p.ocean, 0.35)
+			var atmo: Color = p.color.lightened(0.25).lerp(Color(0.6, 0.85, 1.0), 0.35)
+			mm.set_shader_parameter("land_col", Vector3(land.r, land.g, land.b))
+			mm.set_shader_parameter("ocean_col", Vector3(ocean.r, ocean.g, ocean.b))
+			mm.set_shader_parameter("atmo_col", Vector3(atmo.r, atmo.g, atmo.b))
+			mm.set_shader_parameter("seed", 13.7 + p.id * 21.3)
+		mm.set_shader_parameter("light_dir", Vector2(-0.55, -0.83))
+		mm.set_shader_parameter("cloud_rot", game.t * 0.01)
+		mm.set_shader_parameter("quality", game.opt_quality)
+	portrait_for = p.color
+
+
+## The picture behind an item: a starry sky with the sun's glow, and the curve of your planet,
+## so the worker or building stands on your world. Returns where the ground is (the horizon).
+func draw_portrait(ci: CanvasItem, ib: Rect2, u: float) -> float:
+	ci.draw_rect(ib, Color(0.015, 0.02, 0.05))
+	# sun glow in the top left corner
+	ci.draw_primitive(PackedVector2Array([ib.position, ib.position + Vector2(ib.size.x * 0.8, 0), ib.position + Vector2(0, ib.size.y * 0.7), ib.position + Vector2(0, ib.size.y * 0.7)]),
+		PackedColorArray([Color(1.0, 0.7, 0.35, 0.35), Color(1.0, 0.6, 0.3, 0.0), Color(1.0, 0.6, 0.3, 0.0), Color(1.0, 0.6, 0.3, 0.0)]), PackedVector2Array())
+	for k in 9:   # a few stars
+		var sp := ib.position + Vector2(fposmod(k * 37.3, 1.0) * 0.0 + fposmod(k * 0.618, 1.0) * ib.size.x, fposmod(k * 0.377 + 0.1, 0.55) * ib.size.y)
+		var tw := 0.4 + 0.6 * absf(sin(game.t * 1.3 + k * 2.1))
+		ci.draw_rect(Rect2(sp, Vector2(1.2, 1.2) * u), Color(0.85, 0.9, 1.0, 0.7 * tw))
+	var h := ib.size.x * float(PORTRAIT.y) / float(PORTRAIT.x)
+	var pr := Rect2(ib.position.x, ib.end.y - h, ib.size.x, h)
+	if portrait != null:
+		ci.draw_texture_rect(portrait.get_texture(), pr, false)
+	ci.draw_rect(ib, Color(1, 1, 1, 0.12), false, 1.0)
+	return pr.position.y + 52.0 * h / float(PORTRAIT.y)
+
+
+## A worker standing on your planet in front of the building they work in, or a building standing
+## on the ground, lit by the same sun as the planet behind them.
+func draw_item_on_planet(ci: CanvasItem, id: String, it: Dictionary, base: Vector2, ib: Rect2, u: float) -> void:
+	var col: Color = game.me.color if game.me != null else game.COLORS[0]
+	game.cur_dark = 0.0
+	game.bld_light = game.BLD_LIGHT_DEFAULT
+	var dummy := {"anim": game.t, "busy": 0.3, "door": 0.5 + 0.5 * sin(game.t), "aim": sin(game.t) * 0.5, "recoil": 0.0, "cd": 0.0, "grow": 0.85, "slot": 0, "home": 1}
+	if it["kind"] == "worker":
+		var home: String = game.ROLE_HOME.get(id, "")
+		if home != "":
+			# their building, smaller and behind, a little to the side
+			ci.draw_set_transform(base + Vector2(18, 1) * u, 0.0, Vector2(0.55, 0.55) * u)
+			game.draw_building_shape(ci, home, dummy, col)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			ci.draw_rect(Rect2(ib.position.x, ib.position.y, ib.size.x, base.y - ib.position.y + 2.0 * u), Color(0.02, 0.03, 0.06, 0.25))
+		# a soft shadow under their feet, then the worker, standing on the ground
+		var sh := PackedVector2Array()
+		for k in 12:
+			sh.append(base + Vector2(-10 * u, 0.5 * u) + Vector2(cos(k * TAU / 12.0) * 11.0, sin(k * TAU / 12.0) * 2.5) * u)
+		Prim.fill(ci, sh, Color(0, 0, 0, 0.45))
+		Art.draw_alien(ci, Transform2D(0.0, Vector2(2.75, 2.75) * u, 0.0, base + Vector2(-10, 1) * u), id, col.lerp(Color("aed581"), 0.4), game.t, false, fmod(game.t, 3.0) < 0.12, sin(game.t * 0.7), false, 1.0)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif it["kind"] == "building":
+		ci.draw_set_transform(base + Vector2(0, 1) * u, 0.0, Vector2(0.8, 0.8) * u)
+		game.draw_building_shape(ci, id, dummy, col)
+		game.building_extras(ci, id, dummy, col)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_icon(ci, id, Vector2(ib.get_center().x, ib.position.y + ib.size.y * 0.42), 0.6 * u)
 
 
 func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:

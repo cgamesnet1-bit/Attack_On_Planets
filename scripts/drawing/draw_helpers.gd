@@ -11,6 +11,150 @@ func S(c: Color) -> Color:
 	return c.darkened(cur_dark)
 
 
+# ---------------------------------------------------------------------
+# Lit drawing for buildings: the same sun that lights the planet lights every part of a building.
+# bld_light points toward the sun in the building's own space (x right, y down, so -y is up).
+# Each shape is drawn with a few colors at its corners, so the sun side is brighter, the far side
+# falls into shadow and the top catches the light, in one cheap draw.
+# ---------------------------------------------------------------------
+const BLD_LIGHT_DEFAULT := Vector2(-0.55, -0.83)
+var bld_light := BLD_LIGHT_DEFAULT
+
+
+## A color brightened (f > 0) or darkened (f < 0), then shaded for the night side.
+func lit(c: Color, f: float) -> Color:
+	return S(c.lightened(f) if f > 0.0 else c.darkened(-f))
+
+
+## How much the sun shines on a surface facing direction n (0 in shadow .. 1 full sun).
+func sun_on(n: Vector2) -> float:
+	return clampf(n.normalized().dot(bld_light), 0.0, 1.0) * (1.0 - cur_dark * 1.6)
+
+
+## A lit box: brighter toward the sun and at the top, darker at the bottom, with a bevel,
+## a warm rim on the sun side and a thin dark outline.
+func sbox(ci: CanvasItem, r: Rect2, c: Color, edges := true) -> void:
+	var lx := bld_light.x * 0.16
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var cols := PackedColorArray([lit(c, 0.12 - lx), lit(c, 0.12 + lx), lit(c, -0.16 + lx), lit(c, -0.16 - lx)])
+	ci.draw_primitive(pts, cols, PackedVector2Array())
+	if not edges:
+		return
+	var day := 1.0 - clampf(cur_dark * 1.8, 0.0, 1.0)
+	ci.draw_line(r.position + Vector2(0.5, 0.6), Vector2(r.end.x - 0.5, r.position.y + 0.6), Color(1, 1, 1, 0.3 * day + 0.05), 1.0)
+	var rx := r.end.x - 0.6 if bld_light.x > 0.0 else r.position.x + 0.6
+	ci.draw_line(Vector2(rx, r.position.y + 1.0), Vector2(rx, r.end.y - 1.0), Color(1.0, 0.92, 0.75, 0.55 * absf(bld_light.x) * day), 1.0)
+	ci.draw_rect(r, Color(0.02, 0.03, 0.05, 0.55), false, 1.0)
+
+
+## A lit cylinder seen from the side (silos, chimneys, towers): a bright stripe on the sun side.
+func scyl(ci: CanvasItem, r: Rect2, c: Color) -> void:
+	var hi := 0.5 + bld_light.x * 0.28
+	var xm := r.position.x + r.size.x * hi
+	var top := r.position.y
+	var bot := r.end.y
+	var dark := lit(c, -0.32)
+	var mid := lit(c, 0.2)
+	var far := lit(c, -0.12)
+	var left_c := dark if bld_light.x > 0.0 else far
+	var right_c := far if bld_light.x > 0.0 else dark
+	ci.draw_primitive(PackedVector2Array([Vector2(r.position.x, top), Vector2(xm, top), Vector2(xm, bot), Vector2(r.position.x, bot)]),
+		PackedColorArray([left_c, mid, mid, left_c]), PackedVector2Array())
+	ci.draw_primitive(PackedVector2Array([Vector2(xm, top), Vector2(r.end.x, top), Vector2(r.end.x, bot), Vector2(xm, bot)]),
+		PackedColorArray([mid, right_c, right_c, mid]), PackedVector2Array())
+	ci.draw_rect(r, Color(0.02, 0.03, 0.05, 0.5), false, 1.0)
+
+
+## A lit polygon: each corner is brighter the more it faces the sun from the middle of the shape.
+## Drawn as triangles that the engine groups with everything else (one draw for many shapes).
+func spoly(ci: CanvasItem, pts: PackedVector2Array, c: Color, outline := true) -> void:
+	var mid := Vector2.ZERO
+	for v in pts:
+		mid += v
+	mid /= pts.size()
+	var size := 0.0
+	for v in pts:
+		size = maxf(size, v.distance_to(mid))
+	var cols := PackedColorArray()
+	for v in pts:
+		var d := (v - mid) / maxf(size, 0.001)
+		cols.append(lit(c, d.dot(bld_light) * 0.2 - d.y * 0.06 - 0.02))
+	tri_fill(ci, pts, cols)
+	if outline:
+		var segs := PackedVector2Array()
+		for i in pts.size():
+			segs.append(pts[i])
+			segs.append(pts[(i + 1) % pts.size()])
+		ci.draw_multiline(segs, Color(0.02, 0.03, 0.05, 0.5), 1.0)
+
+
+## A polygon with a color at every corner, as groupable triangles.
+func tri_fill(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray) -> void:
+	var idx := Geometry2D.triangulate_polygon(pts)
+	var none := PackedVector2Array()
+	for i in range(0, idx.size(), 3):
+		var c2 := pts[idx[i + 2]]
+		var k2 := cols[idx[i + 2]]
+		ci.draw_primitive(PackedVector2Array([pts[idx[i]], pts[idx[i + 1]], c2, c2]), PackedColorArray([cols[idx[i]], cols[idx[i + 1]], k2, k2]), none)
+
+
+## A shaded ball or round part: dark rim, lit face toward the sun and a shine, as one gradient shape.
+var _ball_ring: PackedVector2Array = PackedVector2Array()
+
+
+func sball(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	if _ball_ring.is_empty():
+		for k in 12:
+			_ball_ring.append(Vector2.from_angle(k * TAU / 12.0))
+	var hot := c + bld_light * r * 0.42
+	var hc := lit(col, 0.32)
+	var rim := lit(col, -0.38)
+	var face := lit(col, 0.02)
+	var none := PackedVector2Array()
+	for k in 12:
+		var d0: Vector2 = _ball_ring[k]
+		var d1: Vector2 = _ball_ring[(k + 1) % 12]
+		var c0 := face.lerp(rim, clampf(0.5 - d0.dot(bld_light) * 0.6, 0.0, 1.0))
+		var c1 := face.lerp(rim, clampf(0.5 - d1.dot(bld_light) * 0.6, 0.0, 1.0))
+		var p1 := c + d1 * r
+		ci.draw_primitive(PackedVector2Array([hot, c + d0 * r, p1, p1]), PackedColorArray([hc, c0, c1, c1]), none)
+
+
+## A window: a frame, dark glass that reflects the sky in the day, a warm glow at night when lit.
+func swin(ci: CanvasItem, r: Rect2, on := true) -> void:
+	ci.draw_rect(r.grow(1.0), lit(Color("263238"), 0.0))
+	var night := cur_dark > 0.22
+	if night and on:
+		ci.draw_rect(r.grow(2.5), Color(1.0, 0.7, 0.3, 0.12))
+		ci.draw_primitive(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+			PackedColorArray([Color(1.0, 0.9, 0.6), Color(1.0, 0.9, 0.6), Color(1.0, 0.65, 0.3), Color(1.0, 0.65, 0.3)]), PackedVector2Array())
+	else:
+		var top := Color(0.55, 0.78, 0.9) if on else Color(0.28, 0.36, 0.44)
+		ci.draw_primitive(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+			PackedColorArray([S(top), S(top), S(top.darkened(0.55)), S(top.darkened(0.55))]), PackedVector2Array())
+		var w := r.size.x
+		ci.draw_primitive(PackedVector2Array([r.position + Vector2(w * 0.2, 0), r.position + Vector2(w * 0.45, 0), Vector2(r.position.x + w * 0.1, r.end.y), Vector2(r.position.x, r.end.y - r.size.y * 0.1)]),
+			PackedColorArray([Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]), PackedVector2Array())
+	ci.draw_line(Vector2(r.position.x - 1.0, r.end.y + 1.0), Vector2(r.end.x + 1.0, r.end.y + 1.0), lit(Color("b0bec5"), 0.0), 1.0)
+
+
+## Rivets along a line.
+func rivets(ci: CanvasItem, a: Vector2, b: Vector2, n: int) -> void:
+	for k in n:
+		var q := a.lerp(b, (k + 0.5) / n)
+		ci.draw_rect(Rect2(q - Vector2(0.8, 0.8), Vector2(1.6, 1.6)), lit(Color("cfd8dc"), 0.0))
+
+
+## A soft dark patch where a building meets the ground, and a concrete slab it stands on.
+func sground(ci: CanvasItem, hw: float) -> void:
+	ci.draw_primitive(PackedVector2Array([Vector2(-hw - 8.0, 3.5), Vector2(hw + 8.0, 3.5), Vector2(hw + 2.0, -1.0), Vector2(-hw - 2.0, -1.0)]),
+		PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.45)]), PackedVector2Array())
+	sbox(ci, Rect2(-hw, -2.5, hw * 2.0, 4.0), Color("6b6f73"))
+	for k in int(hw / 7.0):
+		var x := -hw + 7.0 + k * 14.0
+		ci.draw_line(Vector2(x, -2.0), Vector2(x, 1.0), Color(0, 0, 0, 0.25), 1.0)
+
+
 func ell(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color, n := 18) -> void:
 	var pts := PackedVector2Array()
 	for i in n:

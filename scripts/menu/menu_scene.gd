@@ -400,13 +400,20 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- asteroids drifting across the bottom ----
-	for rk in mn_rocks:
+	# the nearer, bigger ones are real game rocks (chipped faces, craters, minerals, a dark side),
+	# the far small ones stay simple and are drawn together in one go
+	var near: Array = []
+	for i in mn_rocks.size():
+		var rk: Dictionary = mn_rocks[i]
 		var depth: float = rk["d"]
 		if game.opt_quality == 0 and depth < 0.45:   # Low: only the nearer ones
 			continue
 		var x := fposmod(float(rk["x"]) * size.x * 1.2 - game.t * (6.0 + depth * 22.0) * u - par.x * depth * 60.0, size.x * 1.2) - size.x * 0.1
 		var y := float(rk["y"]) * h - par.y * depth * 40.0
 		var rad: float = float(rk["r"]) * u
+		if rad > 10.0 * u and game.opt_quality > 0:
+			near.append([i, Vector2(x, y), rad, float(rk["rot"]) + game.t * float(rk["rs"])])
+			continue
 		var xf := Transform2D(float(rk["rot"]) + game.t * float(rk["rs"]), Vector2(rad, rad), 0.0, Vector2(x, y))
 		var tris: PackedVector2Array = mn_rock_tris[int(rk["s"])]
 		var col: Color = (rk["col"] as Color).darkened(0.5 - depth * 0.4)
@@ -437,6 +444,15 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 			elif (rk["col"] as Color) == Color("8fa3b8"):
 				game.batch_dot(Vector2(x, y) + Vector2(-0.1, -0.2).rotated(rot) * rad, rad * 0.1, Color(1.0, 1.0, 1.0, 0.5), 6)
 	game.batch_flush(ci)
+	game.rock_light = Vector2(1.0, -0.15).normalized()   # the sun is off to the right
+	for nr in near:
+		var rock := menu_rock(int(nr[0]))
+		rock.pos = nr[1]
+		rock.r = nr[2]
+		rock.rot = nr[3]
+		game.draw_rock(ci, rock)
+	game.rock_light = Vector2.ZERO
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# darken the edges so the menu stands out
 	for k in 6:
 		var w := (90.0 - k * 15.0) * u
@@ -1038,6 +1054,21 @@ const HOW_LEN := 10.0
 var how_rocks: Dictionary = {}
 
 
+## The game rock behind menu asteroid i (made once, the same way the game makes its rocks).
+var mn_rock_objs: Dictionary = {}
+
+
+func menu_rock(i: int) -> Rock:
+	if mn_rock_objs.has(i):
+		return mn_rock_objs[i]
+	var kinds := ["stone", "iron", "ice", "gold"]
+	var cols := [Color("6d5f55"), Color("7b6b5e"), Color("8fa3b8"), Color("9e8a50")]
+	var kind: String = kinds[maxi(0, cols.find(mn_rocks[i]["col"]))]
+	var rk := how_rock("menu%d" % i, kind, 20.0, 1000 + i * 17)
+	mn_rock_objs[i] = rk
+	return rk
+
+
 ## Smooth 0..1 between two times.
 func hw(x: float, a: float, b: float) -> float:
 	return smoothstep(a, b, x)
@@ -1077,8 +1108,10 @@ func how_draw_rock(ci: CanvasItem, rk: Rock, p: Vector2, rad: float, rot: float,
 	rk.rot = rot
 	rk.hit_flash = flash
 	rk.pos = p
-	# draw_rock lights rocks from the world centre; in the clip that is the top-left corner
+	# in the clip the sun is up in the top-left corner
+	game.rock_light = Vector2(-0.6, -0.8)
 	game.draw_rock(ci, rk)
+	game.rock_light = Vector2.ZERO
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
