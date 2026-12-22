@@ -207,6 +207,7 @@ scripts/
   drawing/
     draw_helpers.gd         small shared drawing functions and material icons
     art.gd                  detailed drawings: aliens, ships, rocks, satellites, small icons
+    prim.gd                 circles and polygons that are cheap to redraw every frame (use these, not draw_circle)
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
     draw_shop.gd            the shop button and the shop panel
     draw_hud.gd             stats, minimap, lane and target panels, results

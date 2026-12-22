@@ -162,36 +162,14 @@ func draw_world(ci: CanvasItem) -> void:
 	view_r = vs.length() * 0.5 / cam.zoom.x
 	var lw := 1.6 / cam.zoom.x
 
-
-	# orbit lanes: one per player
-	for i in n_lanes:
-		var r := lane_r(i)
-		if absf(view_c.length() - r) > view_r + 10.0:
-			continue
-		var col := Color(1, 1, 1, 0.07)
-		var w := lw
-		if watch != null and watch.alive and (watch.lane == i or watch.target_lane == i):
-			col = Color(watch.color, 0.3)
-			w = lw * 1.8
-		ci.draw_arc(Vector2.ZERO, r, 0.0, TAU, 720, col, w, true)
-
-	# my attack range
-	if me != null and me.alive:
-		var rr := attack_range(me)
-		var segs := 90
-		for k in segs:
-			if k % 2 == 0:
-				var a0 := k * TAU / segs + t * 0.02
-				ci.draw_arc(me.pos, rr, a0, a0 + TAU / segs, 6, Color(1, 0.4, 0.4, 0.14), lw * 1.2, true)
-
 	var us := Time.get_ticks_usec()
+	batch_begin(ci)
 	for s in sats:
 		if on_screen(s.pos, 170.0):
 			draw_satellite(ci, s, lw)
 	us = bench_mark("sats", us)
 	# far-away (small on screen) rocks are batched into one mesh, close ones get full detail
-	batch_begin(ci)
-	var lod: float = ROCK_LOD_PX * [2.5, 1.5, 1.0][opt_quality] / cam.zoom.x
+	var lod: float = ROCK_LOD_PX * [6.0, 1.5, 1.0][opt_quality] / cam.zoom.x
 	for rk in rocks:
 		if on_screen(rk.pos, rk.r * 1.6):
 			if rk.size() < lod:
@@ -221,6 +199,7 @@ func draw_world(ci: CanvasItem) -> void:
 	for s in ships:
 		if s.state != "docked" and on_screen(s.pos, 80.0):
 			draw_ship(ci, s)
+	batch_flush(ci)   # flames of the small ones
 	for bo in bolts:
 		var p: Planet = bo["owner"]
 		var pos: Vector2 = bo["pos"]
@@ -229,7 +208,7 @@ func draw_world(ci: CanvasItem) -> void:
 		var dir: Vector2 = (bo["vel"] as Vector2).normalized()
 		ci.draw_line(pos - dir * 80.0, pos, Color(p.color, 0.35), 14.0, true)
 		ci.draw_line(pos - dir * 55.0, pos, Color(1, 1, 1, 0.95), 4.5, true)
-		ci.draw_circle(pos, 10.0, Color(p.color.lightened(0.5), 0.6))
+		Prim.disc(ci, pos, 10.0, Color(p.color.lightened(0.5), 0.6))
 		Art.glow(ci, pos, 7.0, Color(p.color.lightened(0.4), 0.8))
 	draw_fx(ci)
 	bench_mark("ships+fx", us)
@@ -238,19 +217,19 @@ func draw_world(ci: CanvasItem) -> void:
 func draw_sun(ci: CanvasItem) -> void:
 	var R := SUN_R
 	for k in range(12, 0, -1):
-		ci.draw_circle(Vector2.ZERO, R * (1.0 + k * 0.26), Color(1.0, 0.5, 0.12, 0.03))
+		Prim.disc(ci, Vector2.ZERO, R * (1.0 + k * 0.26), Color(1.0, 0.5, 0.12, 0.03))
 	# corona streamers
 	for k in 44:
 		var a := k * TAU / 44.0 + t * 0.01 + sin(k * 3.7) * 0.05
 		var ln := R * (0.2 + 0.25 * (0.5 + 0.5 * sin(t * 0.6 + k * 1.93)))
 		var d := Vector2.from_angle(a)
 		ci.draw_line(d * R * 0.92, d * (R + ln), Color(1.0, 0.75, 0.35, 0.07), 34.0)
-	ci.draw_circle(Vector2.ZERO, R, Color("e65100"))
-	ci.draw_circle(Vector2.ZERO, R * 0.97, Color("fb8c00"))
-	ci.draw_circle(Vector2.ZERO, R * 0.88, Color("ffa726"))
-	ci.draw_circle(Vector2.ZERO, R * 0.72, Color("ffb74d"))
-	ci.draw_circle(Vector2.ZERO, R * 0.5, Color(1.0, 0.86, 0.58, 0.8))
-	ci.draw_circle(Vector2.ZERO, R * 0.28, Color(1.0, 0.96, 0.8, 0.5))
+	Prim.disc(ci, Vector2.ZERO, R, Color("e65100"))
+	Prim.disc(ci, Vector2.ZERO, R * 0.97, Color("fb8c00"))
+	Prim.disc(ci, Vector2.ZERO, R * 0.88, Color("ffa726"))
+	Prim.disc(ci, Vector2.ZERO, R * 0.72, Color("ffb74d"))
+	Prim.disc(ci, Vector2.ZERO, R * 0.5, Color(1.0, 0.86, 0.58, 0.8))
+	Prim.disc(ci, Vector2.ZERO, R * 0.28, Color(1.0, 0.96, 0.8, 0.5))
 	# boiling surface
 	for c in sun_cells:
 		var a: float = c.x + t * 0.012
@@ -258,13 +237,13 @@ func draw_sun(ci: CanvasItem) -> void:
 		var fl := 0.5 + 0.5 * sin(t * (0.8 + c.z) + c.z * 30.0)
 		var sz: float = 10.0 + c.z * 24.0
 		var col := Color(1.0, 0.93, 0.6, 0.13 * fl) if c.z > 0.4 else Color(0.85, 0.32, 0.03, 0.16 * fl)
-		ci.draw_circle(pos, sz, col)
+		Prim.disc(ci, pos, sz, col)
 	# sunspots
 	for i in 3:
 		var a := 1.3 + i * 2.2 + t * 0.012
 		var pos := Vector2.from_angle(a) * R * (0.35 + 0.18 * i)
-		ci.draw_circle(pos, 28.0 - i * 5.0, Color(0.55, 0.2, 0.02, 0.5))
-		ci.draw_circle(pos, 15.0 - i * 3.0, Color(0.3, 0.08, 0.0, 0.7))
+		Prim.disc(ci, pos, 28.0 - i * 5.0, Color(0.55, 0.2, 0.02, 0.5))
+		Prim.disc(ci, pos, 15.0 - i * 3.0, Color(0.3, 0.08, 0.0, 0.7))
 	ci.draw_arc(Vector2.ZERO, R * 0.985, 0, TAU, 128, Color(0.75, 0.25, 0.0, 0.5), 14.0)
 	# solar prominences
 	for i in 5:
@@ -281,6 +260,8 @@ const HOME_KINDS := ["house", "flats", "radio", "house", "dome"]
 ## Homes for the crew, on free building spots: the more workers a planet has, the bigger its town.
 ## Only for looks. They make way when you put a real building there.
 func planet_homes(p: Planet) -> Array:
+	if opt_quality == 0:
+		return []
 	var used := {}
 	for b in p.buildings:
 		used[int(b["slot"])] = true
@@ -312,7 +293,7 @@ func draw_home_shape(ci: CanvasItem, kind: String, seed_n: int, col: Color) -> v
 					ci.draw_rect(Rect2(x + 13, -h - 14, 4, 12), S(Color("6d4c41")))
 					for j in 3:
 						var ph := fposmod(t * 0.3 + j / 3.0 + seed_n * 0.17, 1.0)
-						ci.draw_circle(Vector2(x + 15 + sin(ph * 5.0 + j) * 2.0, -h - 15 - ph * 18.0), 1.5 + ph * 3.5, Color(0.75, 0.75, 0.8, (1.0 - ph) * 0.35))
+						Prim.disc(ci, Vector2(x + 15 + sin(ph * 5.0 + j) * 2.0, -h - 15 - ph * 18.0), 1.5 + ph * 3.5, Color(0.75, 0.75, 0.8, (1.0 - ph) * 0.35))
 				poly(ci, [Vector2(x - 3, -h), Vector2(x + 23, -h), Vector2(x + 10, -h - 10)], S(col.darkened(0.15 + k * 0.15)))
 				ci.draw_rect(Rect2(x + 3, -h + 4, 5, 5), lit)
 				ci.draw_rect(Rect2(x + 11, -8, 5, 8), S(Color("5d4037")))
@@ -341,17 +322,17 @@ func draw_home_shape(ci: CanvasItem, kind: String, seed_n: int, col: Color) -> v
 				ci.draw_line(Vector2(9 - hw, -k * 10.0), Vector2(9 + hw * 0.82, -(k + 1) * 10.0), S(Color("90a4ae")), 1.0)
 			var ph := fposmod(t * 0.7 + seed_n * 0.21, 1.0)
 			ci.draw_arc(Vector2(9, -56), 4.0 + ph * 12.0, -PI * 0.85, -PI * 0.15, 12, Color(0.6, 0.9, 1.0, (1.0 - ph) * 0.6), 1.2)
-			ci.draw_circle(Vector2(9, -56), 2.5, Color(1.0, 0.3, 0.25) if fposmod(t + seed_n * 0.3, 1.2) < 0.4 else Color(0.45, 0.15, 0.15))
+			Prim.disc(ci, Vector2(9, -56), 2.5, Color(1.0, 0.3, 0.25) if fposmod(t + seed_n * 0.3, 1.2) < 0.4 else Color(0.45, 0.15, 0.15))
 		"dome":
 			# a glass garden dome with trees
 			for k in 3:
 				var x := -11.0 + k * 11.0
 				ci.draw_line(Vector2(x, 0), Vector2(x, -8), S(Color("6d4c41")), 2.0)
-				ci.draw_circle(Vector2(x, -11 - (k % 2) * 4), 5.5, S(Color("558b2f") if k % 2 == 0 else Color("7cb342")))
+				Prim.disc(ci, Vector2(x, -11 - (k % 2) * 4), 5.5, S(Color("558b2f") if k % 2 == 0 else Color("7cb342")))
 			var pts := PackedVector2Array()
 			for k in 17:
 				pts.append(Vector2.from_angle(PI + k * PI / 16.0) * Vector2(23, 25))
-			ci.draw_colored_polygon(pts, Color(0.55, 0.88, 1.0, 0.2))
+			Prim.fill(ci, pts, Color(0.55, 0.88, 1.0, 0.2))
 			ci.draw_polyline(pts, S(Color("cfd8dc")), 1.6)
 			ci.draw_line(Vector2(0, -25), Vector2.ZERO, Color(0.85, 0.95, 1.0, 0.3), 1.0)
 			ci.draw_rect(Rect2(-25, -3, 50, 5), S(Color("546e7a")))
@@ -368,7 +349,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 	ci.draw_set_transform(p.pos, p.spin, Vector2.ONE)
 	for cp in p.craters:
 		var cc: Color = cp[1]
-		ci.draw_colored_polygon(cp[0], Color(cc, cc.a * 0.85))
+		Prim.fill(ci, cp[0], Color(cc, cc.a * 0.85))
 	for d in p.dents:
 		var depth: float = d["depth"]
 		if depth < 4.0:
@@ -382,15 +363,15 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 		# little rubble around each crater
 		for j in 4:
 			var ra := a + PI + (j - 1.5) * 0.35
-			ci.draw_circle(c + Vector2.from_angle(ra) * cr * 1.3, 2.2, Color(0.2, 0.16, 0.13, 0.7))
+			Prim.disc(ci, c + Vector2.from_angle(ra) * cr * 1.3, 2.2, Color(0.2, 0.16, 0.13, 0.7))
 		if hpf < 0.5:
 			var glow := (0.5 - hpf) * 1.6 * (0.7 + 0.3 * sin(t * 3.0 + a * 5.0))
-			ci.draw_circle(c - Vector2.from_angle(a) * cr * 0.4, cr * 0.3, Color(1.0, 0.4, 0.1, glow))
+			Prim.disc(ci, c - Vector2.from_angle(a) * cr * 0.4, cr * 0.3, Color(1.0, 0.4, 0.1, glow))
 			# smoke rising from burning craters
 			for j in 3:
 				var ph := fposmod(t * 0.35 + j / 3.0 + a, 1.0)
 				var sp := c + Vector2.from_angle(a) * (ph * 70.0) + Vector2.from_angle(a + PI / 2.0) * sin(ph * 6.0 + j) * 8.0
-				ci.draw_circle(sp, 6.0 + ph * 16.0, Color(0.18, 0.16, 0.15, (1.0 - ph) * 0.35))
+				Prim.disc(ci, sp, 6.0 + ph * 16.0, Color(0.18, 0.16, 0.15, (1.0 - ph) * 0.35))
 	for c in p.cracks:
 		draw_crack(ci, p, c, Color(0.05, 0.03, 0.03, 0.95), float(c["w"]))
 	# glowing cracks when badly hurt
@@ -399,7 +380,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 		for c in p.cracks:
 			draw_crack(ci, p, c, Color(1.0, 0.45, 0.1, g * (0.5 + 0.4 * sin(t * 4.0 + float(c["seed"])))), float(c["w"]) * 0.4)
 	if p.flash > 0.0:
-		ci.draw_colored_polygon(p.poly, Color(1.0, 0.35, 0.2, p.flash * 0.22))
+		Prim.fill(ci, p.poly, Color(1.0, 0.35, 0.2, p.flash * 0.22))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# far away (planet under ~60 px wide): buildings become simple blocks, in one batch
@@ -453,7 +434,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 	if sm > 0.0 and p.shield_hp > 0.0:
 		var sa := p.shield_hp / sm
 		var sr := R + 90.0
-		ci.draw_circle(p.pos, sr, Color(0.4, 0.8, 1.0, 0.035 * sa))
+		Prim.disc(ci, p.pos, sr, Color(0.4, 0.8, 1.0, 0.035 * sa))
 		ci.draw_arc(p.pos, sr, 0, TAU, 96, Color(0.55, 0.88, 1.0, 0.1 + 0.3 * sa), 3.0, true)
 		for k in 3:
 			var a0 := t * (0.3 + k * 0.17) + k * 2.0
@@ -464,7 +445,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 	if p.weld > 0.0:
 		for k in 6:
 			var a := t * 2.0 + k * TAU / 6.0
-			ci.draw_circle(p.pos + Vector2.from_angle(a) * (R + 10.0), 5.0 + 3.0 * sin(t * 20.0 + k), Color(0.6, 1.0, 0.7, p.weld * 0.4))
+			Prim.disc(ci, p.pos + Vector2.from_angle(a) * (R + 10.0), 5.0 + 3.0 * sin(t * 20.0 + k), Color(0.6, 1.0, 0.7, p.weld * 0.4))
 	# engines that push the planet to another lane
 	if p.moving():
 		var out := p.pos.normalized()
@@ -532,7 +513,7 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 			for i in 17:
 				var a := PI + i * PI / 16.0
 				dome.append(Vector2(cos(a) * 26.0, -4.0 + sin(a) * 30.0))
-			ci.draw_colored_polygon(dome, S(Color("90a4ae")))
+			Prim.fill(ci, dome, S(Color("90a4ae")))
 			ci.draw_arc(Vector2(0, -4), 19.0, PI, TAU, 14, S(Color("78909c")), 1.5)
 			ci.draw_arc(Vector2(0, -4), 11.0, PI, TAU, 10, S(Color("78909c")), 1.5)
 			ci.draw_arc(Vector2(0, -4), 23.0, PI * 1.15, PI * 1.45, 8, Color(1, 1, 1, 0.35 * (1.0 - cur_dark)), 3.0)
@@ -543,29 +524,29 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 				ci.draw_rect(Rect2(-9, -22, 18, 16), Color(1.0, 0.8, 0.4, 0.5 * door))
 			ci.draw_rect(Rect2(-11, -24, 22, 20.0 * (1.0 - door)), S(Color("546e7a")))
 			var blink := fmod(t + slot * 0.3, 1.0) < 0.5
-			ci.draw_circle(Vector2(-23, -2), 2.3, Color(1, 0.3, 0.2) if blink else Color(0.4, 0.1, 0.1))
-			ci.draw_circle(Vector2(23, -2), 2.3, Color(0.3, 1, 0.4) if not blink else Color(0.1, 0.3, 0.1))
+			Prim.disc(ci, Vector2(-23, -2), 2.3, Color(1, 0.3, 0.2) if blink else Color(0.4, 0.1, 0.1))
+			Prim.disc(ci, Vector2(23, -2), 2.3, Color(0.3, 1, 0.4) if not blink else Color(0.1, 0.3, 0.1))
 			ci.draw_line(Vector2(7, -32), Vector2(10, -46), S(Color("b0bec5")), 1.5)
-			ci.draw_circle(Vector2(10, -46), 2.0, Color(1, 0.3, 0.3) if fmod(t, 1.4) < 0.3 else Color(0.5, 0.2, 0.2))
+			Prim.disc(ci, Vector2(10, -46), 2.0, Color(1, 0.3, 0.3) if fmod(t, 1.4) < 0.3 else Color(0.5, 0.2, 0.2))
 		"mill":
 			ci.draw_rect(Rect2(-24, -3, 48, 4), S(Color("37474f")))
 			for x in [-18, -6, 6, 18]:
-				ci.draw_circle(Vector2(x, -1), 2.2, S(Color("263238")))
+				Prim.disc(ci, Vector2(x, -1), 2.2, S(Color("263238")))
 			ci.draw_rect(Rect2(-22, -31, 44, 28), S(Color("607d8b")))
 			ci.draw_rect(Rect2(-22, -31, 44, 5), S(Color("455a64")))
 			for x in [-18, -6, 6, 18]:
-				ci.draw_circle(Vector2(x, -28.5), 1.2, S(Color("b0bec5")))
+				Prim.disc(ci, Vector2(x, -28.5), 1.2, S(Color("b0bec5")))
 			poly(ci, [Vector2(-14, -31), Vector2(14, -31), Vector2(20, -45), Vector2(-20, -45)], S(Color("546e7a")))
 			ci.draw_line(Vector2(-20, -45), Vector2(20, -45), S(Color("90a4ae")), 2.0)
 			if busy:
 				for k in 4:
-					ci.draw_circle(Vector2(-9 + k * 6, -45 + sin(anim * 6.0 + k) * 1.5), 3.2, S(Color("8d8478").lightened(k * 0.05)))
+					Prim.disc(ci, Vector2(-9 + k * 6, -45 + sin(anim * 6.0 + k) * 1.5), 3.2, S(Color("8d8478").lightened(k * 0.05)))
 			ci.draw_rect(Rect2(-19, -58, 8, 27), S(Color("4e342e")))
 			ci.draw_rect(Rect2(-20.5, -60, 11, 3), S(Color("3e2723")))
 			ci.draw_rect(Rect2(-17, -17, 12, 8), Color(1.0, 0.55, 0.15, 0.95 if busy else 0.25))
 			ci.draw_rect(Rect2(-17, -17, 12, 8), S(Color("37474f")), false, 1.5)
 			gear(ci, Vector2(10, -16), 10.0, 8, anim * 2.0, S(Color("cfd8dc")))
-			ci.draw_circle(Vector2(10, -16), 3.5, S(Color("546e7a")))
+			Prim.disc(ci, Vector2(10, -16), 3.5, S(Color("546e7a")))
 			ci.draw_line(Vector2(-22, -26), Vector2(22, -26), S(col), 2.0)
 		"farm":
 			poly(ci, [Vector2(-29, 1), Vector2(29, 1), Vector2(26, -5), Vector2(-26, -5)], S(Color("5d4037")))
@@ -580,11 +561,11 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 				ell(ci, Vector2(x + sway * 0.6 - 3.0, -5 - h * 0.55), 3.0, 1.5, S(Color("7cb342")), 8)
 				ell(ci, Vector2(x + sway * 0.6 + 3.0, -5 - h * 0.7), 3.0, 1.5, S(Color("8bc34a")), 8)
 				if grow > 0.7:
-					ci.draw_circle(Vector2(x + sway, -6 - h), 2.4, S(Color("ffca28")))
+					Prim.disc(ci, Vector2(x + sway, -6 - h), 2.4, S(Color("ffca28")))
 			ci.draw_rect(Rect2(19, -31, 9, 27), S(Color("bcaaa4")))
 			ci.draw_line(Vector2(19, -22), Vector2(28, -22), S(Color("8d6e63")), 1.0)
 			ci.draw_line(Vector2(19, -13), Vector2(28, -13), S(Color("8d6e63")), 1.0)
-			ci.draw_circle(Vector2(23.5, -31), 4.5, S(Color("c62828")))
+			Prim.disc(ci, Vector2(23.5, -31), 4.5, S(Color("c62828")))
 			ci.draw_line(Vector2(-29, -5), Vector2(-29, -13), S(Color("8d6e63")), 1.5)
 			ci.draw_line(Vector2(-29, -10), Vector2(-24, -10), S(Color("8d6e63")), 1.0)
 			ci.draw_rect(Rect2(-31, -15, 4, 3), S(col))
@@ -603,7 +584,7 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 			gear(ci, Vector2(0, -30), 4.5, 6, anim, S(col))
 			if busy and fmod(t * 7.0 + slot, 1.0) < 0.5:
 				for k in 3:
-					ci.draw_circle(Vector2(-10 + randf() * 8.0, -4 - randf() * 6.0), 1.2, Color(1, 0.9, 0.5))
+					Prim.disc(ci, Vector2(-10 + randf() * 8.0, -4 - randf() * 6.0), 1.2, Color(1, 0.9, 0.5))
 		"cannon":
 			poly(ci, [Vector2(-18, 0), Vector2(18, 0), Vector2(13, -12), Vector2(-13, -12)], S(Color("455a64")))
 			ci.draw_line(Vector2(-15, -5), Vector2(15, -5), S(col), 2.0)
@@ -617,14 +598,14 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 			poly(ci, [st + perp * 4.5, en + perp * 3.4, en - perp * 3.4, st - perp * 4.5], S(Color("90a4ae")))
 			ci.draw_line(st + perp * 2.0, en + perp * 1.6, S(Color("cfd8dc")), 1.0)
 			poly(ci, [en + perp * 5.0, en + dir * 6.0 + perp * 5.0, en + dir * 6.0 - perp * 5.0, en - perp * 5.0], S(col))
-			ci.draw_circle(piv, 12.0, S(Color("607d8b")))
+			Prim.disc(ci, piv, 12.0, S(Color("607d8b")))
 			ci.draw_arc(piv, 9.0, PI * 1.1, PI * 1.5, 8, Color(1, 1, 1, 0.3 * (1.0 - cur_dark)), 2.0)
-			ci.draw_circle(piv, 4.0, S(Color("37474f")))
+			Prim.disc(ci, piv, 4.0, S(Color("37474f")))
 			var ready := 1.0 - float(b.get("cd", 0.0)) / CANNON_RELOAD
 			if ready >= 1.0:
-				ci.draw_circle(en + dir * 4.0, 3.5 + sin(t * 8.0) * 1.0, Color(col.lightened(0.5), 0.85))
+				Prim.disc(ci, en + dir * 4.0, 3.5 + sin(t * 8.0) * 1.0, Color(col.lightened(0.5), 0.85))
 			else:
-				ci.draw_circle(en + dir * 4.0, 2.0 + ready * 2.0, Color(col.lightened(0.3), 0.3 + 0.4 * ready))
+				Prim.disc(ci, en + dir * 4.0, 2.0 + ready * 2.0, Color(col.lightened(0.3), 0.3 + 0.4 * ready))
 		"pad":
 			# a launch pad: legs, a striped deck, a scout ship standing on it (unless it is out) and a radar dish
 			for x in [-19.0, 19.0]:
@@ -642,10 +623,10 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 				poly(ci, [Vector2(-6, -15), Vector2(-6, -36), Vector2(-1, -48), Vector2(4, -36), Vector2(4, -15)], S(Color("cfd8dc")))
 				poly(ci, [Vector2(0, -15), Vector2(0, -46), Vector2(4, -36), Vector2(4, -15)], S(Color("90a4ae")))
 				ci.draw_line(Vector2(-6, -22), Vector2(4, -22), S(col), 2.0)
-				ci.draw_circle(Vector2(-1, -34), 3.0, S(Color("4dd0e1")))
+				Prim.disc(ci, Vector2(-1, -34), 3.0, S(Color("4dd0e1")))
 			var bl := fposmod(t * 1.4 + slot * 0.2, 1.0) < 0.5
 			for x in [-26.0, 26.0]:
-				ci.draw_circle(Vector2(x, -15), 1.8, Color(0.4, 1.0, 0.6) if bl else Color(0.1, 0.3, 0.2))
+				Prim.disc(ci, Vector2(x, -15), 1.8, Color(0.4, 1.0, 0.6) if bl else Color(0.1, 0.3, 0.2))
 		"shield":
 			poly(ci, [Vector2(-10, 0), Vector2(10, 0), Vector2(4, -34), Vector2(-4, -34)], S(Color("78909c")))
 			for y in [-8, -18, -27]:
@@ -653,9 +634,9 @@ func draw_building_shape(ci: CanvasItem, kind: String, b: Dictionary, col: Color
 				ci.draw_line(Vector2(-hw - 2.0, y), Vector2(hw + 2.0, y), S(Color("455a64")), 2.5)
 			ci.draw_arc(Vector2(0, -36), 12.0, 0.25, PI - 0.25, 12, S(Color("b0bec5")), 2.5)
 			var pulse := 0.5 + 0.5 * sin(t * 3.0 + slot)
-			ci.draw_circle(Vector2(0, -42), 15.0, Color(0.5, 0.85, 1.0, 0.15 + 0.1 * pulse))
-			ci.draw_circle(Vector2(0, -42), 8.0, Color(0.55, 0.88, 1.0, 0.7 + 0.3 * pulse))
-			ci.draw_circle(Vector2(-2, -44), 3.0, Color(1, 1, 1, 0.7))
+			Prim.disc(ci, Vector2(0, -42), 15.0, Color(0.5, 0.85, 1.0, 0.15 + 0.1 * pulse))
+			Prim.disc(ci, Vector2(0, -42), 8.0, Color(0.55, 0.88, 1.0, 0.7 + 0.3 * pulse))
+			Prim.disc(ci, Vector2(-2, -44), 3.0, Color(1, 1, 1, 0.7))
 			ci.draw_line(Vector2(-6, -2), Vector2(6, -2), S(col), 2.0)
 
 
@@ -675,15 +656,15 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 				var a := PI + (k + 1) * PI / 6.0
 				ci.draw_line(Vector2(0, -4) + Vector2.from_angle(a) * 13.0, Vector2(0, -4) + Vector2.from_angle(a) * 25.5, S(Color("78909c")), 1.0)
 			for wx in [-19.0, 19.0]:
-				ci.draw_circle(Vector2(wx, -12), 3.4, S(Color("455a64")))
-				ci.draw_circle(Vector2(wx, -12), 2.4, Color(1.0, 0.85, 0.45, 0.95) if night else S(Color("80deea")))
+				Prim.disc(ci, Vector2(wx, -12), 3.4, S(Color("455a64")))
+				Prim.disc(ci, Vector2(wx, -12), 2.4, Color(1.0, 0.85, 0.45, 0.95) if night else S(Color("80deea")))
 			var dp := Vector2(-12, -32)
 			ci.draw_line(dp, dp + Vector2(0, -7), S(Color("b0bec5")), 1.5)
 			var ra := t * 2.0 + slot
 			ci.draw_line(dp + Vector2(-cos(ra) * 6.0, -7.0 - sin(ra) * 1.5), dp + Vector2(cos(ra) * 6.0, -7.0 + sin(ra) * 1.5), S(Color("eceff1")), 2.5)
 			for k in 7:
 				var on := fposmod(t * 1.5 - k * 0.13 + slot * 0.1, 1.0) < 0.18
-				ci.draw_circle(Vector2(-24 + k * 8, 6), 1.4, Color(1.0, 0.8, 0.3) if on else Color(0.3, 0.25, 0.15))
+				Prim.disc(ci, Vector2(-24 + k * 8, 6), 1.4, Color(1.0, 0.8, 0.3) if on else Color(0.3, 0.25, 0.15))
 			var door: float = b.get("door", 0.0)
 			if door > 0.05:
 				poly(ci, [Vector2(-11, -4), Vector2(11, -4), Vector2(22, 8), Vector2(-22, 8)], Color(1.0, 0.85, 0.5, 0.18 * door))
@@ -691,16 +672,16 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 			ci.draw_rect(Rect2(-36, -7, 13, 4), S(Color("263238")))
 			for k in 3:
 				var x := -36.0 + fposmod((t * 10.0 if busy else 0.0) + k * 4.4, 13.0)
-				ci.draw_circle(Vector2(x, -8.5), 1.8, S(Color("8d8478")))
+				Prim.disc(ci, Vector2(x, -8.5), 1.8, S(Color("8d8478")))
 			for x in [-19.0, -13.0, -7.0, 13.0, 19.0]:
-				ci.draw_circle(Vector2(x, -7), 0.9, S(Color("90a4ae")))
+				Prim.disc(ci, Vector2(x, -7), 0.9, S(Color("90a4ae")))
 			Art.hazard_strip(ci, Vector2(-22, -4.5), Vector2(22, -4.5), 1.8, sh, 3.0)
 			ci.draw_rect(Rect2(-19, -50, 8, 2.2), S(Color("c62828")))
 			ci.draw_rect(Rect2(-19, -42, 8, 2.2), S(Color("eceff1")))
 			if busy:
 				for k in 5:
 					var ph := fposmod(t * 0.55 + k / 5.0, 1.0)
-					ci.draw_circle(Vector2(-15.0 + sin(ph * 5.0 + k) * 3.0 + ph * 8.0, -62.0 - ph * 42.0), 3.0 + ph * 9.0, Color(0.55, 0.55, 0.58, (1.0 - ph) * 0.42))
+					Prim.disc(ci, Vector2(-15.0 + sin(ph * 5.0 + k) * 3.0 + ph * 8.0, -62.0 - ph * 42.0), 3.0 + ph * 9.0, Color(0.55, 0.55, 0.58, (1.0 - ph) * 0.42))
 				Art.glow(ci, Vector2(-15, -60), 3.0, Color(1.0, 0.5, 0.1, 0.5))
 				ci.draw_rect(Rect2(-16, -16, 10, 6), Color(1.0, 0.9, 0.4, 0.3 + 0.3 * sin(t * 17.0)))
 				if fposmod(t * 5.0, 1.0) < 0.5:
@@ -715,7 +696,7 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 				var ph := fposmod(t * 0.8 + k / 8.0, 1.0)
 				var dir := -1.0 if k % 2 == 0 else 1.0
 				var pos := spr + Vector2(0, -4) + Vector2(dir * ph * 18.0, -ph * (1.0 - ph) * 34.0 + ph * 4.0)
-				ci.draw_circle(pos, 1.0, Color(0.6, 0.85, 1.0, 0.75 * (1.0 - ph)))
+				Prim.disc(ci, pos, 1.0, Color(0.6, 0.85, 1.0, 0.75 * (1.0 - ph)))
 			for y in range(-28, -4, 4):
 				ci.draw_line(Vector2(27.5, y), Vector2(29.0, y), S(Color("8d6e63")), 0.8)
 			ci.draw_line(Vector2(19, -27), Vector2(28, -27), S(Color("eceff1")), 1.0)
@@ -732,21 +713,21 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 			ci.draw_rect(Rect2(-19, -33.5, 38, 2.6), Color(col, 0.55 + 0.4 * sin(t * 2.0)))
 			for k in 3:
 				var ph := fposmod(t * 0.5 + k / 3.0, 1.0)
-				ci.draw_circle(Vector2(-14.0 + ph * 5.0, -37.0 - ph * 28.0), 2.5 + ph * 6.0, Color(0.85, 0.88, 0.9, (1.0 - ph) * 0.3))
+				Prim.disc(ci, Vector2(-14.0 + ph * 5.0, -37.0 - ph * 28.0), 2.5 + ph * 6.0, Color(0.85, 0.88, 0.9, (1.0 - ph) * 0.3))
 			for x in [-21.0, -11.0, 11.0, 21.0]:
-				ci.draw_circle(Vector2(x, -23), 0.9, S(Color("90a4ae")))
+				Prim.disc(ci, Vector2(x, -23), 0.9, S(Color("90a4ae")))
 			Art.hazard_strip(ci, Vector2(-23, -1.5), Vector2(23, -1.5), 1.8, sh, 3.0)
 			if busy and fposmod(t * 3.0 + slot, 1.0) < 0.3:
 				Art.glow(ci, Vector2(-0.5, -16.5), 3.0, Color(0.6, 0.85, 1.0, 0.85))
 		"cannon":
 			Art.hazard_strip(ci, Vector2(-17, -1.5), Vector2(17, -1.5), 2.0, sh, 3.0)
 			for x in [-12.0, -6.0, 6.0, 12.0]:
-				ci.draw_circle(Vector2(x, -9), 0.8, S(Color("b0bec5")))
+				Prim.disc(ci, Vector2(x, -9), 0.8, S(Color("b0bec5")))
 			var ready := clampf(1.0 - float(b.get("cd", 0.0)) / CANNON_RELOAD, 0.0, 1.0)
 			for side in [-1.0, 1.0]:
 				var cp := Vector2(side * 14.0, -8.0)
-				ci.draw_circle(cp, 3.2, S(Color("37474f")))
-				ci.draw_circle(cp, 2.0, Color(col.lightened(0.4), 0.25 + 0.75 * ready))
+				Prim.disc(ci, cp, 3.2, S(Color("37474f")))
+				Prim.disc(ci, cp, 2.0, Color(col.lightened(0.4), 0.25 + 0.75 * ready))
 			var rec := float(b.get("recoil", 0.0))
 			if rec > 0.05:
 				var dir := Vector2(0, -1).rotated(float(b.get("aim", 0.0)))
@@ -754,7 +735,7 @@ func building_extras(ci: CanvasItem, kind: String, b: Dictionary, col: Color) ->
 				Art.glow(ci, mz, 5.0 * rec + 1.0, Color(1.0, 0.55, 0.15, rec))
 				for k in 3:
 					var ph := fposmod(t * 1.2 + k / 3.0, 1.0)
-					ci.draw_circle(mz + dir * ph * 10.0 + dir.orthogonal() * sin(ph * 6.0 + k) * 3.0, 2.0 + ph * 5.0, Color(0.6, 0.6, 0.62, (1.0 - ph) * 0.4 * rec))
+					Prim.disc(ci, mz + dir * ph * 10.0 + dir.orthogonal() * sin(ph * 6.0 + k) * 3.0, 2.0 + ph * 5.0, Color(0.6, 0.6, 0.62, (1.0 - ph) * 0.4 * rec))
 		"shield":
 			var orb := Vector2(0, -42)
 			for k in 2:
@@ -787,15 +768,15 @@ func draw_ship_shape(ci: CanvasItem, col: Color, thrust: bool, cargo: bool, carg
 	ci.draw_rect(Rect2(-4, 9, 8, 3), Color("37474f"))
 	ell(ci, Vector2(0, -8), 4.0, 6.0, Color("4dd0e1"), 12)
 	ell(ci, Vector2(0, -7), 2.4, 2.2, skin, 8)
-	ci.draw_circle(Vector2(-1.5, -11), 1.2, Color(1, 1, 1, 0.8))
+	Prim.disc(ci, Vector2(-1.5, -11), 1.2, Color(1, 1, 1, 0.8))
 	var blink := fmod(t * 1.3, 1.0) < 0.3
-	ci.draw_circle(Vector2(-17, 13), 1.6, Color(1, 0.2, 0.2) if blink else Color(0.4, 0.1, 0.1))
-	ci.draw_circle(Vector2(17, 13), 1.6, Color(0.2, 1, 0.3) if blink else Color(0.1, 0.4, 0.1))
+	Prim.disc(ci, Vector2(-17, 13), 1.6, Color(1, 0.2, 0.2) if blink else Color(0.4, 0.1, 0.1))
+	Prim.disc(ci, Vector2(17, 13), 1.6, Color(0.2, 1, 0.3) if blink else Color(0.1, 0.4, 0.1))
 	if cargo:
 		ci.draw_line(Vector2(-4, 12), Vector2(-5, 17), Color("90a4ae"), 1.5)
 		ci.draw_line(Vector2(4, 12), Vector2(5, 17), Color("90a4ae"), 1.5)
-		ci.draw_circle(Vector2(0, 18), 5.5, cargo_col)
-		ci.draw_circle(Vector2(-1.5, 16.5), 2.0, cargo_col.lightened(0.3))
+		Prim.disc(ci, Vector2(0, 18), 5.5, cargo_col)
+		Prim.disc(ci, Vector2(-1.5, 16.5), 2.0, cargo_col.lightened(0.3))
 
 
 func draw_ship(ci: CanvasItem, s: Ship) -> void:
@@ -814,8 +795,8 @@ func draw_ship(ci: CanvasItem, s: Ship) -> void:
 	var kind := "scout" if s.pilot.role == "explorer" else "miner"
 	var cargo_n: int = mini(s.cargo.size() * 2, 4) if s.haul.is_empty() else 0
 	var lit := 0.75 + 0.25 * Vector2.from_angle(s.face).dot((-s.pos).normalized())
-	Art.draw_ship(ci, Transform2D(s.face, Vector2(1.15, 1.15), 0.0, s.pos), kind, p.color, t + float(p.id), 1.0 if s.thrust else 0.15,
-			cargo_n if has_cargo else 0, p.color.lerp(Color("aed581"), 0.4), true, lit, s.cargo_col)
+	paint_ship(ci, Transform2D(s.face, Vector2(1.15, 1.15), 0.0, s.pos), kind, p.color, t + float(p.id), 1.0 if s.thrust else 0.15,
+			cargo_n if has_cargo else 0, lit, s.cargo_col, cam.zoom.x)
 	if not s.haul.is_empty():
 		Art.glow(ci, s.pos - Vector2.from_angle(s.face) * 6.0, 4.0, Color(0.5, 0.85, 1.0, 0.6 + 0.3 * sin(t * 5.0)))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -855,7 +836,7 @@ func draw_rock(ci: CanvasItem, rk: Rock) -> void:
 				ci.draw_line(gp - Vector2(0, l), gp + Vector2(0, l), Color(gc, tw), 0.022)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if rk.hit_flash > 0.0:
-		ci.draw_circle(rk.pos, sc * 0.9, Color(1, 1, 1, 0.3 * rk.hit_flash))
+		Prim.disc(ci, rk.pos, sc * 0.9, Color(1, 1, 1, 0.3 * rk.hit_flash))
 
 
 ## A zig-zag crack with a light edge beside it.
@@ -1074,8 +1055,7 @@ func draw_satellite(ci: CanvasItem, s: Satellite, lw: float) -> void:
 	if s.size <= 0.0:
 		s.size = 1.9 + fposmod(s.seed * 7.3, 0.6)
 		s.broken_side = 1 if fposmod(s.seed * 3.1, 1.0) < 0.5 else -1
-	Art.draw_satellite(ci, s, (-s.pos).normalized(), t, cam.rotation if cam != null else 0.0)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	paint_satellite(ci, s, (-s.pos).normalized(), cam.rotation, cam.zoom.x)
 	if not s.explored:
 		var rr := 140.0 + 8.0 * sin(t * 3.0 + s.seed)
 		ci.draw_arc(s.pos, rr, 0, TAU, 48, Color(0.5, 0.9, 1.0, 0.25 if s.claimed == null else 0.1), lw * 1.5, true)
@@ -1090,11 +1070,11 @@ func draw_piece(ci: CanvasItem, pc: Dictionary) -> void:
 	var col: Color = pc["col"]
 	var lcol: Color = pc["land"]
 	ci.draw_set_transform(pc["pos"], float(pc["rot"]), Vector2.ONE)
-	ci.draw_colored_polygon(pts, Color(col, a))
+	Prim.fill(ci, pts, Color(col, a))
 	var inner := PackedVector2Array()
 	for v in pts:
 		inner.append(v * 0.7)
-	ci.draw_colored_polygon(inner, Color(lcol, 0.5 * a))
+	Prim.fill(ci, inner, Color(lcol, 0.5 * a))
 	var lava := clampf(1.0 - pt / 10.0, 0.0, 1.0)
 	if lava > 0.0:
 		var edge := PackedVector2Array([pts[1], pts[0], pts[pts.size() - 1]])
@@ -1110,38 +1090,44 @@ func draw_fx(ci: CanvasItem) -> void:
 			continue
 		var life: float = f["life"]
 		var col: Color = f["col"]
+		if f["k"] in ["flash", "ring", "chunk"]:
+			batch_flush(ci)   # what came before stays under it
 		match str(f["k"]):
 			"spark":   # a hot streak along its path
 				var v: Vector2 = f["vel"]
 				var tail := pos - v * 0.035
-				ci.draw_line(tail, pos, Color(col, life * 0.6), 3.0 * life + 1.0)
-				ci.draw_line(tail.lerp(pos, 0.5), pos, Color(col.lightened(0.6), life), 1.4)
-				ci.draw_circle(pos, 1.0 + 1.6 * life, Color(1.0, 1.0, 0.9, life))
+				var side := v.orthogonal().normalized()
+				var s1 := side * (1.5 * life + 0.5)
+				batch_quad(tail + s1, pos + s1, pos - s1, tail - s1, Color(col, life * 0.6))
+				var half := tail.lerp(pos, 0.5)
+				batch_quad(half + side * 0.7, pos + side * 0.7, pos - side * 0.7, half - side * 0.7, Color(col.lightened(0.6), life))
+				batch_dot(pos, 1.0 + 1.6 * life, Color(1.0, 1.0, 0.9, life), 10)
 			"chunk":   # a tumbling bit of rock, lit on one side, glowing hot at first
 				var s: float = f["size"]
 				var a := minf(1.0, life * 2.0)
 				ci.draw_set_transform(pos, float(f["rot"]), Vector2.ONE)
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(-s * 0.6, -s * 0.3), Vector2(-s * 0.1, -s * 0.6), Vector2(s * 0.6, -s * 0.2), Vector2(s * 0.4, s * 0.5), Vector2(-s * 0.4, s * 0.5)]), Color(col.darkened(0.35), a))
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(-s * 0.45, -s * 0.25), Vector2(-s * 0.1, -s * 0.5), Vector2(s * 0.45, -s * 0.15), Vector2(0, s * 0.05)]), Color(col.lightened(0.15), a))
+				Prim.fill(ci, PackedVector2Array([Vector2(-s * 0.6, -s * 0.3), Vector2(-s * 0.1, -s * 0.6), Vector2(s * 0.6, -s * 0.2), Vector2(s * 0.4, s * 0.5), Vector2(-s * 0.4, s * 0.5)]), Color(col.darkened(0.35), a))
+				Prim.fill(ci, PackedVector2Array([Vector2(-s * 0.45, -s * 0.25), Vector2(-s * 0.1, -s * 0.5), Vector2(s * 0.45, -s * 0.15), Vector2(0, s * 0.05)]), Color(col.lightened(0.15), a))
 				if life > 0.6:
-					ci.draw_circle(Vector2.ZERO, s * 0.25, Color(1.0, 0.55, 0.15, (life - 0.6) * 2.0))
+					Prim.disc(ci, Vector2.ZERO, s * 0.25, Color(1.0, 0.55, 0.15, (life - 0.6) * 2.0))
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"smoke":   # soft puff made of a few overlapping circles
 				var sz := float(f["size"]) * (1.6 - life)
 				for k in opt_quality + 1:
 					var o := Vector2.from_angle(k * 2.1 + float(f["size"])) * sz * 0.35
-					ci.draw_circle(pos + o, sz * (0.75 - k * 0.1), Color(col.lightened(k * 0.08), 0.13 * life))
+					batch_dot(pos + o, sz * (0.75 - k * 0.1), Color(col.lightened(k * 0.08), 0.13 * life), 32)
 			"flash":   # bright core with a wide glow
 				var fr := float(f["r"]) * (1.3 - life * 0.3)
-				ci.draw_circle(pos, fr * 1.8, Color(col, life * 0.12))
-				ci.draw_circle(pos, fr * 1.25, Color(col, life * 0.25))
-				ci.draw_circle(pos, fr, Color(col, life * 0.5))
-				ci.draw_circle(pos, fr * 0.45, Color(1.0, 1.0, 0.92, life * 0.8))
+				Prim.disc(ci, pos, fr * 1.8, Color(col, life * 0.12))
+				Prim.disc(ci, pos, fr * 1.25, Color(col, life * 0.25))
+				Prim.disc(ci, pos, fr, Color(col, life * 0.5))
+				Prim.disc(ci, pos, fr * 0.45, Color(1.0, 1.0, 0.92, life * 0.8))
 			"ring":    # shockwave with a soft inner echo
 				var rr := lerpf(float(f["r0"]), float(f["r1"]), 1.0 - life)
 				ci.draw_arc(pos, rr * 0.92, 0, TAU, 96, Color(col, life * 0.25), 30.0 * life + 2.0, true)
 				ci.draw_arc(pos, rr, 0, TAU, 96, Color(col, life), 18.0 * life + 2.0, true)
 				ci.draw_arc(pos, rr * 1.02, 0, TAU, 96, Color(1, 1, 1, life * 0.5), 3.0 * life + 1.0, true)
+	batch_flush(ci)
 
 
 
@@ -1254,3 +1240,168 @@ func draw_hand_mining(ci: CanvasItem, lw: float) -> void:
 		ci.draw_arc(c, 52.0 * BSCALE, 0.0, TAU, 32, Color(1.0, 0.85, 0.3, 0.85), lw * 2.2, true)
 		if prog > 0.0:
 			ci.draw_arc(c, 60.0 * BSCALE, -PI / 2.0, -PI / 2.0 + TAU * prog, 32, Color(1.0, 0.95, 0.6), lw * 4.0, true)
+
+
+# =====================================================================
+# Orbit lanes and the range ring: kept pictures, only drawn again when they change
+# =====================================================================
+var ring_keys: Dictionary = {}
+
+
+func rings_changed(role: String, view: Node2D) -> bool:
+	view.visible = state != "menu" and not planets.is_empty() and (role == "lanes" or (me != null and me.alive))
+	if not view.visible or cam == null:
+		return false
+	var key: Array = [roundi(log(cam.zoom.x) * 40.0), opt_quality]   # line widths follow the zoom
+	if role == "range":
+		view.position = me.pos
+		view.rotation = t * 0.02
+		key.append(attack_range(me))
+	else:
+		key.append(n_lanes)
+		if watch != null and watch.alive:
+			key.append_array([watch.lane, watch.target_lane, watch.color])
+		for i in n_lanes:
+			key.append(lane_seen(i))
+	if ring_keys.get(role) == key:
+		return false
+	ring_keys[role] = key
+	return true
+
+
+func lane_seen(i: int) -> bool:
+	return absf(view_c.length() - lane_r(i)) <= view_r + 60.0
+
+
+## One orbit lane per player.
+func draw_lanes(ci: CanvasItem) -> void:
+	var lw := 1.6 / cam.zoom.x
+	for i in n_lanes:
+		if not lane_seen(i):
+			continue
+		var col := Color(1, 1, 1, 0.07)
+		var w := lw
+		if watch != null and watch.alive and (watch.lane == i or watch.target_lane == i):
+			col = Color(watch.color, 0.3)
+			w = lw * 1.8
+		ci.draw_arc(Vector2.ZERO, lane_r(i), 0.0, TAU, 720, col, w, true)
+
+
+## The dashed ring that shows how far your cannons reach (the view itself moves and turns).
+func draw_range(ci: CanvasItem) -> void:
+	if me == null:
+		return
+	var rr := attack_range(me)
+	for k in range(0, 90, 2):
+		ci.draw_arc(Vector2.ZERO, rr, k * TAU / 90.0, (k + 1) * TAU / 90.0, 6, Color(1, 0.4, 0.4, 0.14), 1.92 / cam.zoom.x, true)
+
+
+# =====================================================================
+# Satellites and ships: full detail up close. When they are small on the screen (or on Low) they are one
+# ready-made shape with the same outline and colors, so a whole map full of them costs next to nothing.
+# =====================================================================
+const SMALL_SAT_PX := [100000.0, 130.0, 90.0]    # narrower than this on the screen = the simple shape (Low, Medium, High)
+const SMALL_SHIP_PX := [100000.0, 40.0, 26.0]
+var small_meshes: Dictionary = {}
+
+
+func paint_satellite(ci: CanvasItem, s: Satellite, sun_dir: Vector2, up_rot: float, zoom: float) -> void:
+	if s.size * 130.0 * zoom >= SMALL_SAT_PX[opt_quality]:
+		Art.draw_satellite(ci, s, sun_dir, t, up_rot)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	# the same rocking and light as Art.draw_satellite
+	var rock := up_rot + sin(t * 0.32 + s.seed) * 0.09 + sin(t * 0.13 + s.seed * 2.0) * 0.05
+	var bob := Vector2(0, sin(t * 0.55 + s.seed) * 3.0).rotated(up_rot)
+	var ls := sun_dir.rotated(-rock)
+	var side := 1 if ls.x > 0.0 else -1
+	var bright := snappedf(clampf(0.75 + 0.25 * absf(ls.x), 0.6, 1.0) * (0.6 if s.explored else 1.0), 0.05)
+	var key := "sat%d|%d|%.2f|%s" % [side, s.broken_side, bright, s.explored]
+	if not small_meshes.has(key):
+		build_small_satellite(float(side), s.broken_side, bright, s.explored)
+		small_meshes[key] = mb_take()
+	var xf := Transform2D(rock, Vector2(s.size, s.size), 0.0, s.pos + bob)
+	ci.draw_mesh(small_meshes[key], null, xf, Color(1, 1, 1, s.fade))
+	var on := Art.blink(t, 0.8, s.seed) * s.fade
+	Prim.disc(ci, xf * Vector2(-15, -38), 2.6 * s.size, Color(Color(0.3, 1.0, 0.4) if s.explored else Color(1.0, 0.2, 0.15), on * 0.8))
+
+
+func build_small_satellite(lit: float, broken: int, b: float, explored: bool) -> void:
+	for side in [-1.0, 1.0]:
+		mb_line(Vector2(side * 14.0, -1), Vector2(side * 25.0, -1), 3.0, Art.sh(Art.METAL, b * 0.8))
+		for k in 3:
+			var px: float = side * (25.0 + k * 13.5)
+			var x_l := minf(px, px + side * 12.5)
+			var face := b * (1.1 if side == lit else 0.8)
+			var xf := Transform2D.IDENTITY
+			if int(side) == broken and k == 2:   # the snapped panel hangs down
+				var hinge := Vector2(side * 52.0, -1)
+				xf = Transform2D(0.75 * side, hinge) * Transform2D(0.0, -hinge)
+			mb_poly(xf * Art.rect_pts(Rect2(x_l, -14.0, 12.5, 26.0).grow(0.8)), Art.sh(Color(0.75, 0.62, 0.28), face))
+			for cx in 2:
+				var cell := Color(0.17, 0.31, 0.68) if (cx + k) % 2 == 0 else Color(0.19, 0.34, 0.72)
+				mb_poly(xf * Art.rect_pts(Rect2(x_l + 0.6 + cx * 5.9, -13.4, 5.4, 24.8)), Art.sh(cell, face))
+	for i in 5:
+		var f := (i + 0.5) / 5.0
+		var k := (0.55 + 0.5 * sin(f * PI) + 0.25 * lit * (f - 0.5)) * b
+		mb_rect(Rect2(-14.0 + i * 5.6, -22.0, 5.7, 42.0), Art.sh(Color(0.88, 0.69, 0.3), k))
+	for y in [-15.0, 13.0]:
+		mb_rect(Rect2(-14.4, y, 28.8, 1.8), Art.sh(Art.METAL, b))
+	mb_ell(Vector2(0, -22), 14.0, 2.6, Art.sh(Color(0.7, 0.72, 0.76), b), 14)
+	mb_ell(Vector2(-6.0, 4.0), 4.5, 3.0, Color(0.12, 0.08, 0.04, 0.55), 10)
+	mb_rect(Rect2(3.0, 2.0, 7.0, 7.0), Color(0.05, 0.05, 0.07))
+	mb_disc(Vector2(-6.0, -8.0), 3.4, Art.sh(Art.METAL_DARK, b), 12)
+	mb_disc(Vector2(-6.0, -8.0), 1.8, Color(0.2, 0.45, 0.8), 10)
+	mb_rect(Rect2(-19.0 if lit > 0.0 else 14.0, -12.0, 5.0, 22.0), Art.sh(Color(0.9, 0.92, 0.95), b * 0.85))
+	mb_poly(PackedVector2Array([Vector2(-5, 20), Vector2(5, 20), Vector2(8.5, 30), Vector2(-8.5, 30)]), Art.sh(Color(0.43, 0.41, 0.39), b))
+	mb_ell(Vector2(0, 30), 8.5, 1.8, Color(0.06, 0.05, 0.05), 12)
+	mb_line(Vector2(2, -24), Vector2(2, -33), 1.2, Art.sh(Art.METAL_LIGHT, b))
+	var da := -PI / 2.0 - 0.5 * lit
+	var dish := PackedVector2Array()
+	for i in 9:
+		dish.append(Vector2(2, -36) + Vector2.from_angle(da - 1.1 + i * 2.2 / 8.0) * 11.0 - Vector2.from_angle(da) * 7.0)
+	for i in range(8, -1, -1):
+		dish.append(Vector2(2, -36) + Vector2.from_angle(da - 1.1 + i * 2.2 / 8.0) * 8.5 - Vector2.from_angle(da) * 5.0)
+	mb_poly(dish, Art.sh(Color(0.88, 0.9, 0.93), b))
+	mb_line(Vector2(-10, -23), Vector2(-15, -38), 0.5, Art.sh(Art.METAL_LIGHT, b))
+	if explored:
+		mb_rect(Rect2(-14.0, -9.0, 5.0, 10.0), Color(0.03, 0.03, 0.04))
+
+
+func paint_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color, at: float, thrust: float, cargo_n: int, lit: float, cargo_col: Color, zoom: float) -> void:
+	var pilot := col.lerp(Color("aed581"), 0.4)
+	if xf.get_scale().x * 42.0 * zoom >= SMALL_SHIP_PX[opt_quality]:
+		Art.draw_ship(ci, xf, kind, col, at, thrust, cargo_n, pilot, true, lit, cargo_col)
+		return
+	var shade := snappedf(lit, 0.1)
+	var key := "%s|%s|%.1f|%s" % [kind, col.to_html(), shade, cargo_col.to_html() if cargo_n > 0 else ""]
+	if not small_meshes.has(key):
+		if small_meshes.size() > 300:
+			small_meshes.clear()
+		build_small_ship(kind, col, pilot, shade, cargo_n > 0, cargo_col)
+		small_meshes[key] = mb_take()
+	ci.draw_mesh(small_meshes[key], null, xf)
+	for side in [-5.0, 5.0]:
+		var fl := (10.0 + 12.0 * thrust) * (0.8 + 0.3 * Art.hash1(floorf(at * 30.0) + side))
+		batch_v.append_array(xf * PackedVector2Array([Vector2(-19, side - 3), Vector2(-19 - fl, side), Vector2(-19, side + 3)]))
+		batch_c.append_array(PackedColorArray([Color(1.0, 0.7, 0.35, 0.85), Color(1.0, 0.45, 0.1, 0.75), Color(1.0, 0.7, 0.35, 0.85)]))
+
+
+func build_small_ship(kind: String, col: Color, pilot: Color, shade: float, cargo: bool, cargo_col: Color) -> void:
+	var hull := Art.sh(Color(0.80, 0.82, 0.86), shade)
+	var under := Art.sh(Color(0.50, 0.52, 0.57), shade)
+	var wing := Art.sh(col.darkened(0.2), shade)
+	for s in [-1.0, 1.0]:
+		mb_poly(PackedVector2Array([Vector2(0, s * 6), Vector2(-13, s * 17.5), Vector2(-18.5, s * 16.5), Vector2(-13, s * 6)]), wing)
+	if kind == "scout":
+		mb_poly(PackedVector2Array([Vector2(22, 0), Vector2(12, -4), Vector2(-8, -6), Vector2(-18, -5), Vector2(-20, 0), Vector2(-18, 5), Vector2(-8, 6), Vector2(12, 4)]), hull)
+		mb_poly(PackedVector2Array([Vector2(22, 0), Vector2(12, 4), Vector2(-8, 6), Vector2(-18, 5), Vector2(-18, 2), Vector2(14, 1)]), under)
+		mb_line(Vector2(-16, 0), Vector2(6, 0), 1.2, Art.sh(col, shade))
+	else:
+		mb_poly(PackedVector2Array([Vector2(21, 0), Vector2(13, -6), Vector2(-2, -9), Vector2(-16, -8.5), Vector2(-19, -4), Vector2(-19, 4), Vector2(-16, 8.5), Vector2(-2, 9), Vector2(13, 6)]), hull)
+		mb_poly(PackedVector2Array([Vector2(21, 0), Vector2(13, 6), Vector2(-2, 9), Vector2(-16, 8.5), Vector2(-19, 4), Vector2(-19, 1), Vector2(16, 1)]), under)
+		mb_line(Vector2(-14, -6.5), Vector2(10, -4.6), 1.4, Art.sh(col, shade))
+		mb_line(Vector2(-14, 6.5), Vector2(10, 4.6), 1.4, Art.sh(col, shade))
+		mb_rect(Rect2(-15, -2.4, 18, 4.8), Art.sh(cargo_col if cargo else Color(0.22, 0.22, 0.25), shade))
+	mb_ell(Vector2(10, 0), 5.8, 4.0, Art.sh(Color(0.3, 0.5, 0.62), shade), 12)
+	mb_disc(Vector2(9.5, 0), 2.2, Art.sh(pilot, shade), 8)

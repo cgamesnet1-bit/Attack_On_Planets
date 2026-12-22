@@ -1,6 +1,8 @@
 extends "res://scripts/game/netplay.gd"
 ## Small drawing helpers shared by the world and HUD drawing.
 
+const Prim := preload("res://scripts/drawing/prim.gd")
+
 # =====================================================================
 # Drawing helpers
 # =====================================================================
@@ -14,11 +16,11 @@ func ell(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color, n := 18) 
 	for i in n:
 		var a := i * TAU / n
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	ci.draw_colored_polygon(pts, col)
+	Prim.fill(ci, pts, col)
 
 
 func poly(ci: CanvasItem, pts: Array, col: Color) -> void:
-	ci.draw_colored_polygon(PackedVector2Array(pts), col)
+	Prim.fill(ci, PackedVector2Array(pts), col)
 
 
 func gear(ci: CanvasItem, c: Vector2, r: float, teeth: int, rot: float, col: Color) -> void:
@@ -30,7 +32,7 @@ func gear(ci: CanvasItem, c: Vector2, r: float, teeth: int, rot: float, col: Col
 		pts.append(c + Vector2.from_angle(a - step * 0.18) * r)
 		pts.append(c + Vector2.from_angle(a + step * 0.18) * r)
 		pts.append(c + Vector2.from_angle(a + step * 0.3) * r * 0.75)
-	ci.draw_colored_polygon(pts, col)
+	Prim.fill(ci, pts, col)
 
 
 func on_screen(pos: Vector2, rad: float) -> bool:
@@ -187,9 +189,9 @@ func mat_icon(ci: CanvasItem, c: Vector2, s: float, m: String) -> void:
 	var tw := 0.5 + 0.5 * sin(t * 3.0 + c.x * 0.05)
 	match m:
 		"metal":   # a stamped ingot with a shine
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-7.5, 4.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(-5.5, -2.5) * s]), col.darkened(0.35))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-5.5, -2.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(4.2, -5.5) * s, c + Vector2(-4.2, -5.5) * s]), col.lightened(0.35))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(5.5, -2.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(6.0, 4.5) * s, c + Vector2(4.2, -5.5) * s]), col.darkened(0.5))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-7.5, 4.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(-5.5, -2.5) * s]), col.darkened(0.35))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-5.5, -2.5) * s, c + Vector2(5.5, -2.5) * s, c + Vector2(4.2, -5.5) * s, c + Vector2(-4.2, -5.5) * s]), col.lightened(0.35))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(5.5, -2.5) * s, c + Vector2(7.5, 4.5) * s, c + Vector2(6.0, 4.5) * s, c + Vector2(4.2, -5.5) * s]), col.darkened(0.5))
 			ci.draw_rect(Rect2(c + Vector2(-2.5, 0.2) * s, Vector2(5.0, 2.4) * s), col.darkened(0.55), false, maxf(0.8, 0.7 * s))
 			ci.draw_line(c + Vector2(-3.5, -4.6) * s, c + Vector2(1.0, -4.6) * s, Color(1, 1, 1, 0.5 + 0.4 * tw), maxf(1.0, 0.8 * s))
 		"copper":  # a coil of wire with a loose end and a shiny turn
@@ -199,42 +201,42 @@ func mat_icon(ci: CanvasItem, c: Vector2, s: float, m: String) -> void:
 			ci.draw_arc(c, 1.4 * s, 0.0, TAU, 10, col.darkened(0.3), 1.4 * s)
 			ci.draw_arc(c, 6.0 * s, PI * 1.1, PI * 1.5, 6, col.lightened(0.45), 1.2 * s)
 			ci.draw_line(c + Vector2(6.0, 0) * s, c + Vector2(9.0, 3.5) * s, col, 1.6 * s)
-			ci.draw_circle(c + Vector2(9.0, 3.5) * s, 0.9 * s, col.lightened(0.3))
+			Prim.disc(ci, c + Vector2(9.0, 3.5) * s, 0.9 * s, col.lightened(0.3))
 		"crystal": # a faceted cluster that sparkles
-			ci.draw_circle(c, 7.5 * s, Color(col, 0.12 + 0.08 * tw))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4.5, 6) * s, c + Vector2(-6.5, -1) * s, c + Vector2(-4, -4) * s, c + Vector2(-2, 6) * s]), col.darkened(0.25))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(2.5, 6) * s, c + Vector2(-2.5, 6) * s, c + Vector2(-3.5, -1) * s]), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(0.5, 1) * s]), col.lightened(0.55))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(4.5, 6) * s, c + Vector2(6.5, 1) * s, c + Vector2(4.5, -2) * s, c + Vector2(3, 6) * s]), col.darkened(0.1))
+			Prim.disc(ci, c, 7.5 * s, Color(col, 0.12 + 0.08 * tw))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-4.5, 6) * s, c + Vector2(-6.5, -1) * s, c + Vector2(-4, -4) * s, c + Vector2(-2, 6) * s]), col.darkened(0.25))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(2.5, 6) * s, c + Vector2(-2.5, 6) * s, c + Vector2(-3.5, -1) * s]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(0, -8) * s, c + Vector2(4.0, -1) * s, c + Vector2(0.5, 1) * s]), col.lightened(0.55))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(4.5, 6) * s, c + Vector2(6.5, 1) * s, c + Vector2(4.5, -2) * s, c + Vector2(3, 6) * s]), col.darkened(0.1))
 			if tw > 0.7:
 				ci.draw_line(c + Vector2(-2.2, -6) * s, c + Vector2(1.2, -6) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
 				ci.draw_line(c + Vector2(-0.5, -7.7) * s, c + Vector2(-0.5, -4.3) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
 		"gold":    # shiny nuggets with a glint
-			ci.draw_circle(c, 8.0 * s, Color(col, 0.1))
-			ci.draw_circle(c + Vector2(-2.5, 1.8) * s, 4.2 * s, col.darkened(0.3))
-			ci.draw_circle(c + Vector2(-3.0, 1.2) * s, 3.2 * s, col.darkened(0.1))
-			ci.draw_circle(c + Vector2(2.8, 0.8) * s, 3.6 * s, col.darkened(0.15))
-			ci.draw_circle(c + Vector2(2.4, 0.2) * s, 2.7 * s, col)
-			ci.draw_circle(c + Vector2(0.4, -3.0) * s, 2.8 * s, col.lightened(0.2))
-			ci.draw_circle(c + Vector2(-0.4, -3.8) * s, 1.0 * s, Color(1, 1, 0.9, 0.85))
+			Prim.disc(ci, c, 8.0 * s, Color(col, 0.1))
+			Prim.disc(ci, c + Vector2(-2.5, 1.8) * s, 4.2 * s, col.darkened(0.3))
+			Prim.disc(ci, c + Vector2(-3.0, 1.2) * s, 3.2 * s, col.darkened(0.1))
+			Prim.disc(ci, c + Vector2(2.8, 0.8) * s, 3.6 * s, col.darkened(0.15))
+			Prim.disc(ci, c + Vector2(2.4, 0.2) * s, 2.7 * s, col)
+			Prim.disc(ci, c + Vector2(0.4, -3.0) * s, 2.8 * s, col.lightened(0.2))
+			Prim.disc(ci, c + Vector2(-0.4, -3.8) * s, 1.0 * s, Color(1, 1, 0.9, 0.85))
 			if tw > 0.75:
 				var g := c + Vector2(3.2, -1.2) * s
 				ci.draw_line(g - Vector2(2.5, 0) * s, g + Vector2(2.5, 0) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
 				ci.draw_line(g - Vector2(0, 2.5) * s, g + Vector2(0, 2.5) * s, Color(1, 1, 1, tw), maxf(0.8, 0.6 * s))
 		_:         # alien alloy: a glowing hexagon with circuit lines
 			var pulse := 0.6 + 0.4 * sin(t * 4.0)
-			ci.draw_circle(c, 8.5 * s, Color(col, 0.15 * pulse))
+			Prim.disc(ci, c, 8.5 * s, Color(col, 0.15 * pulse))
 			var hx := PackedVector2Array()
 			var hi := PackedVector2Array()
 			for i in 6:
 				hx.append(c + Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 6.8 * s)
 				hi.append(c + Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 4.6 * s)
-			ci.draw_colored_polygon(hx, col.darkened(0.45))
-			ci.draw_colored_polygon(hi, col.darkened(0.1))
+			Prim.fill(ci, hx, col.darkened(0.45))
+			Prim.fill(ci, hi, col.darkened(0.1))
 			for i in 3:
 				var a := i * TAU / 3.0 + PI / 2.0
 				ci.draw_line(c + Vector2.from_angle(a) * 1.6 * s, c + Vector2.from_angle(a) * 4.4 * s, Color(col.lightened(0.6), pulse), maxf(0.8, 0.7 * s))
-			ci.draw_circle(c, 1.8 * s, Color(1, 0.9, 1, pulse))
+			Prim.disc(ci, c, 1.8 * s, Color(1, 0.9, 1, pulse))
 
 
 # ---------------------------------------------------------------------
@@ -423,9 +425,9 @@ func bolt(ci: CanvasItem, pos: Vector2, s: float, col: Color) -> void:
 
 
 func apple(ci: CanvasItem, pos: Vector2, s: float) -> void:
-	ci.draw_circle(pos + Vector2(-2.5, 1) * s, 5.5 * s, Color("e53935"))
-	ci.draw_circle(pos + Vector2(2.5, 1) * s, 5.5 * s, Color("e53935"))
-	ci.draw_circle(pos + Vector2(-3, -1) * s, 1.8 * s, Color(1, 1, 1, 0.5))
+	Prim.disc(ci, pos + Vector2(-2.5, 1) * s, 5.5 * s, Color("e53935"))
+	Prim.disc(ci, pos + Vector2(2.5, 1) * s, 5.5 * s, Color("e53935"))
+	Prim.disc(ci, pos + Vector2(-3, -1) * s, 1.8 * s, Color(1, 1, 1, 0.5))
 	ci.draw_line(pos + Vector2(0, -4) * s, pos + Vector2(1, -8) * s, Color("6d4c41"), 1.5 * s)
 	ell(ci, pos + Vector2(4, -7) * s, 3.0 * s, 1.5 * s, Color("7cb342"), 8)
 
@@ -434,9 +436,9 @@ func ore_icon(ci: CanvasItem, pos: Vector2, s: float) -> void:
 	poly(ci, [pos + Vector2(-7, 2) * s, pos + Vector2(-4, -6) * s, pos + Vector2(3, -7) * s, pos + Vector2(8, -1) * s, pos + Vector2(5, 6) * s, pos + Vector2(-3, 7) * s], Color("5d554e"))
 	poly(ci, [pos + Vector2(-5, 1) * s, pos + Vector2(-3, -5) * s, pos + Vector2(3, -6) * s, pos + Vector2(6, -1) * s, pos + Vector2(2, 2) * s], Color("8d8478"))
 	poly(ci, [pos + Vector2(-3, -5) * s, pos + Vector2(3, -6) * s, pos + Vector2(1, -3) * s], Color("b0a69b"))
-	ci.draw_circle(pos + Vector2(2, 2) * s, 1.8 * s, Color("ffd54f"))
-	ci.draw_circle(pos + Vector2(-3, 3) * s, 1.2 * s, Color("80deea"))
-	ci.draw_circle(pos + Vector2(1.5, 1.4) * s, 0.6 * s, Color(1, 1, 1, 0.8))
+	Prim.disc(ci, pos + Vector2(2, 2) * s, 1.8 * s, Color("ffd54f"))
+	Prim.disc(ci, pos + Vector2(-3, 3) * s, 1.2 * s, Color("80deea"))
+	Prim.disc(ci, pos + Vector2(1.5, 1.4) * s, 0.6 * s, Color(1, 1, 1, 0.8))
 
 
 func arrow_icon(ci: CanvasItem, c: Vector2, s: float, up: bool, col: Color) -> void:

@@ -117,8 +117,8 @@ func draw_shop_button(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var c := sb.position + Vector2(30, 30) * u
 	ci.draw_line(c + Vector2(-14, -10) * u, c + Vector2(-9, -10) * u, Color.WHITE, 2.5 * u)
 	poly(ci, [c + Vector2(-9, -8) * u, c + Vector2(13, -8) * u, c + Vector2(10, 4) * u, c + Vector2(-6, 4) * u], Color.WHITE)
-	ci.draw_circle(c + Vector2(-4, 10) * u, 3 * u, Color.WHITE)
-	ci.draw_circle(c + Vector2(8, 10) * u, 3 * u, Color.WHITE)
+	Prim.disc(ci, c + Vector2(-4, 10) * u, 3 * u, Color.WHITE)
+	Prim.disc(ci, c + Vector2(8, 10) * u, 3 * u, Color.WHITE)
 	text(ci, sb.position + Vector2(54, 30) * u, "CLOSE" if shop_open else "SHOP", int(22 * u), Color.WHITE)
 	var sub := "(%s)  %d to buy" % [key_name("shop"), affordable] if affordable > 0 else "(%s)" % key_name("shop")
 	text(ci, sb.position + Vector2(54, 50) * u, sub, int(12 * u), Color(1, 1, 1, 0.7))
@@ -173,8 +173,8 @@ func draw_shop(ci: CanvasItem, size: Vector2, u: float) -> void:
 				n += 1
 		if n > 0:
 			var bc := Vector2(tr.end.x - 7 * u, tr.position.y + 3 * u)
-			ci.draw_circle(bc, 9 * u, Color("1b5e20"))
-			ci.draw_circle(bc, 7.5 * u, SHOP_GREEN)
+			Prim.disc(ci, bc, 9 * u, Color("1b5e20"))
+			Prim.disc(ci, bc, 7.5 * u, SHOP_GREEN)
 			ctext(ci, bc + Vector2(0, 4 * u), str(n), int(11 * u), Color.WHITE)
 
 	# ---- items ----
@@ -260,7 +260,7 @@ func draw_shop_row(ci: CanvasItem, r: Rect2, u: float, it: Dictionary, i: int, a
 	# ---- picture ----
 	var ib := Rect2(r.position + Vector2(9, 6) * u, Vector2(78, 82) * u)
 	ci.draw_rect(ib, Color(accent.darkened(0.82), 0.95))
-	ci.draw_circle(ib.get_center(), 34 * u, Color(accent, 0.1))
+	Prim.disc(ci, ib.get_center(), 34 * u, Color(accent, 0.1))
 	draw_icon(ci, id, ib.get_center(), 0.74 * u)
 	if locked:
 		ci.draw_rect(ib, Color(0.03, 0.04, 0.09, 0.65))
@@ -352,7 +352,7 @@ func draw_shop_row(ci: CanvasItem, r: Rect2, u: float, it: Dictionary, i: int, a
 func draw_padlock(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
 	ci.draw_arc(c + Vector2(0, -3) * s, 5.0 * s, PI, TAU, 12, col, 2.4 * s, true)
 	ci.draw_rect(Rect2(c + Vector2(-7.5, -3) * s, Vector2(15, 12) * s), col)
-	ci.draw_circle(c + Vector2(0, 2) * s, 1.9 * s, Color("263238"))
+	Prim.disc(ci, c + Vector2(0, 2) * s, 1.9 * s, Color("263238"))
 	ci.draw_rect(Rect2(c + Vector2(-0.9, 2) * s, Vector2(1.8, 4) * s), Color("263238"))
 
 
@@ -381,7 +381,7 @@ func draw_shop_tech(ci: CanvasItem, r: Rect2, u: float) -> void:
 	for id in TECH:
 		var got := has_tech(me, id)
 		var p := r.position + Vector2(20 + (i % 2) * 200, 31 + int(i / 2.0) * 14) * u
-		ci.draw_circle(p + Vector2(0, -4) * u, 4 * u, Color("80d8ff") if got else Color(1, 1, 1, 0.12))
+		Prim.disc(ci, p + Vector2(0, -4) * u, 4 * u, Color("80d8ff") if got else Color(1, 1, 1, 0.12))
 		text(ci, p + Vector2(11, 0) * u, TECH[id]["name"], int(11 * u), Color.WHITE if got else Color(1, 1, 1, 0.4))
 		i += 1
 
@@ -402,8 +402,8 @@ func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:
 	elif id == "armor":
 		# a planet wrapped in riveted armour plates
 		ci.draw_set_transform(c, 0.0, Vector2(u, u))
-		ci.draw_circle(Vector2.ZERO, 30.0, Color.from_hsv(col.h, 0.55, 0.3))
-		ci.draw_circle(Vector2(-5, -5), 24.0, Color.from_hsv(col.h, 0.5, 0.5))
+		Prim.disc(ci, Vector2.ZERO, 30.0, Color.from_hsv(col.h, 0.55, 0.3))
+		Prim.disc(ci, Vector2(-5, -5), 24.0, Color.from_hsv(col.h, 0.5, 0.5))
 		for i in 7:
 			var a := i * TAU / 7.0 + t * 0.15
 			var p0 := Vector2.from_angle(a - 0.38) * 31.0
@@ -411,10 +411,10 @@ func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:
 			var p2 := Vector2.from_angle(a + 0.32) * 22.0
 			var p3 := Vector2.from_angle(a - 0.32) * 22.0
 			var lit := clampf(0.55 + 0.45 * Vector2.from_angle(a).dot(Vector2(-0.7, -0.7)), 0.2, 1.0)
-			ci.draw_colored_polygon(PackedVector2Array([p0, p1, p2, p3]), Color(0.78, 0.82, 0.88).darkened((1.0 - lit) * 0.7))
+			Prim.fill(ci, PackedVector2Array([p0, p1, p2, p3]), Color(0.78, 0.82, 0.88).darkened((1.0 - lit) * 0.7))
 			ci.draw_line(p0, p1, Color(1, 1, 1, 0.35 * lit), 1.5)
-			ci.draw_circle(Vector2.from_angle(a) * 27.0, 1.6, Color(0.85, 0.88, 0.92))
-		ci.draw_circle(Vector2(-10, -10), 6.0, Color(1, 1, 1, 0.25))
+			Prim.disc(ci, Vector2.from_angle(a) * 27.0, 1.6, Color(0.85, 0.88, 0.92))
+		Prim.disc(ci, Vector2(-10, -10), 6.0, Color(1, 1, 1, 0.25))
 	elif id == "laser":
 		# a glowing crystal in a metal ring, firing a beam
 		ci.draw_set_transform(c, -0.6, Vector2(u, u))
@@ -429,15 +429,15 @@ func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:
 	elif id == "range":
 		# a long cannon barrel, and its shot reaching a far away target ring
 		ci.draw_set_transform(c, -0.5, Vector2(u, u))
-		ci.draw_circle(Vector2(-26, 3), 13.0, Color("546e7a"))
-		ci.draw_circle(Vector2(-26, 3), 7.0, col)
+		Prim.disc(ci, Vector2(-26, 3), 13.0, Color("546e7a"))
+		Prim.disc(ci, Vector2(-26, 3), 7.0, col)
 		ci.draw_rect(Rect2(-24, -4, 42, 9), Color("90a4ae"))
 		ci.draw_rect(Rect2(-24, -4, 42, 3), Color("cfd8dc"))
 		ci.draw_rect(Rect2(14, -6, 6, 13), Color("455a64"))
 		var go := fposmod(t * 0.9, 1.0)
 		ci.draw_rect(Rect2(20 + go * 14, -1.5, 9, 4), Color(1.0, 0.45, 0.4, 1.0 - go * 0.5))
 		ci.draw_arc(Vector2(36, 0.5), 9.0, 0.0, TAU, 20, Color("ff8a80"), 2.0, true)
-		ci.draw_circle(Vector2(36, 0.5), 2.5, Color("ff8a80"))
+		Prim.disc(ci, Vector2(36, 0.5), 2.5, Color("ff8a80"))
 	elif id == "reach":
 		# a rock inside a dashed circle that keeps growing, with the mouse pointer on it
 		ci.draw_set_transform(c, 0.0, Vector2(u, u))
@@ -450,9 +450,9 @@ func draw_icon(ci: CanvasItem, id: String, c: Vector2, u: float) -> void:
 		poly(ci, [Vector2(4, 2), Vector2(4, 22), Vector2(9, 17), Vector2(17, 17)], Color.WHITE)
 	else:
 		ci.draw_set_transform(c, 0.0, Vector2(u, u))
-		ci.draw_circle(Vector2.ZERO, 30.0, Color.from_hsv(col.h, 0.6, 0.35))
+		Prim.disc(ci, Vector2.ZERO, 30.0, Color.from_hsv(col.h, 0.6, 0.35))
 		for i in 6:
 			var a := i * TAU / 6.0 + t * 0.2
 			ci.draw_arc(Vector2.ZERO, 30.0, a, a + 0.9, 8, Color("b0bec5"), 7.0)
-			ci.draw_circle(Vector2.from_angle(a + 0.45) * 30.0, 2.0, Color("546e7a"))
+			Prim.disc(ci, Vector2.from_angle(a + 0.45) * 30.0, 2.0, Color("546e7a"))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

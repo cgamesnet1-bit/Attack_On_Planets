@@ -39,6 +39,8 @@ func _ready() -> void:
 	bg_layer.layer = -10
 	add_child(bg_layer)
 	setup_fancy(bg_layer)
+	make_view("lanes", self)
+	make_view("range", self)
 	make_view("world", self)
 	cam = Camera2D.new()
 	cam.ignore_rotation = false
@@ -47,7 +49,8 @@ func _ready() -> void:
 	var hud_layer := CanvasLayer.new()
 	hud_layer.layer = 5
 	add_child(hud_layer)
-	make_view("hud", hud_layer)
+	make_view("hud", hud_layer)      # labels that follow things in the world
+	make_view("panels", hud_layer)   # everything that stays in one place on the screen
 	var menu_layer := CanvasLayer.new()
 	menu_layer.layer = 10
 	add_child(menu_layer)

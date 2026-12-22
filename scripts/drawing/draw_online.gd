@@ -39,9 +39,9 @@ func draw_switch(ci: CanvasItem, sw: Rect2, key: String, on: bool, acc: Color, u
 	pill(ci, Rect2(sw.position + Vector2(2, 2) * u, Vector2(sw.size.x - 4 * u, sw.size.y * 0.45)), Color(1, 1, 1, 0.08 * fade))
 	var rad := sw.size.y * 0.5 - 3 * u
 	var kx := lerpf(sw.position.x + rad + 3 * u, sw.end.x - rad - 3 * u, ease(k, -2.0))
-	ci.draw_circle(Vector2(kx, sw.get_center().y + 2 * u), rad, Color(0, 0, 0, 0.35 * fade))
-	ci.draw_circle(Vector2(kx, sw.get_center().y), rad, Color(0.92, 0.94, 0.97, fade))
-	ci.draw_circle(Vector2(kx - 3 * u, sw.get_center().y - 3 * u), rad * 0.4, Color(1, 1, 1, fade))
+	Prim.disc(ci, Vector2(kx, sw.get_center().y + 2 * u), rad, Color(0, 0, 0, 0.35 * fade))
+	Prim.disc(ci, Vector2(kx, sw.get_center().y), rad, Color(0.92, 0.94, 0.97, fade))
+	Prim.disc(ci, Vector2(kx - 3 * u, sw.get_center().y - 3 * u), rad * 0.4, Color(1, 1, 1, fade))
 	var lx := sw.position.x + 11 * u if on else sw.end.x - 33 * u
 	text(ci, Vector2(lx, sw.get_center().y + 5 * u), "ON" if on else "OFF", int(11 * u), Color(1, 1, 1, 0.9 * fade))
 
@@ -60,10 +60,10 @@ func draw_slider(ci: CanvasItem, r: Rect2, key: String, v: float, acc: Color, u:
 		ci.draw_line(Vector2(tx, track.end.y + 4 * u), Vector2(tx, track.end.y + (8 if k % 5 == 0 else 6) * u), Color(1, 1, 1, 0.25 * fade), 1.0)
 	var kc := Vector2(track.position.x + track.size.x * v, track.get_center().y)
 	if hov:
-		ci.draw_circle(kc, 15 * u, Color(acc, 0.25 * fade))
-	ci.draw_circle(kc + Vector2(0, 2) * u, 10 * u, Color(0, 0, 0, 0.4 * fade))
-	ci.draw_circle(kc, 10 * u, Color(0.93, 0.95, 0.98, fade))
-	ci.draw_circle(kc, 4 * u, Color(acc, fade))
+		Prim.disc(ci, kc, 15 * u, Color(acc, 0.25 * fade))
+	Prim.disc(ci, kc + Vector2(0, 2) * u, 10 * u, Color(0, 0, 0, 0.4 * fade))
+	Prim.disc(ci, kc, 10 * u, Color(0.93, 0.95, 0.98, fade))
+	Prim.disc(ci, kc, 4 * u, Color(acc, fade))
 	ui_buttons.append({"r": r.grow_individual(10 * u, 12 * u, 10 * u, 12 * u), "id": "slider", "arg": key, "on": true})
 
 
@@ -116,7 +116,7 @@ func draw_field(ci: CanvasItem, r: Rect2, key: String, value: String, hint: Stri
 		# a little pencil
 		var pc := Vector2(r.end.x - 20 * u, r.get_center().y)
 		ci.draw_line(pc + Vector2(-6, 6) * u, pc + Vector2(5, -5) * u, Color(1, 1, 1, (0.7 if hov else 0.4) * fade), 3.0 * u)
-		ci.draw_colored_polygon(PackedVector2Array([pc + Vector2(-6, 6) * u, pc + Vector2(-8, 8) * u, pc + Vector2(-4, 7) * u]), Color(1, 1, 1, 0.5 * fade))
+		Prim.fill(ci, PackedVector2Array([pc + Vector2(-6, 6) * u, pc + Vector2(-8, 8) * u, pc + Vector2(-4, 7) * u]), Color(1, 1, 1, 0.5 * fade))
 	ui_buttons.append({"r": r, "id": "edit", "arg": key, "on": true})
 
 
@@ -198,7 +198,7 @@ func set_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color, on:
 				ci.draw_line(c + Vector2(3, 0) * u, c + Vector2(9, -5) * u, col, 2.0 * u)
 		"audio", "master", "music", "sfx":
 			ci.draw_rect(Rect2(c + Vector2(-13, -5) * u, Vector2(7, 10) * u), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -5) * u, c + Vector2(1, -11) * u, c + Vector2(1, 11) * u, c + Vector2(-7, 5) * u]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-7, -5) * u, c + Vector2(1, -11) * u, c + Vector2(1, 11) * u, c + Vector2(-7, 5) * u]), col)
 			if on:
 				for k in 2:
 					ci.draw_arc(c + Vector2(2, 0) * u, (6 + k * 5) * u, -0.8, 0.8, 8, col, 2.0 * u)
@@ -206,16 +206,16 @@ func set_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color, on:
 				ci.draw_line(c + Vector2(5, -5) * u, c + Vector2(13, 5) * u, Color(1.0, 0.4, 0.3, col.a), 2.5 * u)
 				ci.draw_line(c + Vector2(13, -5) * u, c + Vector2(5, 5) * u, Color(1.0, 0.4, 0.3, col.a), 2.5 * u)
 			if key == "music":
-				ci.draw_circle(c + Vector2(9, 12) * u, 3 * u, col)
+				Prim.disc(ci, c + Vector2(9, 12) * u, 3 * u, col)
 				ci.draw_line(c + Vector2(12, 12) * u, c + Vector2(12, 2) * u, col, 1.5 * u)
 		"gameplay":
 			ci.draw_rect(Rect2(c - Vector2(15, 8) * u, Vector2(30, 16) * u), col)
-			ci.draw_circle(c + Vector2(-15, 0) * u, 8 * u, col)
-			ci.draw_circle(c + Vector2(15, 0) * u, 8 * u, col)
+			Prim.disc(ci, c + Vector2(-15, 0) * u, 8 * u, col)
+			Prim.disc(ci, c + Vector2(15, 0) * u, 8 * u, col)
 			ci.draw_line(c + Vector2(-14, -4) * u, c + Vector2(-14, 4) * u, Color(0, 0, 0, 0.6), 2.0 * u)
 			ci.draw_line(c + Vector2(-18, 0) * u, c + Vector2(-10, 0) * u, Color(0, 0, 0, 0.6), 2.0 * u)
-			ci.draw_circle(c + Vector2(12, -2) * u, 2 * u, Color(0, 0, 0, 0.6))
-			ci.draw_circle(c + Vector2(17, 2) * u, 2 * u, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, c + Vector2(12, -2) * u, 2 * u, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, c + Vector2(17, 2) * u, 2 * u, Color(0, 0, 0, 0.6))
 		"controls":
 			for k in 3:
 				var kp := c + Vector2(-12 + k * 12, 3) * u
@@ -234,15 +234,15 @@ func set_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color, on:
 		"tutorial":
 			menu_icon(ci, "m_how", c, u, col, false)
 		"hints":
-			ci.draw_circle(c + Vector2(0, -3) * u, 9 * u, col)
+			Prim.disc(ci, c + Vector2(0, -3) * u, 9 * u, col)
 			ci.draw_rect(Rect2(c + Vector2(-4, 6) * u, Vector2(8, 5) * u), col)
-			ci.draw_circle(c + Vector2(-3, -6) * u, 3 * u, Color(1, 1, 1, 0.5 * col.a))
+			Prim.disc(ci, c + Vector2(-3, -6) * u, 3 * u, Color(1, 1, 1, 0.5 * col.a))
 		"tips":
 			ci.draw_rect(Rect2(c - Vector2(13, 9) * u, Vector2(26, 18) * u), col, false, 2.0 * u)
 			ci.draw_line(c + Vector2(-8, -3) * u, c + Vector2(8, -3) * u, col, 2.0 * u)
 			ci.draw_line(c + Vector2(-8, 3) * u, c + Vector2(3, 3) * u, col, 2.0 * u)
 		_:
-			ci.draw_circle(c, 8 * u, col)
+			Prim.disc(ci, c, 8 * u, col)
 
 
 # =====================================================================
@@ -263,7 +263,7 @@ func draw_menu_settings(ci: CanvasItem, size: Vector2, u: float, fade: float) ->
 		ci.draw_rect(tr, Color(acc.darkened(0.6), 0.9 * fade) if sel else (Color(0.1, 0.13, 0.22, 0.9 * fade) if hov else Color(0.05, 0.07, 0.13, 0.8 * fade)))
 		if sel:
 			ci.draw_rect(Rect2(tr.position, Vector2(5 * u, tr.size.y)), Color(acc, fade))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(tr.end.x, tr.get_center().y - 9 * u), Vector2(tr.end.x + 9 * u, tr.get_center().y), Vector2(tr.end.x, tr.get_center().y + 9 * u)]), Color(acc, fade))
+			Prim.fill(ci, PackedVector2Array([Vector2(tr.end.x, tr.get_center().y - 9 * u), Vector2(tr.end.x + 9 * u, tr.get_center().y), Vector2(tr.end.x, tr.get_center().y + 9 * u)]), Color(acc, fade))
 		set_icon(ci, SET_TABS[i][0], tr.position + Vector2(30 * u, 25 * u), u * 0.8, Color(acc.lightened(0.3) if sel or hov else Color(0.75, 0.8, 0.9), fade), true)
 		text(ci, tr.position + Vector2(56 * u, 32 * u), SET_TABS[i][1], int(18 * u), Color(1, 1, 1, (1.0 if sel else 0.75) * fade))
 		ui_buttons.append({"r": tr, "id": "set_tab", "arg": i, "on": true})
@@ -334,14 +334,14 @@ func set_graphics(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	text(ci, pv.position + Vector2(0, -14 * u), "PREVIEW", int(12 * u), Color(0.7, 0.8, 1.0, 0.5 * fade))
 	draw_settings_preview(ci, pv, u, fade)
 	var stand_top := Vector2(pv.get_center().x, pv.end.y + 8 * u)
-	ci.draw_colored_polygon(PackedVector2Array([stand_top + Vector2(-14, 0) * u, stand_top + Vector2(14, 0) * u, stand_top + Vector2(22, 26) * u, stand_top + Vector2(-22, 26) * u]), Color(0.25, 0.28, 0.34, fade))
+	Prim.fill(ci, PackedVector2Array([stand_top + Vector2(-14, 0) * u, stand_top + Vector2(14, 0) * u, stand_top + Vector2(22, 26) * u, stand_top + Vector2(-22, 26) * u]), Color(0.25, 0.28, 0.34, fade))
 	ci.draw_rect(Rect2(stand_top + Vector2(-60, 26) * u, Vector2(120, 8) * u), Color(0.32, 0.35, 0.42, fade))
 	var cap := ["%s quality" % QUALITIES[opt_quality], "Windowed" if not opt_fullscreen else "Fullscreen",
 		"V-Sync on" if opt_vsync else "V-Sync off, up to %s FPS" % ("any" if FPS_CAPS[opt_fps_cap] == 0 else str(FPS_CAPS[opt_fps_cap])),
 		"FPS counter shown" if opt_fps else "FPS counter hidden"]
 	var cy := pv.end.y + 62 * u
 	for c in cap:
-		ci.draw_circle(Vector2(pv.position.x + 6 * u, cy - 5 * u), 3 * u, Color(1.0, 0.8, 0.3, 0.8 * fade))
+		Prim.disc(ci, Vector2(pv.position.x + 6 * u, cy - 5 * u), 3 * u, Color(1.0, 0.8, 0.3, 0.8 * fade))
 		text(ci, Vector2(pv.position.x + 16 * u, cy), c, int(13 * u), Color(0.85, 0.9, 1.0, 0.75 * fade))
 		cy += 20 * u
 
@@ -491,7 +491,7 @@ func set_online(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	button(ci, Rect2(cr.position.x + 262 * u, y, 140 * u, 36 * u), "Reconnect", "net_retry", null, true, Color("66bb6a"), int(14 * u))
 	y += 70 * u
 	var st := net_status_text()
-	ci.draw_circle(Vector2(cr.position.x + 8 * u, y - 5 * u), 6 * u, Color(st[1], fade))
+	Prim.disc(ci, Vector2(cr.position.x + 8 * u, y - 5 * u), 6 * u, Color(st[1], fade))
 	text(ci, Vector2(cr.position.x + 22 * u, y), st[0], int(15 * u), Color(1, 1, 1, 0.9 * fade))
 	y += 40 * u
 	var notes := ["To test with friends on this computer, run the lobby server:",
@@ -517,7 +517,7 @@ func set_tutorial(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	for i in 5:
 		var tip: String = TIPS[i].trim_prefix("Tip: ")
 		tip = tip.substr(0, 1).to_upper() + tip.substr(1)
-		ci.draw_circle(Vector2(cr.position.x + 6 * u, y - 5 * u), 3 * u, Color(1.0, 0.8, 0.3, 0.8 * fade))
+		Prim.disc(ci, Vector2(cr.position.x + 6 * u, y - 5 * u), 3 * u, Color(1.0, 0.8, 0.3, 0.8 * fade))
 		text(ci, Vector2(cr.position.x + 18 * u, y), tip, int(14 * u), Color(0.85, 0.9, 1.0, 0.8 * fade))
 		y += 26 * u
 
@@ -556,8 +556,8 @@ func draw_menu_servers(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 	if lobby.status in ["connecting", "waking"]:
 		ci.draw_arc(dot, 7 * u, t * 6.0, t * 6.0 + 4.2, 12, Color(st[1], fade), 2.5 * u)
 	else:
-		ci.draw_circle(dot, 9 * u, Color(st[1], 0.25 * fade * (0.6 + 0.4 * sin(t * 3.0))))
-		ci.draw_circle(dot, 5 * u, Color(st[1], fade))
+		Prim.disc(ci, dot, 9 * u, Color(st[1], 0.25 * fade * (0.6 + 0.4 * sin(t * 3.0))))
+		Prim.disc(ci, dot, 5 * u, Color(st[1], fade))
 	text(ci, Vector2(sb.position.x + 36 * u, sb.get_center().y + 5 * u), st[0], int(14 * u), Color(1, 1, 1, 0.85 * fade))
 	button(ci, Rect2(sb.end.x - 128 * u, sb.position.y + 3 * u, 124 * u, 30 * u), "Retry" if lobby.status == "error" else "Refresh", "net_retry" if lobby.status == "error" else "net_refresh", null, lobby.status in ["online", "error", "off"], Color("5c6bc0"), int(13 * u))
 	# the list
@@ -635,7 +635,7 @@ func server_row(ci: CanvasItem, row: Rect2, g: Dictionary, u: float, fade: float
 	text(ci, Vector2(x0 + cw * 0.33, cy), str(g.get("host_name", "")), int(15 * u), Color(0.9, 0.93, 1.0, 0.85 * fade))
 	for k in mx:
 		var dc := Vector2(x0 + cw * 0.5 + 6 * u + k * 13 * u, cy - 5 * u)
-		ci.draw_circle(dc, 5 * u, Color(0.4, 0.9, 0.5, fade) if k < count else Color(1, 1, 1, 0.15 * fade))
+		Prim.disc(ci, dc, 5 * u, Color(0.4, 0.9, 0.5, fade) if k < count else Color(1, 1, 1, 0.15 * fade))
 	text(ci, Vector2(x0 + cw * 0.5 + mx * 13 * u + 6 * u, cy), "%d/%d" % [count, mx], int(13 * u), Color(1, 1, 1, 0.7 * fade))
 	text(ci, Vector2(x0 + cw * 0.66, cy), "%d min" % MATCH_LENGTHS[clampi(int(g.get("len", 1)), 0, 2)], int(15 * u), Color(0.9, 0.93, 1.0, 0.85 * fade))
 	var di := clampi(int(g.get("diff", 1)), 0, 2)
@@ -688,7 +688,7 @@ func draw_menu_lobby(ci: CanvasItem, size: Vector2, u: float, fade: float) -> vo
 			button(ci, Rect2(cr.end.x - 62 * u, cr.position.y + 10 * u, 26 * u, 28 * u), "-", "lb_max", -1, mx > maxi(4, int(room.get("count", 1))), Color("5c6bc0"), int(16 * u))
 			button(ci, Rect2(cr.end.x - 32 * u, cr.position.y + 10 * u, 26 * u, 28 * u), "+", "lb_max", 1, mx < 8, Color("5c6bc0"), int(16 * u))
 		elif can:
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(cr.end.x - 16 * u, cr.get_center().y - 5 * u), Vector2(cr.end.x - 9 * u, cr.get_center().y), Vector2(cr.end.x - 16 * u, cr.get_center().y + 5 * u)]), Color(1, 1, 1, (0.8 if hov else 0.35) * fade))
+			Prim.fill(ci, PackedVector2Array([Vector2(cr.end.x - 16 * u, cr.get_center().y - 5 * u), Vector2(cr.end.x - 9 * u, cr.get_center().y), Vector2(cr.end.x - 16 * u, cr.get_center().y + 5 * u)]), Color(1, 1, 1, (0.8 if hov else 0.35) * fade))
 			ui_buttons.append({"r": cr, "id": ch[3], "arg": null, "on": true})
 	# ---- the seats ----
 	var players: Array = room.get("players", [])
@@ -801,7 +801,7 @@ func lobby_seat(ci: CanvasItem, sr: Rect2, p: Dictionary, room: Dictionary, u: f
 	if is_host:
 		# a little crown
 		var cc := Vector2(tag_x + 12 * u, sr.get_center().y)
-		ci.draw_colored_polygon(PackedVector2Array([cc + Vector2(-10, 6) * u, cc + Vector2(-10, -5) * u, cc + Vector2(-5, 0) * u, cc + Vector2(0, -8) * u, cc + Vector2(5, 0) * u, cc + Vector2(10, -5) * u, cc + Vector2(10, 6) * u]), Color(1.0, 0.8, 0.25, fade))
+		Prim.fill(ci, PackedVector2Array([cc + Vector2(-10, 6) * u, cc + Vector2(-10, -5) * u, cc + Vector2(-5, 0) * u, cc + Vector2(0, -8) * u, cc + Vector2(5, 0) * u, cc + Vector2(10, -5) * u, cc + Vector2(10, 6) * u]), Color(1.0, 0.8, 0.25, fade))
 		text(ci, Vector2(tag_x + 28 * u, sr.get_center().y + 5 * u), "HOST", int(14 * u), Color(1.0, 0.85, 0.4, fade))
 	elif p.get("ready", false):
 		ci.draw_polyline(PackedVector2Array([Vector2(tag_x + 4 * u, sr.get_center().y), Vector2(tag_x + 10 * u, sr.get_center().y + 6 * u), Vector2(tag_x + 22 * u, sr.get_center().y - 7 * u)]), Color(0.4, 1.0, 0.5, fade), 3.0 * u)
@@ -835,12 +835,12 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 	var gc := lc.position + Vector2(lc.size.x * 0.5, 130 * u)
 	for k in 30:   # a few stars behind it
 		var sp := lc.position + Vector2(fposmod(k * 97.3, lc.size.x), fposmod(k * 53.1, 240 * u))
-		ci.draw_circle(sp, (0.8 + fposmod(k * 0.37, 1.2)) * u, Color(1, 1, 1, (0.2 + 0.3 * absf(sin(t + k))) * fade))
+		Prim.disc(ci, sp, (0.8 + fposmod(k * 0.37, 1.2)) * u, Color(1, 1, 1, (0.2 + 0.3 * absf(sin(t + k))) * fade))
 	Art.glow(ci, gc, 56 * u, Color(pc, 0.25 * fade))
 	draw_menu_ball(ci, gc, 78 * u, pc, Vector2.from_angle(t * 0.2 - 2.4))
 	ci.draw_arc(gc, 96 * u, t * 0.4, t * 0.4 + 4.6, 40, Color(1.0, 0.85, 0.4, 0.5 * fade), 2.0 * u, true)
 	var moon := gc + Vector2(cos(t * 0.7) * 112, sin(t * 0.7) * 30) * u
-	ci.draw_circle(moon, 8 * u, Color(0.75, 0.78, 0.82, fade))
+	Prim.disc(ci, moon, 8 * u, Color(0.75, 0.78, 0.82, fade))
 	ctext(ci, Vector2(gc.x, gc.y + 126 * u), NAMES[my_pick], int(28 * u), Color(pc.lightened(0.25), fade))
 	ctext(ci, Vector2(gc.x, gc.y + 148 * u), "your planet", int(12 * u), Color(1, 1, 1, 0.5 * fade))
 	var fy := gc.y + 172 * u
@@ -994,4 +994,4 @@ func reset_icon(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 	var tip := c + Vector2.from_angle(a1) * r
 	var tang := Vector2.from_angle(a1 + PI * 0.5)
 	var nrm := Vector2.from_angle(a1)
-	ci.draw_colored_polygon(PackedVector2Array([tip + tang * r * 0.55, tip + nrm * r * 0.5 - tang * r * 0.15, tip - nrm * r * 0.5 - tang * r * 0.15]), col)
+	Prim.fill(ci, PackedVector2Array([tip + tang * r * 0.55, tip + nrm * r * 0.5 - tang * r * 0.15, tip - nrm * r * 0.5 - tang * r * 0.15]), col)

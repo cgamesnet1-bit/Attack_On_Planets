@@ -71,17 +71,17 @@ void fragment() {
 
 	vec3 col = vec3(0.008, 0.01, 0.028);
 
-	// nebula
-	vec2 np = (cam_pos * 0.025 + r * 0.9) / 900.0;
-	float n1 = fbm(np + vec2(TIME * 0.002, 0.0));
-	float n2 = fbm(np * 1.8 + 13.0);
-	float n3 = fbm(np * 0.55 + 40.0);
-	vec3 neb = mix(vec3(0.30, 0.06, 0.40), vec3(0.04, 0.22, 0.42), n2);
-	neb = mix(neb, vec3(0.62, 0.22, 0.14), smoothstep(0.52, 0.78, n3));
-	neb = mix(neb, vec3(0.10, 0.40, 0.38), smoothstep(0.6, 0.85, fbm(np * 2.4 + 70.0)) * 0.6);
-	float density = pow(smoothstep(0.32, 0.92, n1), 1.5);
-	col += neb * density * 0.6;
-	if (quality > 0) {
+	if (quality > 0) {   // on low the sky is just stars
+		// nebula
+		vec2 np = (cam_pos * 0.025 + r * 0.9) / 900.0;
+		float n1 = fbm(np + vec2(TIME * 0.002, 0.0));
+		float n2 = fbm(np * 1.8 + 13.0);
+		float n3 = fbm(np * 0.55 + 40.0);
+		vec3 neb = mix(vec3(0.30, 0.06, 0.40), vec3(0.04, 0.22, 0.42), n2);
+		neb = mix(neb, vec3(0.62, 0.22, 0.14), smoothstep(0.52, 0.78, n3));
+		neb = mix(neb, vec3(0.10, 0.40, 0.38), smoothstep(0.6, 0.85, fbm(np * 2.4 + 70.0)) * 0.6);
+		float density = pow(smoothstep(0.32, 0.92, n1), 1.5);
+		col += neb * density * 0.6;
 		// bright filaments
 		col += neb * pow(smoothstep(0.6, 0.95, fbm(np * 4.0 + 5.0)), 3.0) * density * 0.9;
 		// dark dust lanes

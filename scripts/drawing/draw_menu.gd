@@ -231,7 +231,7 @@ func draw_menu_orbits(ci: CanvasItem, size: Vector2, u: float, front: bool) -> v
 		if w["name"] == "giant":
 			menu_rings(ci, pp, pr, to_sun, 1.0)
 		if w["name"] == "lava":   # glowing cracks of lava light up its dark side
-			ci.draw_circle(pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12))
+			Prim.disc(ci, pp - to_sun * pr * 0.35, pr * 0.5, Color(1.0, 0.35, 0.1, 0.12))
 		if o["moon"]:
 			var ma := t * 0.8 + i
 			var mp := pp + Vector2(cos(ma) * pr * 2.2, sin(ma) * pr * 0.8)
@@ -249,6 +249,7 @@ func draw_menu_back(ci: CanvasItem) -> void:
 	if state != "menu" or not mn_ready:
 		return
 	var size := ci.get_viewport_rect().size
+	batch_begin(ci)
 	draw_menu_orbits(ci, size, clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6), false)
 
 
@@ -301,8 +302,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	mn_sat.pos = sat_c
 	mn_sat.rot = t * 0.18
 	mn_sat.size = 0.9 * u
-	Art.draw_satellite(ci, mn_sat, (sun - sat_c).normalized(), t)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	paint_satellite(ci, mn_sat, (sun - sat_c).normalized(), 0.0, 1.0)
 	var ping := fposmod(t * 0.5, 1.0)
 	ci.draw_arc(sat_c, (30.0 + ping * 70.0) * u, 0, TAU, 40, Color(1.0, 0.85, 0.3, (1.0 - ping) * 0.35), 1.5 * u, true)
 
@@ -318,14 +318,14 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	for k in 4:
 		var ph := fposmod(t * 0.3 + k / 4.0, 1.0)
 		var sp0 := rv + Vector2.from_angle(2.6 + k * 0.25) * rr2 * 0.8
-		ci.draw_circle(sp0 + Vector2(-ph * 30.0, -ph * 50.0) * u, (4.0 + ph * 14.0) * u, Color(0.2, 0.17, 0.16, (1.0 - ph) * 0.35))
+		Prim.disc(ci, sp0 + Vector2(-ph * 30.0, -ph * 50.0) * u, (4.0 + ph * 14.0) * u, Color(0.2, 0.17, 0.16, (1.0 - ph) * 0.35))
 	for k in 5:   # cracks
 		var a0 := 2.2 + k * 0.5
 		var c0 := rv + Vector2.from_angle(a0) * rr2 * 0.95
 		var c1 := c0 + Vector2.from_angle(a0 + PI + 0.4) * rr2 * 0.35
 		ci.draw_polyline(PackedVector2Array([c0, c1, c1 + Vector2.from_angle(a0 + PI - 0.3) * rr2 * 0.2]), Color(0.15, 0.03, 0.02, 0.8), 2.0 * u)
 	if flash > 0.0:
-		ci.draw_circle(rv, rr2 * (1.0 + 0.3 * flash), Color(1.0, 0.8, 0.5, 0.25 * flash))
+		Prim.disc(ci, rv, rr2 * (1.0 + 0.3 * flash), Color(1.0, 0.8, 0.5, 0.25 * flash))
 
 	# ---- your planet (bottom left) ----
 	var yp := Vector2(size.x * 0.11, h * 0.92) - par * 45.0
@@ -338,7 +338,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	# the same buildings and homes as in the game, standing on the top edge
 	var bsc := BSCALE * u * 0.95
 	var gun_a := -1.02
-	for k in 3:   # homes, on both sides of the bigger buildings
+	for k in (3 if opt_quality > 0 else 0):   # homes, on both sides of the bigger buildings
 		var ha: float = [-2.27, -1.97, -0.1][k]
 		cur_dark = clampf(-Vector2.from_angle(ha).dot(to_sun) * 0.5 + 0.05, 0.0, 0.45)
 		ci.draw_set_transform(yp + Vector2.from_angle(ha) * (yr - 4.0 * u), ha + PI / 2.0, Vector2(bsc, bsc) * 0.85)
@@ -373,7 +373,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 			var tail := muzzle.lerp(rv, maxf(0.0, f - 0.12))
 			ci.draw_line(tail, head, Color(pc, 0.35), 10.0 * u)
 			ci.draw_line(tail, head, Color(1, 1, 1, 0.95), 3.0 * u)
-			ci.draw_circle(muzzle, (8.0 - f * 6.0) * u, Color(1, 1, 0.8, 0.8))
+			Prim.disc(ci, muzzle, (8.0 - f * 6.0) * u, Color(1, 1, 0.8, 0.8))
 	var shot := int(t / 4.0)
 	if cycle > 1.35 and shot != mn_last_shot:
 		mn_last_shot = shot
@@ -404,13 +404,14 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		for j in 8:
 			batch_dot(p - dir * (8.0 + j * 4.0) * u, (3.0 - j * 0.3) * u, Color(0.5, 0.85, 1.0, 0.5 - j * 0.06), 6)
 		var pcol: Color = COLORS[my_pick]
-		Art.draw_ship(ci, Transform2D(dir.angle(), Vector2(0.75, 0.75) * u, 0.0, p), "miner", pcol, t + float(sh["ph"]) * 10.0, 1.0,
-				0 if go else 4, pcol.lerp(Color("aed581"), 0.4), true, 1.0, Color("a1887f"))
+		paint_ship(ci, Transform2D(dir.angle(), Vector2(0.75, 0.75) * u, 0.0, p), "miner", pcol, t + float(sh["ph"]) * 10.0, 1.0, 0 if go else 4, 1.0, Color("a1887f"), 1.0)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- asteroids drifting across the bottom ----
 	for rk in mn_rocks:
 		var depth: float = rk["d"]
+		if opt_quality == 0 and depth < 0.45:   # Low: only the nearer ones
+			continue
 		var x := fposmod(float(rk["x"]) * size.x * 1.2 - t * (6.0 + depth * 22.0) * u - par.x * depth * 60.0, size.x * 1.2) - size.x * 0.1
 		var y := float(rk["y"]) * h - par.y * depth * 40.0
 		var rad: float = float(rk["r"]) * u
@@ -454,18 +455,18 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 ## A small far planet with a lit side and a dark side.
 func draw_menu_ball(ci: CanvasItem, c: Vector2, r: float, col: Color, light: Vector2) -> void:
 	for k in 3:
-		ci.draw_circle(c, r * (1.15 + k * 0.18), Color(col.lightened(0.3), 0.07))
-	ci.draw_circle(c, r, col.darkened(0.25))
-	ci.draw_circle(c + light * r * 0.12, r * 0.88, col.darkened(0.05))
-	ci.draw_circle(c + light * r * 0.25, r * 0.66, col.lightened(0.1))
+		Prim.disc(ci, c, r * (1.15 + k * 0.18), Color(col.lightened(0.3), 0.07))
+	Prim.disc(ci, c, r, col.darkened(0.25))
+	Prim.disc(ci, c + light * r * 0.12, r * 0.88, col.darkened(0.05))
+	Prim.disc(ci, c + light * r * 0.25, r * 0.66, col.lightened(0.1))
 	# cloud bands
 	ci.draw_arc(c, r * 0.55, light.angle() + 1.2, light.angle() + 2.4, 8, Color(1, 1, 1, 0.25), r * 0.14)
 	ci.draw_arc(c, r * 0.3, light.angle() - 2.0, light.angle() - 0.8, 8, Color(1, 1, 1, 0.2), r * 0.1)
-	ci.draw_circle(c + light * r * 0.5, r * 0.2, Color(1, 1, 1, 0.35))
+	Prim.disc(ci, c + light * r * 0.5, r * 0.2, Color(1, 1, 1, 0.35))
 	var shadow := Geometry2D.clip_polygons(menu_circle(c, r, 24), menu_circle(c + light * r * 0.55, r * 1.05, 24))
 	for part in shadow:
 		if part.size() >= 3:
-			ci.draw_colored_polygon(part, Color(0, 0, 0.05, 0.55))
+			Prim.fill(ci, part, Color(0, 0, 0.05, 0.55))
 	ci.draw_arc(c, r * 0.98, light.angle() - 1.1, light.angle() + 1.1, 16, Color(col.lightened(0.6), 0.6), maxf(1.0, r * 0.08), true)
 
 
@@ -493,21 +494,22 @@ func menu_rings(ci: CanvasItem, c: Vector2, r: float, light: Vector2, fade: floa
 			var cc := col
 			if (mid - c).dot(light) < -r * 0.2 and absf((mid - c).cross(light)) < r * 0.95:
 				cc = col.darkened(0.6)   # in the planet's shadow
-			ci.draw_colored_polygon(q, Color(cc, cc.a * fade))
+			batch_quad(q[0], q[1], q[2], q[3], Color(cc, cc.a * fade))
+	batch_flush(ci)
 
 
 ## A small grey moon with craters and a dark side.
 func menu_moon(ci: CanvasItem, c: Vector2, r: float, light: Vector2, fade: float) -> void:
-	ci.draw_circle(c, r, Color(0.45, 0.47, 0.5, fade))
-	ci.draw_circle(c + light * r * 0.15, r * 0.82, Color(0.68, 0.7, 0.74, fade))
+	Prim.disc(ci, c, r, Color(0.45, 0.47, 0.5, fade))
+	Prim.disc(ci, c + light * r * 0.15, r * 0.82, Color(0.68, 0.7, 0.74, fade))
 	for k in 3:
 		var cp := c + Vector2.from_angle(k * 2.1 + 0.5) * r * 0.45
-		ci.draw_circle(cp, r * 0.2, Color(0.4, 0.42, 0.46, fade))
-		ci.draw_circle(cp + light * r * 0.05, r * 0.13, Color(0.55, 0.57, 0.6, fade))
+		Prim.disc(ci, cp, r * 0.2, Color(0.4, 0.42, 0.46, fade))
+		Prim.disc(ci, cp + light * r * 0.05, r * 0.13, Color(0.55, 0.57, 0.6, fade))
 	var shadow := Geometry2D.clip_polygons(menu_circle(c, r, 20), menu_circle(c + light * r * 0.6, r * 1.05, 20))
 	for part in shadow:
 		if part.size() >= 3:
-			ci.draw_colored_polygon(part, Color(0, 0, 0.04, 0.65 * fade))
+			Prim.fill(ci, part, Color(0, 0, 0.04, 0.65 * fade))
 
 
 func menu_circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
@@ -521,9 +523,9 @@ func menu_circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
 ## a night side with city lights, and a glowing atmosphere.
 func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Array, spin: float, light: Vector2, land_col: Color, lights := false) -> void:
 	for k in 6:
-		ci.draw_circle(c, r * (1.02 + k * 0.035), Color(col, 0.07 - k * 0.01))
-	ci.draw_circle(c, r, col.darkened(0.35))
-	ci.draw_circle(c - light * r * 0.04, r * 0.96, col.darkened(0.15))
+		Prim.disc(ci, c, r * (1.02 + k * 0.035), Color(col, 0.07 - k * 0.01))
+	Prim.disc(ci, c, r, col.darkened(0.35))
+	Prim.disc(ci, c - light * r * 0.04, r * 0.96, col.darkened(0.15))
 	var night: Array = []
 	for blob in land:
 		var lon: float = float(blob[0]) + spin
@@ -544,7 +546,7 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 	# polar caps
 	for cap in Geometry2D.intersect_polygons(menu_circle(c, r * 0.97, 32), menu_circle(c - Vector2(0, r * 1.62), r * 0.75, 32)):
 		if cap.size() >= 3:
-			ci.draw_colored_polygon(cap, Color(0.92, 0.96, 1.0, 0.8))
+			Prim.fill(ci, cap, Color(0.92, 0.96, 1.0, 0.8))
 	# clouds go around a bit faster than the ground
 	for cl in mn_clouds:
 		var lon: float = float(cl[0]) + spin * 1.6
@@ -563,7 +565,7 @@ func draw_menu_globe(ci: CanvasItem, c: Vector2, r: float, col: Color, land: Arr
 	var dark := Geometry2D.clip_polygons(menu_circle(c, r, 48), menu_circle(c + light * r * 0.5, r * 1.08, 48))
 	for part in dark:
 		if part.size() >= 3:
-			ci.draw_colored_polygon(part, Color(0.0, 0.01, 0.06, 0.62))
+			Prim.fill(ci, part, Color(0.0, 0.01, 0.06, 0.62))
 	# city lights where land is in the dark
 	if lights:
 		for nl in night:
@@ -589,13 +591,14 @@ func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int)
 	var ty := y + bob
 	# soft pulsing glow behind the letters
 	var pulse := 0.75 + 0.25 * sin(t * 1.5)
-	for k in 8:
+	for k in (8 if opt_quality > 0 else 0):
 		var o := Vector2.from_angle(k * TAU / 8.0 + t * 0.5) * (7.0 + k % 2 * 4.0) * u
 		ctext(ci, Vector2(mx, ty) + o, title, fs, Color(1.0, 0.5, 0.05, 0.06 * pulse))
 	# deep shadow, then a thick dark-bronze outline
 	ctext(ci, Vector2(mx + 5 * u, ty + 7 * u), title, fs, Color(0, 0, 0, 0.75))
-	for k in 12:
-		var o := Vector2.from_angle(k * TAU / 12.0) * 4.0 * u
+	var edges := 12 if opt_quality > 0 else 4
+	for k in edges:
+		var o := Vector2.from_angle(k * TAU / edges) * 4.0 * u
 		ctext(ci, Vector2(mx, ty) + o, title, fs, Color(0.24, 0.08, 0.0))
 	# metal bands: a deep orange base, bright gold, and a pale top shine
 	ctext(ci, Vector2(mx, ty + 3.0 * u), title, fs, Color("e65100"))
@@ -610,7 +613,7 @@ func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int)
 		var len := (6.0 + 8.0 * a) * u
 		ci.draw_line(Vector2(sx - len, sy), Vector2(sx + len, sy), Color(1, 1, 0.9, a), 2.0 * u)
 		ci.draw_line(Vector2(sx, sy - len), Vector2(sx, sy + len), Color(1, 1, 0.9, a), 2.0 * u)
-		ci.draw_circle(Vector2(sx, sy), 3.0 * u * a, Color(1, 1, 1, a))
+		Prim.disc(ci, Vector2(sx, sy), 3.0 * u * a, Color(1, 1, 1, a))
 	# a laser line sweeping under the title, with little planet markers at both ends
 	var ly := ty + fs * 0.32
 	ci.draw_line(Vector2(mx - w * 0.5, ly), Vector2(mx + w * 0.5, ly), Color(1.0, 0.6, 0.2, 0.3), 2.0 * u)
@@ -620,8 +623,8 @@ func draw_menu_title(ci: CanvasItem, size: Vector2, u: float, y: float, fs: int)
 	Art.glow(ci, Vector2(sx2, ly), 4.0 * u, Color(1.0, 0.8, 0.4, 0.9))
 	for side in [-1.0, 1.0]:
 		var ep := Vector2(mx + side * (w * 0.5 + 18 * u), ly)
-		ci.draw_circle(ep, 7.0 * u, Color("ffb300").darkened(0.3))
-		ci.draw_circle(ep + Vector2(-1.5, -1.5) * u, 5.0 * u, Color("ffca28"))
+		Prim.disc(ci, ep, 7.0 * u, Color("ffb300").darkened(0.3))
+		Prim.disc(ci, ep + Vector2(-1.5, -1.5) * u, 5.0 * u, Color("ffca28"))
 		ci.draw_arc(ep, 12.0 * u, t * side, t * side + 4.4, 16, Color(1.0, 0.75, 0.3, 0.7), 1.5 * u, true)
 
 
@@ -636,12 +639,12 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 		var glow := PackedVector2Array()
 		for p in pts:
 			glow.append(rr.get_center() + (p - rr.get_center()) * Vector2(1.03, 1.18))
-		ci.draw_colored_polygon(glow, Color(accent, 0.18 * fade))
-	ci.draw_colored_polygon(pts, Color(accent.darkened(0.72 if not hov else 0.45), 0.92 * fade))
+		Prim.fill(ci, glow, Color(accent, 0.18 * fade))
+	Prim.fill(ci, pts, Color(accent.darkened(0.72 if not hov else 0.45), 0.92 * fade))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
 	ci.draw_polyline(outline, Color(accent, (1.0 if hov else 0.55) * fade), 2.0 * u, true)
-	ci.draw_colored_polygon(PackedVector2Array([pts[0], pts[0] + Vector2(7 * u, 0), pts[3] + Vector2(7 * u, 0), pts[3]]), Color(accent, fade))
+	Prim.fill(ci, PackedVector2Array([pts[0], pts[0] + Vector2(7 * u, 0), pts[3] + Vector2(7 * u, 0), pts[3]]), Color(accent, fade))
 	# little tech notches along the bottom edge
 	for k in 6:
 		var nx := rr.end.x - sk - 20.0 * u - k * 9.0 * u
@@ -655,7 +658,7 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 			var clipped := Geometry2D.intersect_polygons(sheen, pts)
 			for part in clipped:
 				if part.size() >= 3:
-					ci.draw_colored_polygon(part, Color(1, 1, 1, 0.12 * fade))
+					Prim.fill(ci, part, Color(1, 1, 1, 0.12 * fade))
 	var icon_c := rr.position + Vector2(38 * u, rr.size.y * 0.5)
 	menu_icon(ci, id, icon_c, u, Color(accent.lightened(0.35), fade), hov)
 	var tx := 64.0 * u
@@ -665,7 +668,7 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 	if hov:
 		var ax := rr.end.x - 34 * u + sin(t * 6.0) * 3.0 * u
 		var ay := rr.get_center().y
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(ax, ay - 8 * u), Vector2(ax + 10 * u, ay), Vector2(ax, ay + 8 * u)]), Color(accent.lightened(0.3), fade))
+		Prim.fill(ci, PackedVector2Array([Vector2(ax, ay - 8 * u), Vector2(ax + 10 * u, ay), Vector2(ax, ay + 8 * u)]), Color(accent.lightened(0.3), fade))
 	ui_buttons.append({"r": r, "id": id, "arg": null, "on": true})
 
 
@@ -674,30 +677,30 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 	var s := u * (1.1 if hov else 1.0)
 	match id:
 		"m_play", "play":
-			ci.draw_circle(c, 13.0 * s, Color(col, 0.18))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -8) * s, c + Vector2(9, 0) * s, c + Vector2(-5, 8) * s]), col)
+			Prim.disc(ci, c, 13.0 * s, Color(col, 0.18))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-5, -8) * s, c + Vector2(9, 0) * s, c + Vector2(-5, 8) * s]), col)
 		"m_how":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -7) * s, c + Vector2(-1, -9) * s, c + Vector2(-1, 9) * s, c + Vector2(-11, 7) * s]), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(1, -9) * s, c + Vector2(11, -7) * s, c + Vector2(11, 7) * s, c + Vector2(1, 9) * s]), col.darkened(0.2))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-11, -7) * s, c + Vector2(-1, -9) * s, c + Vector2(-1, 9) * s, c + Vector2(-11, 7) * s]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(1, -9) * s, c + Vector2(11, -7) * s, c + Vector2(11, 7) * s, c + Vector2(1, 9) * s]), col.darkened(0.2))
 			for k in 3:
 				ci.draw_line(c + Vector2(-9, -4 + k * 4) * s, c + Vector2(-3, -5 + k * 4) * s, Color(0, 0, 0, 0.4), 1.0 * s)
 				ci.draw_line(c + Vector2(3, -5 + k * 4) * s, c + Vector2(9, -4 + k * 4) * s, Color(0, 0, 0, 0.4), 1.0 * s)
 		"m_settings":
 			gear(ci, c, 11.0 * s, 8, t * (1.5 if hov else 0.3), col)
-			ci.draw_circle(c, 4.0 * s, Color(0, 0, 0, 0.5))
+			Prim.disc(ci, c, 4.0 * s, Color(0, 0, 0, 0.5))
 		"m_records":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -9) * s, c + Vector2(8, -9) * s, c + Vector2(6, -1) * s, c + Vector2(2, 3) * s, c + Vector2(-2, 3) * s, c + Vector2(-6, -1) * s]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-8, -9) * s, c + Vector2(8, -9) * s, c + Vector2(6, -1) * s, c + Vector2(2, 3) * s, c + Vector2(-2, 3) * s, c + Vector2(-6, -1) * s]), col)
 			ci.draw_arc(c + Vector2(-8, -5) * s, 4.0 * s, PI * 0.5, PI * 1.5, 8, col, 2.0 * s)
 			ci.draw_arc(c + Vector2(8, -5) * s, 4.0 * s, -PI * 0.5, PI * 0.5, 8, col, 2.0 * s)
 			ci.draw_rect(Rect2(c + Vector2(-1.5, 3) * s, Vector2(3, 4) * s), col)
 			ci.draw_rect(Rect2(c + Vector2(-6, 7) * s, Vector2(12, 3) * s), col)
-			ci.draw_circle(c + Vector2(-2.5, -6) * s, 1.4 * s, Color(1, 1, 1, 0.7))
+			Prim.disc(ci, c + Vector2(-2.5, -6) * s, 1.4 * s, Color(1, 1, 1, 0.7))
 		"m_account":
-			ci.draw_circle(c + Vector2(0, -4) * s, 6.0 * s, col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 11) * s, c + Vector2(-8, 4) * s, c + Vector2(0, 2) * s, c + Vector2(8, 4) * s, c + Vector2(11, 11) * s]), col)
+			Prim.disc(ci, c + Vector2(0, -4) * s, 6.0 * s, col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-11, 11) * s, c + Vector2(-8, 4) * s, c + Vector2(0, 2) * s, c + Vector2(8, 4) * s, c + Vector2(11, 11) * s]), col)
 		"net_host", "net_start":
 			ci.draw_line(c + Vector2(-7, 11) * s, c + Vector2(-7, -11) * s, col, 2.5 * s)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -11) * s, c + Vector2(10, -6) * s, c + Vector2(-6, -1) * s]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-6, -11) * s, c + Vector2(10, -6) * s, c + Vector2(-6, -1) * s]), col)
 		"m_offline":
 			play_icon(ci, "bot", c, s, col)
 		"net_ready":
@@ -707,7 +710,7 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 			ci.draw_arc(c, 9.0 * s, -PI * 0.3, PI * 1.3, 20, col, 3.0 * s, true)
 			ci.draw_line(c + Vector2(0, -11) * s, c + Vector2(0, -2) * s, col, 3.0 * s)
 		_:
-			ci.draw_circle(c, 6.0 * s, col)
+			Prim.disc(ci, c, 6.0 * s, col)
 
 
 const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play", "66bb6a"],
@@ -750,8 +753,8 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	ci.draw_rect(tip_r, Color(0.02, 0.04, 0.1, 0.75 * ta))
 	ci.draw_rect(tip_r, Color(1.0, 0.8, 0.3, 0.35 * ta), false, 1.0)
 	var bulb := tip_r.position + Vector2(16 * u, 15 * u)
-	ci.draw_circle(bulb, 7.0 * u, Color(1.0, 0.85, 0.3, 0.25 * ta))
-	ci.draw_circle(bulb, 4.5 * u, Color(1.0, 0.9, 0.45, ta))
+	Prim.disc(ci, bulb, 7.0 * u, Color(1.0, 0.85, 0.3, 0.25 * ta))
+	Prim.disc(ci, bulb, 4.5 * u, Color(1.0, 0.9, 0.45, ta))
 	ci.draw_rect(Rect2(bulb + Vector2(-2.5, 4) * u, Vector2(5, 3) * u), Color(0.7, 0.72, 0.75, ta))
 	ctext(ci, Vector2(size.x * 0.5 + 8 * u, size.y - 32 * u), tip, int(15 * u), Color(1.0, 0.93, 0.7, ta))
 	text(ci, Vector2(size.x - 70 * u, size.y - 12 * u), GAME_VERSION, int(12 * u), Color(1, 1, 1, 0.35))
@@ -766,7 +769,7 @@ func menu_brackets(ci: CanvasItem, r: Rect2, u: float, col: Color) -> void:
 		var sy := 1.0 if is_equal_approx(corner.y, r.position.y) else -1.0
 		ci.draw_line(corner, corner + Vector2(c * sx, 0), col, 3.0 * u)
 		ci.draw_line(corner, corner + Vector2(0, c * sy), col, 3.0 * u)
-		ci.draw_circle(corner + Vector2(5 * sx, 5 * sy) * u, 1.8 * u, col)
+		Prim.disc(ci, corner + Vector2(5 * sx, 5 * sy) * u, 1.8 * u, col)
 
 
 ## The dark panel the other pages sit on, with a title and a BACK button.
@@ -822,7 +825,7 @@ func menu_back_button(ci: CanvasItem, r: Rect2, u: float, fade: float) -> void:
 	ci.draw_rect(r, Color(col, 0.8 * fade), false, 1.5 * u)
 	var ax := r.position.x + 20 * u - (sin(t * 6.0) * 3.0 * u if hov else 0.0)
 	var ay := r.get_center().y
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(ax, ay), Vector2(ax + 9 * u, ay - 7 * u), Vector2(ax + 9 * u, ay + 7 * u)]), Color(col, fade))
+	Prim.fill(ci, PackedVector2Array([Vector2(ax, ay), Vector2(ax + 9 * u, ay - 7 * u), Vector2(ax + 9 * u, ay + 7 * u)]), Color(col, fade))
 	ci.draw_rect(Rect2(ax + 8 * u, ay - 2.5 * u, 8 * u, 5 * u), Color(col, fade))
 	text(ci, Vector2(r.position.x + 38 * u, ay + 6 * u), "BACK", int(16 * u), Color(1, 1, 1, fade))
 	text(ci, Vector2(r.end.x - 34 * u, ay + 5 * u), "Esc", int(11 * u), Color(1, 1, 1, 0.45 * fade))
@@ -833,8 +836,8 @@ func menu_back_button(ci: CanvasItem, r: Rect2, u: float, fade: float) -> void:
 func pill(ci: CanvasItem, r: Rect2, col: Color) -> void:
 	var rad := r.size.y * 0.5
 	ci.draw_rect(Rect2(r.position + Vector2(rad, 0), Vector2(r.size.x - rad * 2.0, r.size.y)), col)
-	ci.draw_circle(r.position + Vector2(rad, rad), rad, col)
-	ci.draw_circle(Vector2(r.end.x - rad, r.position.y + rad), rad, col)
+	Prim.disc(ci, r.position + Vector2(rad, rad), rad, col)
+	Prim.disc(ci, Vector2(r.end.x - rad, r.position.y + rad), rad, col)
 
 
 func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
@@ -907,14 +910,14 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	for k in 16:
 		var ra := k * TAU / 16.0 + t * 0.15
 		var rl := (44.0 + 8.0 * sin(t * 1.7 + k * 2.3)) * u
-		ci.draw_colored_polygon(PackedVector2Array([pc + Vector2.from_angle(ra - 0.09) * 26 * u, pc + Vector2.from_angle(ra) * rl, pc + Vector2.from_angle(ra + 0.09) * 26 * u]), Color(1.0, 0.7, 0.25, 0.22 * fade))
+		Prim.fill(ci, PackedVector2Array([pc + Vector2.from_angle(ra - 0.09) * 26 * u, pc + Vector2.from_angle(ra) * rl, pc + Vector2.from_angle(ra + 0.09) * 26 * u]), Color(1.0, 0.7, 0.25, 0.22 * fade))
 	Art.glow(ci, pc, 30 * u, Color(1.0, 0.55, 0.1, 0.5 * fade))
-	ci.draw_circle(pc, 30 * u, Color("f57c00"))
-	ci.draw_circle(pc + Vector2(-2, -2) * u, 26 * u, Color("fb8c00"))
+	Prim.disc(ci, pc, 30 * u, Color("f57c00"))
+	Prim.disc(ci, pc + Vector2(-2, -2) * u, 26 * u, Color("fb8c00"))
 	for k in 10:
 		var cp := pc + Vector2.from_angle(k * 2.4 + t * 0.2) * (6.0 + fposmod(k * 7.3, 17.0)) * u
-		ci.draw_circle(cp, (2.5 + fposmod(k * 3.1, 3.0)) * u, Color(1.0, 0.85, 0.45, 0.35 + 0.2 * sin(t * 2.0 + k)))
-	ci.draw_circle(pc + Vector2(-8, -8) * u, 8 * u, Color(1.0, 0.95, 0.75, 0.35))
+		Prim.disc(ci, cp, (2.5 + fposmod(k * 3.1, 3.0)) * u, Color(1.0, 0.85, 0.45, 0.35 + 0.2 * sin(t * 2.0 + k)))
+	Prim.disc(ci, pc + Vector2(-8, -8) * u, 8 * u, Color(1.0, 0.95, 0.75, 0.35))
 	ctext(ci, pc + Vector2(0, 170 * u), NAMES[my_pick], int(26 * u), Color(COLORS[my_pick], fade))
 	ctext(ci, pc + Vector2(0, 194 * u), "%d orbit lanes" % n_players, int(13 * u), dim)
 	# start
@@ -931,20 +934,20 @@ func play_label(ci: CanvasItem, p: Vector2, label: String, icon: String, u: floa
 func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -> void:
 	match icon:
 		"planet":
-			ci.draw_circle(c, 8 * u, col)
+			Prim.disc(ci, c, 8 * u, col)
 			ci.draw_arc(c, 12 * u, -0.4, PI - 0.4, 12, col, 1.5 * u)
 		"players":
-			ci.draw_circle(c + Vector2(-5, -3) * u, 4 * u, col)
-			ci.draw_circle(c + Vector2(5, -3) * u, 4 * u, col)
+			Prim.disc(ci, c + Vector2(-5, -3) * u, 4 * u, col)
+			Prim.disc(ci, c + Vector2(5, -3) * u, 4 * u, col)
 			ci.draw_rect(Rect2(c + Vector2(-10, 2) * u, Vector2(9, 7) * u), col)
 			ci.draw_rect(Rect2(c + Vector2(1, 2) * u, Vector2(9, 7) * u), col)
 		"bot":
 			var dc: Color = [Color("66bb6a"), Color("ffb300"), Color("ef5350")][difficulty]
 			ci.draw_rect(Rect2(c - Vector2(9, 7) * u, Vector2(18, 14) * u), dc)
 			ci.draw_line(c + Vector2(0, -7) * u, c + Vector2(0, -12) * u, dc, 1.5 * u)
-			ci.draw_circle(c + Vector2(0, -12) * u, 2 * u, dc)
-			ci.draw_circle(c + Vector2(-4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
-			ci.draw_circle(c + Vector2(4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
+			Prim.disc(ci, c + Vector2(0, -12) * u, 2 * u, dc)
+			Prim.disc(ci, c + Vector2(-4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
+			Prim.disc(ci, c + Vector2(4, -1) * u, 2 * u, Color(0, 0, 0, 0.8))
 			if difficulty == 2:
 				ci.draw_line(c + Vector2(-7, -5) * u, c + Vector2(-2, -3) * u, Color(0, 0, 0, 0.8), 1.5 * u)
 				ci.draw_line(c + Vector2(7, -5) * u, c + Vector2(2, -3) * u, Color(0, 0, 0, 0.8), 1.5 * u)
@@ -953,7 +956,7 @@ func play_icon(ci: CanvasItem, icon: String, c: Vector2, u: float, col: Color) -
 			for k in 3:
 				ci.draw_arc(c + Vector2(-10, 8) * u, (6 + k * 5) * u, -PI * 0.5, 0, 8, col, 1.5 * u)
 		"rock":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 3) * u, c + Vector2(-4, -6) * u, c + Vector2(5, -7) * u, c + Vector2(9, 1) * u, c + Vector2(3, 8) * u, c + Vector2(-5, 7) * u]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(-8, 3) * u, c + Vector2(-4, -6) * u, c + Vector2(5, -7) * u, c + Vector2(9, 1) * u, c + Vector2(3, 8) * u, c + Vector2(-5, 7) * u]), col)
 		_:
 			record_icon(ci, icon, c, u, col)
 
@@ -1031,7 +1034,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 	button(ci, Rect2(r.end.x - 250 * u, r.end.y - 62 * u, 100 * u, 38 * u), "< Prev", "m_howprev", null, how_page > 0, Color("5c6bc0"), int(15 * u))
 	button(ci, Rect2(r.end.x - 140 * u, r.end.y - 62 * u, 110 * u, 38 * u), "Let's play!" if last and not tut_done else "Next >", "m_hownext", null, not last or not tut_done, Color("43a047") if last and not tut_done else Color("5c6bc0"), int(15 * u))
 	for i in tabs.size():
-		ci.draw_circle(Vector2(r.position.x + r.size.x * 0.5 + (i - (tabs.size() - 1) * 0.5) * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
+		Prim.disc(ci, Vector2(r.position.x + r.size.x * 0.5 + (i - (tabs.size() - 1) * 0.5) * 20 * u, r.end.y - 43 * u), 5 * u, Color(1, 1, 1, (0.9 if i == how_page else 0.25) * fade))
 
 
 ## Each how-to-play page has a short looping clip made from the real game art: a cursor shows
@@ -1097,7 +1100,7 @@ func how_building(ci: CanvasItem, kind: String, p: Vector2, ang: float, sc: floa
 
 ## A round picture of a worker, like in the shop.
 func how_portrait(ci: CanvasItem, role: String, c: Vector2, sc: float) -> void:
-	ci.draw_circle(c, 23 * sc, Color(0.05, 0.07, 0.13, 0.95))
+	Prim.disc(ci, c, 23 * sc, Color(0.05, 0.07, 0.13, 0.95))
 	ci.draw_arc(c, 23 * sc, 0, TAU, 32, ROLE_SUIT[role], 2.0 * sc, true)
 	Art.draw_alien(ci, Transform2D(0.0, Vector2(2.3, 2.3) * sc, 0.0, c + Vector2(0, 17) * sc), role, COLORS[my_pick].lerp(Color("aed581"), 0.4),
 		t * 1.3, false, fposmod(t + c.x * 0.01, 3.2) < 0.12, 0.0, false, 1.0)
@@ -1134,7 +1137,7 @@ func how_sparks(ci: CanvasItem, p: Vector2, age: float, s: float, col := Color(1
 		var d := Vector2.from_angle(k * 2.4 + p.x)
 		var a0 := p + d * (4.0 + f * 26.0 * (0.6 + 0.4 * fposmod(k * 0.37, 1.0))) * s
 		ci.draw_line(a0, a0 - d * 7.0 * s * (1.0 - f), Color(col, 1.0 - f), 2.0 * s)
-	ci.draw_circle(p, (10.0 - 8.0 * f) * s, Color(1, 1, 0.9, 0.7 * (1.0 - f)))
+	Prim.disc(ci, p, (10.0 - 8.0 * f) * s, Color(1, 1, 0.9, 0.7 * (1.0 - f)))
 
 
 ## The planet surface across the bottom of the clip (a big curved horizon), kept inside the frame.
@@ -1143,7 +1146,7 @@ func how_ground(ci: CanvasItem, a: Rect2, c: Vector2, r: float, col: Color) -> v
 	var bands := [[1.0, col.darkened(0.15)], [0.985, col], [0.95, col.darkened(0.1)], [0.9, col.darkened(0.22)]]
 	for bd in bands:
 		for part in Geometry2D.intersect_polygons(menu_circle(c, r * float(bd[0]), 96), box):
-			ci.draw_colored_polygon(part, bd[1])
+			Prim.fill(ci, part, bd[1])
 	# glow of air along the horizon and pebbles on the ground
 	var half := asin(clampf((a.size.x * 0.5 - 4.0) / (r * 1.03), 0.0, 1.0))
 	var mid := (Vector2(a.get_center().x, a.position.y) - c).angle()
@@ -1153,7 +1156,7 @@ func how_ground(ci: CanvasItem, a: Rect2, c: Vector2, r: float, col: Color) -> v
 		var ang := -PI * 0.5 + (k - 7) * 0.075 + 0.02 * sin(k * 3.0)
 		var pp := c + Vector2.from_angle(ang) * r * (0.955 - 0.03 * fposmod(k * 0.61, 1.0))
 		if a.has_point(pp):
-			ci.draw_circle(pp, (2.0 + fposmod(k * 0.43, 1.0) * 3.0) * a.size.x / 330.0, col.darkened(0.35))
+			Prim.disc(ci, pp, (2.0 + fposmod(k * 0.43, 1.0) * 3.0) * a.size.x / 330.0, col.darkened(0.35))
 
 
 ## Video frame: a caption bar along the bottom, a play bar with a clock, and a "TUTORIAL" tag.
@@ -1165,15 +1168,15 @@ func how_frame(ci: CanvasItem, a: Rect2, s: float, vt: float, cap: String, step:
 	text(ci, cb.position + Vector2(12, 32) * s, cap, int(13 * s), Color(1, 1, 1, 0.95))
 	var pb := Rect2(a.position.x, a.end.y - 14 * s, a.size.x, 14 * s)
 	ci.draw_rect(pb, Color(0.02, 0.03, 0.06))
-	ci.draw_colored_polygon(PackedVector2Array([pb.position + Vector2(7, 3) * s, pb.position + Vector2(14, 7) * s, pb.position + Vector2(7, 11) * s]), Color(1, 1, 1, 0.85))
+	Prim.fill(ci, PackedVector2Array([pb.position + Vector2(7, 3) * s, pb.position + Vector2(14, 7) * s, pb.position + Vector2(7, 11) * s]), Color(1, 1, 1, 0.85))
 	var bar := Rect2(pb.position.x + 22 * s, pb.position.y + 5.5 * s, pb.size.x - 92 * s, 3 * s)
 	ci.draw_rect(bar, Color(1, 1, 1, 0.2))
 	ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * vt / HOW_LEN, bar.size.y)), Color("ef5350"))
-	ci.draw_circle(bar.position + Vector2(bar.size.x * vt / HOW_LEN, bar.size.y * 0.5), 4.5 * s, Color.WHITE)
+	Prim.disc(ci, bar.position + Vector2(bar.size.x * vt / HOW_LEN, bar.size.y * 0.5), 4.5 * s, Color.WHITE)
 	text(ci, Vector2(bar.end.x + 8 * s, pb.position.y + 11 * s), "0:%02d / 0:%02d" % [int(vt), int(HOW_LEN)], int(10 * s), Color(1, 1, 1, 0.7))
 	var tg := Rect2(a.end.x - 84 * s, a.position.y + 8 * s, 76 * s, 18 * s)
 	ci.draw_rect(tg, Color(0, 0, 0, 0.55))
-	ci.draw_circle(tg.position + Vector2(9, 9) * s, 3.5 * s, Color(1.0, 0.25, 0.2, 0.5 + 0.5 * sin(t * 4.0)))
+	Prim.disc(ci, tg.position + Vector2(9, 9) * s, 3.5 * s, Color(1.0, 0.25, 0.2, 0.5 + 0.5 * sin(t * 4.0)))
 	text(ci, tg.position + Vector2(17, 13) * s, "TUTORIAL", int(10 * s), Color(1, 1, 1, 0.85))
 
 
@@ -1248,7 +1251,7 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		var ck := how_rock("chunk", "iron", 12, 5)
 		how_draw_rock(ci, ck, q, 12 * s, t * 4.0, 0.0)
 		for k in 5:
-			ci.draw_circle(q - (mill_p - rp).normalized() * (k + 1) * 6 * s, (4.0 - k * 0.6) * s, Color(1.0, 0.8, 0.5, 0.3 - k * 0.05))
+			Prim.disc(ci, q - (mill_p - rp).normalized() * (k + 1) * 6 * s, (4.0 - k * 0.6) * s, Color(1.0, 0.8, 0.5, 0.3 - k * 0.05))
 	# ore waiting by the mill
 	if vt > 4.4 and vt < 7.4:
 		var left := 1.0 - hw(vt, 5.0, 7.4)
@@ -1346,7 +1349,7 @@ func how_clip_workers(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2)
 	if vt > 7.6:
 		for k in 6:   # water drops
 			var ph := fposmod(t * 1.5 + k / 6.0, 1.0)
-			ci.draw_circle(fp + Vector2(-20 + ph * 10, -26 + ph * 22).rotated(float(f[1])) * s, 1.8 * s, Color(0.5, 0.8, 1.0, 1.0 - ph))
+			Prim.disc(ci, fp + Vector2(-20 + ph * 10, -26 + ph * 22).rotated(float(f[1])) * s, 1.8 * s, Color(0.5, 0.8, 1.0, 1.0 - ph))
 	# a ring around whoever the caption is about
 	var b := how_beat(vt, beats)
 	var focus: Vector2 = [hp + Vector2(20, -20) * s, rp, mp + Vector2(-20, -24) * s, fp + Vector2(-20, -24) * s][b]
@@ -1407,15 +1410,15 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 			var q := muzzle.lerp(ep - aim * er * 0.9, f)
 			ci.draw_line(q - aim * 16 * s, q, Color(1.0, 0.5, 0.3, 0.5), 6 * s)
 			ci.draw_line(q - aim * 12 * s, q, Color(1, 0.95, 0.8), 2.5 * s)
-			ci.draw_circle(q, 4 * s, Color(1, 1, 0.9))
+			Prim.disc(ci, q, 4 * s, Color(1, 1, 0.9))
 		if f >= 1.0:
 			hits += 1
 			how_sparks(ci, ep - aim * er * 0.9, vt - float(shots[i]) - 0.5, s * 1.4, Color(1.0, 0.6, 0.3))
 	for k in hits:
 		var ang := (-aim).angle() + (k - 1) * 0.45
 		var dp := ep + Vector2.from_angle(ang) * er * 0.82
-		ci.draw_circle(dp, 7 * s, Color(0.15, 0.05, 0.03, 0.85))
-		ci.draw_circle(dp + Vector2(1.5, 1.5) * s, 4 * s, Color(0.35, 0.12, 0.06))
+		Prim.disc(ci, dp, 7 * s, Color(0.15, 0.05, 0.03, 0.85))
+		Prim.disc(ci, dp + Vector2(1.5, 1.5) * s, 4 * s, Color(0.35, 0.12, 0.06))
 		ci.draw_polyline(PackedVector2Array([dp, dp + Vector2.from_angle(ang + PI + 0.5) * 14 * s, dp + Vector2.from_angle(ang + PI + 0.1) * 26 * s]), Color(0.1, 0.02, 0.0, 0.9), 2.0 * s)
 		ci.draw_polyline(PackedVector2Array([dp, dp + Vector2.from_angle(ang + PI - 0.6) * 12 * s]), Color(1.0, 0.5, 0.2, 0.6 + 0.4 * sin(t * 6.0 + k)), 1.5 * s)
 	# enemy health bar over it
@@ -1439,7 +1442,7 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	var shield_on := vt > 5.6 and vt < 7.6
 	if shield_on:
 		var sa := 0.35 + 0.15 * sin(t * 5.0)
-		ci.draw_circle(yp, yr * 1.28, Color(0.3, 0.8, 1.0, 0.08))
+		Prim.disc(ci, yp, yr * 1.28, Color(0.3, 0.8, 1.0, 0.08))
 		ci.draw_arc(yp, yr * 1.28, 0, TAU, 60, Color(0.5, 0.9, 1.0, sa + 0.4), 2.0 * s, true)
 		for k in 10:   # hex shimmer
 			var hp2 := yp + Vector2.from_angle(k * TAU / 10.0 + t * 0.3) * yr * 1.15
@@ -1448,7 +1451,7 @@ func how_clip_fight(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 		var q2 := ep.lerp(yp + (ep - yp).normalized() * yr * 1.28, back)
 
 		ci.draw_line(q2 + (ep - yp).normalized() * 14 * s, q2, Color(1.0, 0.3, 0.3, 0.6), 5 * s)
-		ci.draw_circle(q2, 4 * s, Color(1, 0.8, 0.8))
+		Prim.disc(ci, q2, 4 * s, Color(1, 0.8, 0.8))
 	how_sparks(ci, yp + (ep - yp).normalized() * yr * 1.28, vt - 6.4, s * 1.3, Color(0.5, 0.9, 1.0))
 	# your health bar; it refills while you repair
 	var yhp := 0.62 + 0.38 * hw(vt, 8.0, 9.6)
@@ -1509,7 +1512,7 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 		var ship_p := home.lerp(at, go).lerp(home, back)
 		var ang := (at - home).angle() + (PI if back > 0.0 else 0.0)
 		if go >= 1.0 and back <= 0.0:
-			ci.draw_colored_polygon(PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(t * 6.0)))
+			Prim.fill(ci, PackedVector2Array([ship_p, sp + Vector2(-18, -14) * s, sp + Vector2(16, 18) * s]), Color(0.5, 0.9, 1.0, 0.16 + 0.06 * sin(t * 6.0)))
 			var br := Rect2(sp + Vector2(-34, -52) * s, Vector2(68, 7) * s)
 			ci.draw_rect(br, Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(br.position, Vector2(br.size.x * hw(vt, 5.5, 7.6), br.size.y)), Color("ef5350"))
@@ -1547,7 +1550,7 @@ func how_clip_satellite(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector
 
 func draw_menu_cursor(ci: CanvasItem, p: Vector2, s: float, clicking: bool) -> void:
 	var pts := PackedVector2Array([p, p + Vector2(0, 22) * s, p + Vector2(6, 17) * s, p + Vector2(11, 26) * s, p + Vector2(15, 24) * s, p + Vector2(10, 15) * s, p + Vector2(17, 15) * s])
-	ci.draw_colored_polygon(pts, Color.WHITE)
+	Prim.fill(ci, pts, Color.WHITE)
 	var o := pts.duplicate()
 	o.append(p)
 	ci.draw_polyline(o, Color.BLACK, 1.5)
@@ -1588,14 +1591,14 @@ func menu_opt_icon(ci: CanvasItem, key: String, c: Vector2, u: float, col: Color
 				ci.draw_line(c + Vector2(0, 6) * u + Vector2.from_angle(a) * 12 * u, c + Vector2(0, 6) * u + Vector2.from_angle(a) * 16 * u, col, 1.5 * u)
 			var na := PI + PI * (0.75 + 0.15 * sin(t * 2.0) if on else 0.25)
 			ci.draw_line(c + Vector2(0, 6) * u, c + Vector2(0, 6) * u + Vector2.from_angle(na) * 13 * u, Color(1.0, 0.4, 0.3, col.a), 2.5 * u)
-			ci.draw_circle(c + Vector2(0, 6) * u, 3 * u, col)
+			Prim.disc(ci, c + Vector2(0, 6) * u, 3 * u, col)
 		"o_shake":  # a camera that wobbles
 			var wob := Vector2(sin(t * 30.0), cos(t * 27.0)) * 2.0 * u if on else Vector2.ZERO
 			var cc := c + wob
 			ci.draw_rect(Rect2(cc - Vector2(15, 9) * u, Vector2(30, 20) * u), col)
 			ci.draw_rect(Rect2(cc + Vector2(-8, -13) * u, Vector2(10, 5) * u), col)
-			ci.draw_circle(cc + Vector2(0, 1) * u, 7 * u, Color(0.05, 0.05, 0.1, col.a))
-			ci.draw_circle(cc + Vector2(0, 1) * u, 4 * u, Color(0.4, 0.7, 1.0, col.a))
+			Prim.disc(ci, cc + Vector2(0, 1) * u, 7 * u, Color(0.05, 0.05, 0.1, col.a))
+			Prim.disc(ci, cc + Vector2(0, 1) * u, 4 * u, Color(0.4, 0.7, 1.0, col.a))
 			if on:
 				for sx in [-1.0, 1.0]:
 					ci.draw_arc(c, 21 * u, PI * 0.5 - 0.5 + (PI * 0.5 + 0.5) * (1.0 - sx) * 0.0 + (0.0 if sx > 0 else PI), PI * 0.5 + 0.5 + (0.0 if sx > 0 else PI), 8, col, 1.5 * u)
@@ -1606,7 +1609,7 @@ func draw_settings_preview(ci: CanvasItem, pv: Rect2, u: float, fade: float) -> 
 	var bezel := 4.0 * u if opt_fullscreen else 12.0 * u
 	ci.draw_rect(pv.grow(bezel), Color(0.16, 0.18, 0.23, fade))
 	ci.draw_rect(pv.grow(bezel), Color(0.5, 0.6, 0.75, 0.4 * fade), false, 1.5 * u)
-	ci.draw_circle(Vector2(pv.get_center().x, pv.end.y + bezel * 0.5), 1.8 * u, Color(0.3, 1.0, 0.4, fade))
+	Prim.disc(ci, Vector2(pv.get_center().x, pv.end.y + bezel * 0.5), 1.8 * u, Color(0.3, 1.0, 0.4, fade))
 	ci.draw_rect(pv, Color(0.01, 0.015, 0.04, fade))
 	# every few seconds a laser hits a planet; with screen shake on, the picture jumps
 	var cyc := fmod(t, 3.0)
@@ -1624,7 +1627,7 @@ func draw_settings_preview(ci: CanvasItem, pv: Rect2, u: float, fade: float) -> 
 	draw_menu_ball(ci, p1, 30 * u, COLORS[my_pick], Vector2(0.7, -0.7))
 	draw_menu_ball(ci, p2, 22 * u, Color("ef5350"), Vector2(-0.7, 0.7))
 	var ma := t * 1.2
-	ci.draw_circle(p1 + Vector2(cos(ma) * 46, sin(ma) * 18) * u, 5 * u, Color(0.75, 0.78, 0.82, fade))
+	Prim.disc(ci, p1 + Vector2(cos(ma) * 46, sin(ma) * 18) * u, 5 * u, Color(0.75, 0.78, 0.82, fade))
 	if cyc < 1.0:
 		var a0 := p1 + (p2 - p1).normalized() * 32 * u
 		var b0 := p2 - (p2 - p1).normalized() * 22 * u
@@ -1640,7 +1643,7 @@ func draw_settings_preview(ci: CanvasItem, pv: Rect2, u: float, fade: float) -> 
 		ci.draw_rect(Rect2(pv.end.x - 62 * u, pv.position.y + 6 * u, 56 * u, 20 * u), Color(0, 0, 0, 0.6 * fade))
 		text(ci, Vector2(pv.end.x - 58 * u, pv.position.y + 21 * u), "%d FPS" % Engine.get_frames_per_second(), int(12 * u), Color(0.6, 1.0, 0.6, fade))
 	# glass reflection
-	ci.draw_colored_polygon(PackedVector2Array([pv.position, pv.position + Vector2(pv.size.x * 0.35, 0), pv.position + Vector2(pv.size.x * 0.15, pv.size.y), pv.position + Vector2(0, pv.size.y)]), Color(1, 1, 1, 0.03 * fade))
+	Prim.fill(ci, PackedVector2Array([pv.position, pv.position + Vector2(pv.size.x * 0.35, 0), pv.position + Vector2(pv.size.x * 0.15, pv.size.y), pv.position + Vector2(0, pv.size.y)]), Color(1, 1, 1, 0.03 * fade))
 
 
 func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
@@ -1724,13 +1727,13 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		pill(ci, Rect2(bx, ty + 4 * u, bwid, 18 * u), Color(rcol, 0.85 * fade))
 		text(ci, Vector2(bx + 9 * u, ty + 17 * u), res, int(11 * u), Color(0, 0, 0, 0.85 * fade))
 		var pcol: Color = COLORS[NAMES.find(str(m["name"]))] if NAMES.has(str(m["name"])) else Color.WHITE
-		ci.draw_circle(Vector2(tx + 20 * u + tw * 0.29, ty + 13 * u), 6 * u, Color(pcol, fade))
+		Prim.disc(ci, Vector2(tx + 20 * u + tw * 0.29, ty + 13 * u), 6 * u, Color(pcol, fade))
 		text(ci, Vector2(tx + 32 * u + tw * 0.29, ty + 18 * u), str(m["name"]), int(13 * u), Color(pcol.lightened(0.3), fade))
 		text(ci, Vector2(tx + 12 * u + tw * 0.45, ty + 18 * u), str(int(m["players"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
 		text(ci, Vector2(tx + 12 * u + tw * 0.56, ty + 18 * u), DIFFS[int(m["diff"])], int(13 * u), Color(1, 1, 1, 0.85 * fade))
 		var kills := int(m["kills"])
 		for k in mini(kills, 6):
-			ci.draw_circle(Vector2(tx + 18 * u + tw * 0.69 + k * 11 * u, ty + 13 * u), 4 * u, Color(1.0, 0.5, 0.4, fade))
+			Prim.disc(ci, Vector2(tx + 18 * u + tw * 0.69 + k * 11 * u, ty + 13 * u), 4 * u, Color(1.0, 0.5, 0.4, fade))
 		if kills == 0:
 			text(ci, Vector2(tx + 12 * u + tw * 0.69, ty + 18 * u), "-", int(13 * u), Color(1, 1, 1, 0.5 * fade))
 		text(ci, Vector2(tx + 12 * u + tw * 0.8, ty + 18 * u), "%d min" % int(float(m["min"])), int(13 * u), Color(1, 1, 1, 0.85 * fade))
@@ -1745,20 +1748,20 @@ func record_icon(ci: CanvasItem, kind: String, c: Vector2, u: float, col: Color)
 			pill(ci, Rect2(c - Vector2(14, 7) * u, Vector2(28, 14) * u), col)
 			ci.draw_rect(Rect2(c + Vector2(-9, -1) * u, Vector2(6, 2) * u), Color(0, 0, 0, 0.6))
 			ci.draw_rect(Rect2(c + Vector2(-7, -3) * u, Vector2(2, 6) * u), Color(0, 0, 0, 0.6))
-			ci.draw_circle(c + Vector2(6, -1) * u, 1.6 * u, Color(0, 0, 0, 0.6))
-			ci.draw_circle(c + Vector2(9, 1.5) * u, 1.6 * u, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, c + Vector2(6, -1) * u, 1.6 * u, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, c + Vector2(9, 1.5) * u, 1.6 * u, Color(0, 0, 0, 0.6))
 		"wins":
 			menu_icon(ci, "m_records", c, u, col, false)
 		"kills":     # a planet breaking apart
-			ci.draw_circle(c + Vector2(-3, 0) * u, 8 * u, col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(4, -6) * u, c + Vector2(11, -3) * u, c + Vector2(8, 3) * u]), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(6, 5) * u, c + Vector2(12, 7) * u, c + Vector2(8, 11) * u]), col)
+			Prim.disc(ci, c + Vector2(-3, 0) * u, 8 * u, col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(4, -6) * u, c + Vector2(11, -3) * u, c + Vector2(8, 3) * u]), col)
+			Prim.fill(ci, PackedVector2Array([c + Vector2(6, 5) * u, c + Vector2(12, 7) * u, c + Vector2(8, 11) * u]), col)
 			ci.draw_line(c + Vector2(-3, -8) * u, c + Vector2(0, 2) * u, Color(0, 0, 0, 0.6), 1.5 * u)
 		"best":      # a star
 			var pts := PackedVector2Array()
 			for i in 10:
 				pts.append(c + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * (11.0 if i % 2 == 0 else 5.0) * u)
-			ci.draw_colored_polygon(pts, col)
+			Prim.fill(ci, pts, col)
 		"sats":
 			ci.draw_rect(Rect2(c - Vector2(4, 4) * u, Vector2(8, 8) * u), col)
 			ci.draw_rect(Rect2(c + Vector2(-15, -3) * u, Vector2(9, 6) * u), Color(col, col.a * 0.7))

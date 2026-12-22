@@ -3,6 +3,8 @@ extends RefCounted
 ## Everything is drawn with code (no image files), so it stays sharp at any zoom.
 ## Each function draws into a CanvasItem `ci` using a Transform2D `xf` that places, rotates and scales it.
 
+const Prim := preload("res://scripts/drawing/prim.gd")
+
 const METAL := Color(0.56, 0.59, 0.64)
 const METAL_DARK := Color(0.30, 0.32, 0.36)
 const METAL_LIGHT := Color(0.78, 0.81, 0.85)
@@ -56,13 +58,13 @@ static func blink(t: float, rate: float, phase: float) -> float:
 static func glow(ci: CanvasItem, p: Vector2, r: float, col: Color, strength: float = 1.0) -> void:
 	for k in 4:
 		var f := 1.0 + k * 0.7
-		ci.draw_circle(p, r * f, with_a(col, col.a * 0.28 * strength / f))
-	ci.draw_circle(p, r * 0.6, with_a(col.lerp(Color.WHITE, 0.5), col.a * strength))
+		Prim.disc(ci, p, r * f, with_a(col, col.a * 0.28 * strength / f))
+	Prim.disc(ci, p, r * 0.6, with_a(col.lerp(Color.WHITE, 0.5), col.a * strength))
 
 
 static func rivets(ci: CanvasItem, pts: Array, col: Color, r: float = 0.6) -> void:
 	for p in pts:
-		ci.draw_circle(p, r, col)
+		Prim.disc(ci, p, r, col)
 
 
 static func hazard_strip(ci: CanvasItem, a: Vector2, b: Vector2, w: float, shade: float, seg: float = 3.0) -> void:
@@ -82,9 +84,9 @@ static func limb(ci: CanvasItem, a: Vector2, b: Vector2, w0: float, w1: float, c
 	if d.length() < 0.001:
 		return
 	var n := d.normalized().orthogonal()
-	ci.draw_colored_polygon(PackedVector2Array([a + n * w0, b + n * w1, b - n * w1, a - n * w0]), col)
-	ci.draw_circle(a, w0, col)
-	ci.draw_circle(b, w1, col)
+	Prim.fill(ci, PackedVector2Array([a + n * w0, b + n * w1, b - n * w1, a - n * w0]), col)
+	Prim.disc(ci, a, w0, col)
+	Prim.disc(ci, b, w1, col)
 
 
 static func blob(c: Vector2, rx: float, ry_top: float, ry_bot: float, n: int = 20) -> PackedVector2Array:
@@ -101,9 +103,9 @@ static func shaded_blob(ci: CanvasItem, c: Vector2, rx: float, ry_top: float, ry
 	var mid := sh(col, shade)
 	var light := sh(col.lightened(0.3), shade)
 	var base := blob(c, rx, ry_top, ry_bot)
-	ci.draw_colored_polygon(base, dark)
-	ci.draw_colored_polygon(blob(c + Vector2(-rx * 0.08, -ry_top * 0.08), rx * 0.88, ry_top * 0.88, ry_bot * 0.84), mid)
-	ci.draw_colored_polygon(blob(c + Vector2(-rx * 0.3, -ry_top * 0.32), rx * 0.42, ry_top * 0.38, ry_bot * 0.3, 14), with_a(light, 0.7))
+	Prim.fill(ci, base, dark)
+	Prim.fill(ci, blob(c + Vector2(-rx * 0.08, -ry_top * 0.08), rx * 0.88, ry_top * 0.88, ry_bot * 0.84), mid)
+	Prim.fill(ci, blob(c + Vector2(-rx * 0.3, -ry_top * 0.32), rx * 0.42, ry_top * 0.38, ry_bot * 0.3, 14), with_a(light, 0.7))
 	if outline:
 		poly_outline(ci, base, sh(col.darkened(0.7), shade), 0.35)
 
@@ -128,15 +130,15 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 			"engineer": Color(0.3, 0.32, 0.36), "explorer": Color(0.35, 0.27, 0.18)}.get(role, Color(0.2, 0.2, 0.2))
 
 	# ground shadow
-	ci.draw_colored_polygon(ellipse(Vector2(0.4, 0.25), 5.0, 1.3, 14), Color(0, 0, 0, 0.35))
+	Prim.fill(ci, ellipse(Vector2(0.4, 0.25), 5.0, 1.3, 14), Color(0, 0, 0, 0.35))
 	# backpack (behind everything)
 	if role == "explorer" or role == "pilot":
 		var bp := Rect2(-3.6, by - 2.8, 7.2, 5.6)
 		ci.draw_rect(bp, sh(Color(0.36, 0.33, 0.3) if role == "explorer" else Color(0.3, 0.34, 0.4), shade))
 		ci.draw_rect(Rect2(bp.position, Vector2(bp.size.x, 1.2)), sh(Color(0.5, 0.48, 0.45), shade))
 		if role == "pilot":
-			ci.draw_circle(Vector2(-2.4, by + 2.6), 0.9, sh(Color(0.75, 0.78, 0.82), shade))
-			ci.draw_circle(Vector2(2.4, by + 2.6), 0.9, sh(Color(0.75, 0.78, 0.82), shade))
+			Prim.disc(ci, Vector2(-2.4, by + 2.6), 0.9, sh(Color(0.75, 0.78, 0.82), shade))
+			Prim.disc(ci, Vector2(2.4, by + 2.6), 0.9, sh(Color(0.75, 0.78, 0.82), shade))
 
 	# legs with knees, and boots
 	for side in [-1.0, 1.0]:
@@ -148,17 +150,17 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 		limb(ci, knee, foot, 0.8, 0.7, skin_d)
 		var bt := sh(boot, shade)
 		var bpts := PackedVector2Array([foot + Vector2(-1.3, -1.3), foot + Vector2(1.1, -1.3), foot + Vector2(2.2 * signf(side + 0.01) * 0.0 + 1.9, 0.2), foot + Vector2(1.8, 0.9), foot + Vector2(-1.4, 0.9), foot + Vector2(-1.6, -0.2)])
-		ci.draw_colored_polygon(bpts, bt)
+		Prim.fill(ci, bpts, bt)
 		ci.draw_line(foot + Vector2(-1.4, 0.75), foot + Vector2(1.8, 0.75), sh(boot.darkened(0.5), shade), 0.35)
 		ci.draw_line(foot + Vector2(-0.9, -1.0), foot + Vector2(0.6, -1.0), sh(boot.lightened(0.3), shade), 0.3)
 		if role == "operator":
-			ci.draw_circle(foot + Vector2(1.3, 0.0), 0.6, sh(Color(1.0, 0.8, 0.1), shade))
+			Prim.disc(ci, foot + Vector2(1.3, 0.0), 0.6, sh(Color(1.0, 0.8, 0.1), shade))
 
 	# body: shaded pear shape
 	shaded_blob(ci, Vector2(0, by), 3.3, 3.2, 3.7, skin, shade)
-	ci.draw_colored_polygon(blob(Vector2(0.3, by + 0.9), 1.9, 1.8, 2.1, 14), with_a(skin_l, 0.45))
+	Prim.fill(ci, blob(Vector2(0.3, by + 0.9), 1.9, 1.8, 2.1, 14), with_a(skin_l, 0.45))
 	for k in 3:
-		ci.draw_circle(Vector2(-1.9 + k * 1.6, by - 1.6 + (k % 2) * 0.6), 0.32, with_a(skin_d, 0.6))
+		Prim.disc(ci, Vector2(-1.9 + k * 1.6, by - 1.6 + (k % 2) * 0.6), 0.32, with_a(skin_d, 0.6))
 
 	# clothes
 	var cl := sh(cloth, shade)
@@ -167,17 +169,17 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 	match role:
 		"pilot":   # flight suit with zipper, patch and belt
 			var suit := blob(Vector2(0, by + 0.3), 3.15, 2.9, 3.4)
-			ci.draw_colored_polygon(suit, cl)
-			ci.draw_colored_polygon(blob(Vector2(1.2, by + 0.8), 1.6, 2.2, 2.6, 12), cl_d)
+			Prim.fill(ci, suit, cl)
+			Prim.fill(ci, blob(Vector2(1.2, by + 0.8), 1.6, 2.2, 2.6, 12), cl_d)
 			ci.draw_line(Vector2(0, by - 2.4), Vector2(0, by + 3.2), sh(Color(0.8, 0.82, 0.86), shade), 0.3)
 			ci.draw_rect(Rect2(-3.0, by + 1.3, 6.0, 0.8), sh(Color(0.25, 0.2, 0.15), shade))
 			ci.draw_rect(Rect2(-0.5, by + 1.25, 1.0, 0.9), sh(Color(0.85, 0.75, 0.35), shade))
-			ci.draw_circle(Vector2(-1.6, by - 0.8), 0.75, sh(Color(1.0, 0.8, 0.25), shade))
-			ci.draw_circle(Vector2(-1.6, by - 0.8), 0.4, sh(Color(0.85, 0.25, 0.2), shade))
+			Prim.disc(ci, Vector2(-1.6, by - 0.8), 0.75, sh(Color(1.0, 0.8, 0.25), shade))
+			Prim.disc(ci, Vector2(-1.6, by - 0.8), 0.4, sh(Color(0.85, 0.25, 0.2), shade))
 		"operator", "engineer":   # high-vis vest over a work shirt, tool belt
-			ci.draw_colored_polygon(blob(Vector2(0, by + 0.3), 3.15, 2.9, 3.4), sh(Color(0.3, 0.33, 0.38) if role == "engineer" else Color(0.35, 0.3, 0.28), shade))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.9, by - 1.6), Vector2(-0.7, by - 2.6), Vector2(-0.6, by + 2.9), Vector2(-2.8, by + 2.4)]), cl)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(2.9, by - 1.6), Vector2(0.7, by - 2.6), Vector2(0.6, by + 2.9), Vector2(2.8, by + 2.4)]), cl_d)
+			Prim.fill(ci, blob(Vector2(0, by + 0.3), 3.15, 2.9, 3.4), sh(Color(0.3, 0.33, 0.38) if role == "engineer" else Color(0.35, 0.3, 0.28), shade))
+			Prim.fill(ci, PackedVector2Array([Vector2(-2.9, by - 1.6), Vector2(-0.7, by - 2.6), Vector2(-0.6, by + 2.9), Vector2(-2.8, by + 2.4)]), cl)
+			Prim.fill(ci, PackedVector2Array([Vector2(2.9, by - 1.6), Vector2(0.7, by - 2.6), Vector2(0.6, by + 2.9), Vector2(2.8, by + 2.4)]), cl_d)
 			for yy in [by - 0.2, by + 1.3]:
 				ci.draw_line(Vector2(-2.8, yy), Vector2(-0.7, yy), sh(Color(0.95, 0.95, 0.85), shade), 0.45)
 				ci.draw_line(Vector2(0.7, yy), Vector2(2.8, yy), sh(Color(0.85, 0.85, 0.75), shade), 0.45)
@@ -186,19 +188,19 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 			ci.draw_rect(Rect2(1.4, by + 2.4, 1.0, 1.6), sh(Color(0.6, 0.62, 0.66), shade))
 			ci.draw_rect(Rect2(-2.5, by + 2.4, 0.8, 1.3), sh(Color(0.85, 0.3, 0.2), shade))
 		"farmer":  # denim overalls with straps, pocket and buttons, plaid shirt
-			ci.draw_colored_polygon(blob(Vector2(0, by - 0.4), 3.1, 2.6, 2.0), sh(Color(0.75, 0.25, 0.2), shade))
+			Prim.fill(ci, blob(Vector2(0, by - 0.4), 3.1, 2.6, 2.0), sh(Color(0.75, 0.25, 0.2), shade))
 			for k in 3:
 				ci.draw_line(Vector2(-2.6 + k * 2.4, by - 2.6), Vector2(-2.6 + k * 2.4, by + 0.6), sh(Color(0.55, 0.15, 0.12), shade), 0.3)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.5, by - 0.6), Vector2(2.5, by - 0.6), Vector2(3.0, by + 3.0), Vector2(-3.0, by + 3.0)]), cl)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(0.4, by - 0.6), Vector2(2.5, by - 0.6), Vector2(3.0, by + 3.0), Vector2(0.6, by + 3.0)]), cl_d)
+			Prim.fill(ci, PackedVector2Array([Vector2(-2.5, by - 0.6), Vector2(2.5, by - 0.6), Vector2(3.0, by + 3.0), Vector2(-3.0, by + 3.0)]), cl)
+			Prim.fill(ci, PackedVector2Array([Vector2(0.4, by - 0.6), Vector2(2.5, by - 0.6), Vector2(3.0, by + 3.0), Vector2(0.6, by + 3.0)]), cl_d)
 			ci.draw_line(Vector2(-1.8, by - 0.6), Vector2(-1.4, by - 2.9), cl, 0.75)
 			ci.draw_line(Vector2(1.8, by - 0.6), Vector2(1.4, by - 2.9), cl, 0.75)
-			ci.draw_circle(Vector2(-1.8, by - 0.5), 0.35, sh(Color(0.9, 0.8, 0.4), shade))
-			ci.draw_circle(Vector2(1.8, by - 0.5), 0.35, sh(Color(0.9, 0.8, 0.4), shade))
+			Prim.disc(ci, Vector2(-1.8, by - 0.5), 0.35, sh(Color(0.9, 0.8, 0.4), shade))
+			Prim.disc(ci, Vector2(1.8, by - 0.5), 0.35, sh(Color(0.9, 0.8, 0.4), shade))
 			ci.draw_rect(Rect2(-1.1, by + 0.1, 2.2, 1.4), cl_l, false, 0.3)
 			ci.draw_line(Vector2(-3.0, by + 2.95), Vector2(3.0, by + 2.95), sh(Color(0.85, 0.7, 0.4), shade), 0.25)
 		"explorer":
-			ci.draw_colored_polygon(blob(Vector2(0, by + 0.3), 3.15, 2.9, 3.4), cl)
+			Prim.fill(ci, blob(Vector2(0, by + 0.3), 3.15, 2.9, 3.4), cl)
 			ci.draw_line(Vector2(-2.6, by - 2.0), Vector2(2.4, by + 2.4), sh(Color(0.35, 0.27, 0.18), shade), 0.7)
 			ci.draw_rect(Rect2(0.6, by + 0.4, 1.6, 1.4), cl_d)
 
@@ -215,18 +217,18 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 		var elbow := (sh0 + hand) * 0.5 + Vector2(side * 0.7, 0.2)
 		limb(ci, sh0, elbow, 0.9, 0.75, sleeve)
 		limb(ci, elbow, hand, 0.7, 0.6, skin_m)
-		ci.draw_circle(hand, 0.85, skin_l)
+		Prim.disc(ci, hand, 0.85, skin_l)
 		for f in 3:
 			var fd := Vector2.from_angle(PI / 2.0 + (f - 1) * 0.55 + (0.0 if side > 0 else 0.0)) * 0.95
-			ci.draw_circle(hand + fd, 0.32, skin_m)
+			Prim.disc(ci, hand + fd, 0.32, skin_m)
 	if carrying:
 		ci.draw_rect(Rect2(-3.0, by - 6.8, 6.0, 3.2), sh(Color(0.62, 0.45, 0.25), shade))
 		ci.draw_rect(Rect2(-3.0, by - 6.8, 6.0, 0.7), sh(Color(0.75, 0.56, 0.32), shade))
 		ci.draw_line(Vector2(-1.0, by - 6.8), Vector2(-1.0, by - 3.6), sh(Color(0.45, 0.32, 0.17), shade), 0.3)
 		ci.draw_line(Vector2(1.0, by - 6.8), Vector2(1.0, by - 3.6), sh(Color(0.45, 0.32, 0.17), shade), 0.3)
-		ci.draw_circle(Vector2(-1.2, by - 7.1), 0.9, sh(Color(0.4, 0.85, 0.3), shade))
-		ci.draw_circle(Vector2(0.9, by - 7.2), 0.9, sh(Color(0.95, 0.3, 0.25), shade))
-		ci.draw_circle(Vector2(0.6, by - 7.5), 0.3, Color(1, 1, 1, 0.6))
+		Prim.disc(ci, Vector2(-1.2, by - 7.1), 0.9, sh(Color(0.4, 0.85, 0.3), shade))
+		Prim.disc(ci, Vector2(0.9, by - 7.2), 0.9, sh(Color(0.95, 0.3, 0.25), shade))
+		Prim.disc(ci, Vector2(0.6, by - 7.5), 0.3, Color(1, 1, 1, 0.6))
 	else:
 		var hr := Vector2(4.5, by + 1.7 - sw)
 		var hl := Vector2(-4.5, by + 1.7 + sw)
@@ -248,9 +250,9 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 
 	# head
 	shaded_blob(ci, Vector2(0, hy), 4.1, 3.9, 3.5, skin, shade)
-	ci.draw_circle(Vector2(-1.6, hy - 1.9), 1.0, Color(1, 1, 1, 0.22 * shade))
+	Prim.disc(ci, Vector2(-1.6, hy - 1.9), 1.0, Color(1, 1, 1, 0.22 * shade))
 	for k in 3:
-		ci.draw_circle(Vector2(1.6 + k * 0.6, hy - 2.6 + k * 0.5), 0.28, with_a(skin_d, 0.55))
+		Prim.disc(ci, Vector2(1.6 + k * 0.6, hy - 2.6 + k * 0.5), 0.28, with_a(skin_d, 0.55))
 	# antennae: curved stalks with glowing bulbs
 	var wob := sin(t * 3.0) * 0.5
 	for side in [-1.0, 1.0]:
@@ -262,10 +264,10 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 		ci.draw_polyline(pts, skin_m, 0.35, true)
 		var tip: Vector2 = pts[4]
 		var g := 0.6 + 0.4 * sin(t * 4.0 + side)
-		ci.draw_circle(tip, 1.6, Color(1.0, 1.0, 0.6, 0.18 * g))
-		ci.draw_circle(tip, 0.95, sh(col.lightened(0.5), shade))
-		ci.draw_circle(tip, 0.6, Color(1.0, 1.0, 0.7, 0.6 + 0.4 * g))
-		ci.draw_circle(tip + Vector2(-0.3, -0.3), 0.22, Color.WHITE)
+		Prim.disc(ci, tip, 1.6, Color(1.0, 1.0, 0.6, 0.18 * g))
+		Prim.disc(ci, tip, 0.95, sh(col.lightened(0.5), shade))
+		Prim.disc(ci, tip, 0.6, Color(1.0, 1.0, 0.7, 0.6 + 0.4 * g))
+		Prim.disc(ci, tip + Vector2(-0.3, -0.3), 0.22, Color.WHITE)
 	# eyes: whites, coloured iris, pupil, two shines, eyelids
 	var look := clampf(facing, -1.0, 1.0) * 0.4
 	var iris: Color = {"pilot": Color(0.3, 0.55, 0.95), "operator": Color(0.55, 0.35, 0.15), "farmer": Color(0.3, 0.6, 0.25),
@@ -277,23 +279,23 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 			for k in 2:
 				ci.draw_line(ec + Vector2(-0.6 + k * 1.2, 0.5), ec + Vector2(-0.8 + k * 1.6, 1.0), line, 0.25)
 		else:
-			ci.draw_colored_polygon(ellipse(ec, 1.35, 1.55, 14), Color(0.98, 0.98, 1.0))
+			Prim.fill(ci, ellipse(ec, 1.35, 1.55, 14), Color(0.98, 0.98, 1.0))
 			ci.draw_arc(ec, 1.4, PI * 1.05, PI * 1.95, 8, line, 0.35)
 			var ic := ec + Vector2(look, 0.15)
-			ci.draw_circle(ic, 0.85, iris)
-			ci.draw_circle(ic + Vector2(0.1, 0.1), 0.6, iris.darkened(0.3))
-			ci.draw_circle(ic, 0.45, Color(0.04, 0.04, 0.08))
-			ci.draw_circle(ic + Vector2(-0.35, -0.4), 0.28, Color.WHITE)
-			ci.draw_circle(ic + Vector2(0.3, 0.35), 0.12, Color(1, 1, 1, 0.8))
+			Prim.disc(ci, ic, 0.85, iris)
+			Prim.disc(ci, ic + Vector2(0.1, 0.1), 0.6, iris.darkened(0.3))
+			Prim.disc(ci, ic, 0.45, Color(0.04, 0.04, 0.08))
+			Prim.disc(ci, ic + Vector2(-0.35, -0.4), 0.28, Color.WHITE)
+			Prim.disc(ci, ic + Vector2(0.3, 0.35), 0.12, Color(1, 1, 1, 0.8))
 			ci.draw_arc(ec, 1.5, PI * 1.1, PI * 1.9, 8, with_a(skin_d, 0.8), 0.5)
 	# mouth and cheeks
 	if walking:
-		ci.draw_colored_polygon(ellipse(Vector2(0.2, hy + 1.7), 0.8, 0.55, 10), Color(0.25, 0.05, 0.1))
-		ci.draw_colored_polygon(ellipse(Vector2(0.2, hy + 1.95), 0.45, 0.22, 8), Color(0.9, 0.4, 0.45))
+		Prim.fill(ci, ellipse(Vector2(0.2, hy + 1.7), 0.8, 0.55, 10), Color(0.25, 0.05, 0.1))
+		Prim.fill(ci, ellipse(Vector2(0.2, hy + 1.95), 0.45, 0.22, 8), Color(0.9, 0.4, 0.45))
 	else:
 		ci.draw_arc(Vector2(0.1, hy + 1.2), 1.1, 0.35, PI - 0.35, 8, Color(0.15, 0.05, 0.1, 0.9), 0.45)
-	ci.draw_circle(Vector2(-2.6, hy + 1.0), 0.75, Color(1.0, 0.45, 0.55, 0.3))
-	ci.draw_circle(Vector2(2.6, hy + 1.0), 0.75, Color(1.0, 0.45, 0.55, 0.3))
+	Prim.disc(ci, Vector2(-2.6, hy + 1.0), 0.75, Color(1.0, 0.45, 0.55, 0.3))
+	Prim.disc(ci, Vector2(2.6, hy + 1.0), 0.75, Color(1.0, 0.45, 0.55, 0.3))
 
 	# role headgear
 	match role:
@@ -302,34 +304,34 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 			for i in 13:
 				var a := PI + i * PI / 12.0
 				cap.append(Vector2(0, hy - 1.4) + Vector2(cos(a) * 4.2, sin(a) * 2.9))
-			ci.draw_colored_polygon(cap, sh(Color(0.42, 0.27, 0.15), shade))
+			Prim.fill(ci, cap, sh(Color(0.42, 0.27, 0.15), shade))
 			ci.draw_line(Vector2(0, hy - 4.2), Vector2(0, hy - 1.5), sh(Color(0.3, 0.18, 0.1), shade), 0.35)
 			ci.draw_line(Vector2(-4.1, hy - 1.7), Vector2(4.1, hy - 1.7), Color(0.18, 0.12, 0.08), 0.9)
 			for side in [-1.0, 1.0]:
 				var gp := Vector2(side * 1.5, hy - 2.1)
-				ci.draw_circle(gp, 1.25, sh(Color(0.55, 0.42, 0.25), shade))
-				ci.draw_circle(gp, 0.95, Color(0.35, 0.75, 0.95, 0.9))
-				ci.draw_circle(gp + Vector2(-0.35, -0.35), 0.3, Color(1, 1, 1, 0.9))
+				Prim.disc(ci, gp, 1.25, sh(Color(0.55, 0.42, 0.25), shade))
+				Prim.disc(ci, gp, 0.95, Color(0.35, 0.75, 0.95, 0.9))
+				Prim.disc(ci, gp + Vector2(-0.35, -0.35), 0.3, Color(1, 1, 1, 0.9))
 				ci.draw_arc(gp, 1.25, 0, TAU, 12, sh(Color(0.3, 0.22, 0.12), shade), 0.25)
 			var flap := sin(t * 6.0) * 0.8
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.0, by - 3.2), Vector2(2.0, by - 3.2), Vector2(5.2, by - 2.6 + flap), Vector2(5.6, by - 1.9 + flap * 1.3), Vector2(4.4, by - 1.4 + flap)]), sh(Color(0.9, 0.18, 0.18), shade))
+			Prim.fill(ci, PackedVector2Array([Vector2(-2.0, by - 3.2), Vector2(2.0, by - 3.2), Vector2(5.2, by - 2.6 + flap), Vector2(5.6, by - 1.9 + flap * 1.3), Vector2(4.4, by - 1.4 + flap)]), sh(Color(0.9, 0.18, 0.18), shade))
 			ci.draw_line(Vector2(2.0, by - 2.9), Vector2(5.0, by - 2.2 + flap), sh(Color(0.65, 0.1, 0.1), shade), 0.3)
 		"operator":  # hard hat with ridge, brim and headlamp
 			var hat := PackedVector2Array()
 			for i in 13:
 				var a := PI + i * PI / 12.0
 				hat.append(Vector2(0, hy - 1.3) + Vector2(cos(a) * 4.0, sin(a) * 3.7))
-			ci.draw_colored_polygon(hat, sh(Color(1.0, 0.8, 0.1), shade))
-			ci.draw_colored_polygon(ellipse(Vector2(-1.2, hy - 3.6), 1.4, 0.7, 10), Color(1, 1, 0.9, 0.45 * shade))
+			Prim.fill(ci, hat, sh(Color(1.0, 0.8, 0.1), shade))
+			Prim.fill(ci, ellipse(Vector2(-1.2, hy - 3.6), 1.4, 0.7, 10), Color(1, 1, 0.9, 0.45 * shade))
 			ci.draw_line(Vector2(-4.8, hy - 1.3), Vector2(4.8, hy - 1.3), sh(Color(0.85, 0.62, 0.0), shade), 1.2)
 			ci.draw_line(Vector2(0, hy - 5.0), Vector2(0, hy - 1.6), sh(Color(0.88, 0.66, 0.0), shade), 0.8)
-			ci.draw_circle(Vector2(0, hy - 3.0), 0.9, sh(METAL_DARK, shade))
-			ci.draw_circle(Vector2(0, hy - 3.0), 0.6, Color(1.0, 1.0, 0.8, 0.95))
-			ci.draw_circle(Vector2(0, hy - 3.0), 1.6, Color(1.0, 1.0, 0.7, 0.15))
+			Prim.disc(ci, Vector2(0, hy - 3.0), 0.9, sh(METAL_DARK, shade))
+			Prim.disc(ci, Vector2(0, hy - 3.0), 0.6, Color(1.0, 1.0, 0.8, 0.95))
+			Prim.disc(ci, Vector2(0, hy - 3.0), 1.6, Color(1.0, 1.0, 0.7, 0.15))
 		"farmer":  # straw hat with weave lines and a band
-			ci.draw_colored_polygon(ellipse(Vector2(0, hy - 2.7), 6.3, 1.6, 18), sh(Color(0.8, 0.64, 0.34), shade))
-			ci.draw_colored_polygon(ellipse(Vector2(-0.3, hy - 2.9), 5.6, 1.1, 18), sh(Color(0.9, 0.76, 0.45), shade))
-			ci.draw_colored_polygon(blob(Vector2(0, hy - 3.9), 3.1, 2.0, 0.9, 16), sh(Color(0.94, 0.82, 0.52), shade))
+			Prim.fill(ci, ellipse(Vector2(0, hy - 2.7), 6.3, 1.6, 18), sh(Color(0.8, 0.64, 0.34), shade))
+			Prim.fill(ci, ellipse(Vector2(-0.3, hy - 2.9), 5.6, 1.1, 18), sh(Color(0.9, 0.76, 0.45), shade))
+			Prim.fill(ci, blob(Vector2(0, hy - 3.9), 3.1, 2.0, 0.9, 16), sh(Color(0.94, 0.82, 0.52), shade))
 			ci.draw_line(Vector2(-3.0, hy - 3.2), Vector2(3.0, hy - 3.2), sh(Color(0.8, 0.2, 0.15), shade), 0.75)
 			for k in 7:
 				var x := -5.0 + k * 1.65
@@ -342,12 +344,12 @@ static func draw_alien(ci: CanvasItem, xf: Transform2D, role: String, col: Color
 				ci.draw_rect(gr, sh(Color(0.2, 0.22, 0.25), shade))
 				ci.draw_rect(gr.grow(-0.35), Color(0.35, 0.95, 0.6, 0.85))
 				ci.draw_line(gr.position + Vector2(0.5, 0.5), gr.position + Vector2(1.2, 0.5), Color(1, 1, 1, 0.8), 0.25)
-			ci.draw_circle(Vector2(0, hy - 4.6), 0.65, with_a(Color(1.0, 0.85, 0.3), 0.6 + 0.4 * sin(t * 5.0)))
+			Prim.disc(ci, Vector2(0, hy - 4.6), 0.65, with_a(Color(1.0, 0.85, 0.3), 0.6 + 0.4 * sin(t * 5.0)))
 		"explorer":  # glass visor and a little radio antenna
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-3.4, hy - 1.6), Vector2(3.4, hy - 1.6), Vector2(3.0, hy + 1.0), Vector2(-3.0, hy + 1.0)]), Color(0.35, 0.95, 1.0, 0.4))
+			Prim.fill(ci, PackedVector2Array([Vector2(-3.4, hy - 1.6), Vector2(3.4, hy - 1.6), Vector2(3.0, hy + 1.0), Vector2(-3.0, hy + 1.0)]), Color(0.35, 0.95, 1.0, 0.4))
 			ci.draw_line(Vector2(-3.4, hy - 1.6), Vector2(3.4, hy - 1.6), Color(0.7, 1.0, 1.0, 0.8), 0.35)
 			ci.draw_line(Vector2(2.4, by - 2.8), Vector2(3.4, by - 15.0), sh(METAL_LIGHT, shade), 0.35)
-			ci.draw_circle(Vector2(3.4, by - 15.0), 0.5, with_a(Color(1.0, 0.3, 0.3), blink(t, 1.1, 0.0)))
+			Prim.disc(ci, Vector2(3.4, by - 15.0), 0.5, with_a(Color(1.0, 0.3, 0.3), blink(t, 1.1, 0.0)))
 
 
 # =====================================================================
@@ -393,23 +395,23 @@ static func _hq(ci: CanvasItem, xf: Transform2D, t: float, shade: float, night: 
 		var a := i * TAU / 6.0 + PI / 6.0
 		hexo.append(Vector2(cos(a), sin(a)) * 30.0)
 		hexi.append(Vector2(cos(a), sin(a)) * 25.0)
-	ci.draw_colored_polygon(hexo, sh(METAL_DARK, shade))
-	ci.draw_colored_polygon(hexi, sh(METAL, shade))
+	Prim.fill(ci, hexo, sh(METAL_DARK, shade))
+	Prim.fill(ci, hexi, sh(METAL, shade))
 	poly_outline(ci, hexi, sh(METAL_DARK, shade), 0.8)
 	for i in 6:
 		var a := i * TAU / 6.0
 		var p := Vector2(cos(a), sin(a)) * 27.5
-		ci.draw_circle(p, 1.2, with_a(Color(0.4, 0.9, 1.0), 0.4 + 0.6 * blink(t, 0.8, i / 6.0)))
+		Prim.disc(ci, p, 1.2, with_a(Color(0.4, 0.9, 1.0), 0.4 + 0.6 * blink(t, 0.8, i / 6.0)))
 	# docking modules on three sides
 	for i in 3:
 		var a := i * TAU / 3.0 + 0.5
 		var d := Vector2(cos(a), sin(a))
 		var pp := d * 19.0
-		ci.draw_circle(pp, 5.6, sh(METAL_DARK, shade))
-		ci.draw_circle(pp, 4.6, sh(METAL_LIGHT, shade))
-		ci.draw_circle(pp, 2.2, WINDOW.lerp(sh(GLASS, shade), 1.0 - night))
+		Prim.disc(ci, pp, 5.6, sh(METAL_DARK, shade))
+		Prim.disc(ci, pp, 4.6, sh(METAL_LIGHT, shade))
+		Prim.disc(ci, pp, 2.2, WINDOW.lerp(sh(GLASS, shade), 1.0 - night))
 	# main dome with window ring
-	ci.draw_circle(Vector2.ZERO, 15.5, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2.ZERO, 15.5, sh(METAL_DARK, shade))
 	for i in 12:
 		var a := i * TAU / 12.0
 		var lit_win := hash1(seed + i) > 0.25
@@ -419,7 +421,7 @@ static func _hq(ci: CanvasItem, xf: Transform2D, t: float, shade: float, night: 
 		ci.draw_rect(Rect2(Vector2(cos(a), sin(a)) * 13.2 - Vector2(1.1, 1.1), Vector2(2.2, 2.2)), wc)
 	var dome := sh(col.lerp(GLASS, 0.45), shade)
 	for k in 6:
-		ci.draw_circle(Vector2(-k * 0.5, -k * 0.5), 11.0 - k * 1.6, dome.lightened(k * 0.06))
+		Prim.disc(ci, Vector2(-k * 0.5, -k * 0.5), 11.0 - k * 1.6, dome.lightened(k * 0.06))
 	ci.draw_arc(Vector2.ZERO, 11.0, PI * 1.05, PI * 1.6, 10, Color(1, 1, 1, 0.55 * shade + 0.1), 1.2, true)
 	ci.draw_line(Vector2(-11, 0), Vector2(11, 0), with_a(sh(METAL_DARK, shade), 0.6), 0.6)
 	ci.draw_line(Vector2(0, -11), Vector2(0, 11), with_a(sh(METAL_DARK, shade), 0.6), 0.6)
@@ -429,7 +431,7 @@ static func _hq(ci: CanvasItem, xf: Transform2D, t: float, shade: float, night: 
 	glow(ci, Vector2(16, -26), 1.4, with_a(Color(1.0, 0.2, 0.2), blink(t, 0.9, 0.0)))
 	ci.draw_line(Vector2(-6, -6), Vector2(-8, -24), sh(METAL_LIGHT, shade), 0.9)
 	var wave := sin(t * 4.0)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-8, -24), Vector2(-17, -23 + wave), Vector2(-16, -19 + wave * 0.7), Vector2(-8, -19.5)]), sh(col, shade * 1.1))
+	Prim.fill(ci, PackedVector2Array([Vector2(-8, -24), Vector2(-17, -23 + wave), Vector2(-16, -19 + wave * 0.7), Vector2(-8, -19.5)]), sh(col, shade * 1.1))
 
 
 static func _hangar(ci: CanvasItem, t: float, shade: float, night: float, info: Dictionary, col: Color, staffed: bool) -> void:
@@ -455,10 +457,10 @@ static func _hangar(ci: CanvasItem, t: float, shade: float, night: float, info: 
 	ci.draw_rect(Rect2(14, 10, 12, 12), sh(METAL_LIGHT, shade))
 	ci.draw_rect(Rect2(15.5, 11.5, 9, 4), WINDOW if night > 0.3 else sh(GLASS, shade))
 	ci.draw_line(Vector2(20, 10), Vector2(20, 4), sh(METAL_LIGHT, shade), 0.6)
-	ci.draw_circle(Vector2(20, 4), 1.5, sh(METAL_LIGHT, shade))
-	ci.draw_circle(Vector2(-19, 17), 5.5, sh(Color(0.8, 0.82, 0.85), shade))
-	ci.draw_circle(Vector2(-19, 17), 3.5, sh(Color(0.9, 0.35, 0.25), shade))
-	ci.draw_circle(Vector2(-20.5, 15.5), 1.3, Color(1, 1, 1, 0.5 * shade))
+	Prim.disc(ci, Vector2(20, 4), 1.5, sh(METAL_LIGHT, shade))
+	Prim.disc(ci, Vector2(-19, 17), 5.5, sh(Color(0.8, 0.82, 0.85), shade))
+	Prim.disc(ci, Vector2(-19, 17), 3.5, sh(Color(0.9, 0.35, 0.25), shade))
+	Prim.disc(ci, Vector2(-20.5, 15.5), 1.3, Color(1, 1, 1, 0.5 * shade))
 	ci.draw_line(Vector2(-14, 17), Vector2(-6, 12), sh(Color(0.2, 0.2, 0.2), shade), 0.9)
 	_status_light(ci, Vector2(-19, -18), staffed, t)
 
@@ -475,7 +477,7 @@ static func _grinder(ci: CanvasItem, t: float, shade: float, night: float, activ
 	if active:
 		for i in 3:
 			var y2 := 22.0 - fposmod(t * 10.0 + i * 6.0, 18.0)
-			ci.draw_colored_polygon(ellipse(Vector2(hash1(seed + i) * 4.0 - 2.0, y2), 2.0, 1.6, 7), sh(Color(0.55, 0.5, 0.45), shade))
+			Prim.fill(ci, ellipse(Vector2(hash1(seed + i) * 4.0 - 2.0, y2), 2.0, 1.6, 7), sh(Color(0.55, 0.5, 0.45), shade))
 	ci.draw_rect(Rect2(-6, 3, 1, 19), sh(HAZARD, shade))
 	ci.draw_rect(Rect2(5, 3, 1, 19), sh(HAZARD, shade))
 	# housing with panel lines and rivets
@@ -490,21 +492,21 @@ static func _grinder(ci: CanvasItem, t: float, shade: float, night: float, activ
 	var spin := t * 5.0 if active else 0.0
 	for side in [-1, 1]:
 		var cp := Vector2(side * 9.0, -3.0)
-		ci.draw_circle(cp, 6.5, sh(Color(0.25, 0.25, 0.28), shade))
-		ci.draw_circle(cp, 5.2, sh(METAL, shade))
+		Prim.disc(ci, cp, 6.5, sh(Color(0.25, 0.25, 0.28), shade))
+		Prim.disc(ci, cp, 5.2, sh(METAL, shade))
 		for k in 8:
 			var a: float = spin * side + k * TAU / 8.0
 			ci.draw_line(cp + Vector2(cos(a), sin(a)) * 2.0, cp + Vector2(cos(a), sin(a)) * 6.3, sh(METAL_LIGHT, shade), 1.0)
-		ci.draw_circle(cp, 1.8, sh(METAL_DARK, shade))
+		Prim.disc(ci, cp, 1.8, sh(METAL_DARK, shade))
 	if active:
 		for k in 4:
 			var sp := Vector2(hash1(floorf(t * 12.0) + k) * 8.0 - 4.0, -3.0 + hash1(floorf(t * 12.0) + k + 9.0) * 4.0)
-			ci.draw_circle(sp, 0.6, Color(1.0, 0.8, 0.4, 0.9))
+			Prim.disc(ci, sp, 0.6, Color(1.0, 0.8, 0.4, 0.9))
 	# hopper at the outer side
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-11, -26), Vector2(11, -26), Vector2(6, -16), Vector2(-6, -16)]), sh(METAL, shade))
+	Prim.fill(ci, PackedVector2Array([Vector2(-11, -26), Vector2(11, -26), Vector2(6, -16), Vector2(-6, -16)]), sh(METAL, shade))
 	ci.draw_line(Vector2(-11, -26), Vector2(11, -26), sh(METAL_LIGHT, shade), 1.0)
 	for i in 4:
-		ci.draw_circle(Vector2(-6 + i * 4.0, -23.0 + hash1(seed + i) * 2.0), 1.6, sh(Color(0.5, 0.46, 0.42), shade))
+		Prim.disc(ci, Vector2(-6 + i * 4.0, -23.0 + hash1(seed + i) * 2.0), 1.6, sh(Color(0.5, 0.46, 0.42), shade))
 	# energy cell output that glows while grinding
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
 	ci.draw_rect(Rect2(13, 9, 8, 10), sh(METAL_DARK, shade))
@@ -512,19 +514,19 @@ static func _grinder(ci: CanvasItem, t: float, shade: float, night: float, activ
 	if active:
 		glow(ci, Vector2(17, 14), 3.0, Color(1.0, 0.8, 0.2, 0.35 * pulse))
 	# smoke stack puffing while running
-	ci.draw_circle(Vector2(-16, 14), 4.0, sh(METAL_DARK, shade))
-	ci.draw_circle(Vector2(-16, 14), 2.6, Color(0.08, 0.08, 0.08))
+	Prim.disc(ci, Vector2(-16, 14), 4.0, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2(-16, 14), 2.6, Color(0.08, 0.08, 0.08))
 	if active:
 		for k in 5:
 			var ph := fposmod(t * 0.7 + k / 5.0, 1.0)
 			var spos := Vector2(-16 - ph * 10.0 + sin(ph * 6.0 + k) * 2.0, 14 - ph * 26.0)
-			ci.draw_circle(spos, 2.0 + ph * 5.0, Color(0.6, 0.6, 0.62, (1.0 - ph) * 0.45))
+			Prim.disc(ci, spos, 2.0 + ph * 5.0, Color(0.6, 0.6, 0.62, (1.0 - ph) * 0.45))
 	_status_light(ci, Vector2(-19, -18), staffed, t)
 
 
 static func _farm(ci: CanvasItem, t: float, shade: float, night: float, staffed: bool, growth: float, seed: float) -> void:
-	ci.draw_circle(Vector2.ZERO, 25.0, sh(METAL_DARK, shade))
-	ci.draw_circle(Vector2.ZERO, 23.0, sh(Color(0.42, 0.28, 0.16), shade))
+	Prim.disc(ci, Vector2.ZERO, 25.0, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2.ZERO, 23.0, sh(Color(0.42, 0.28, 0.16), shade))
 	var crop := Color(0.35, 0.78, 0.28).lerp(Color(0.6, 0.5, 0.25), 0.0 if staffed else 0.7)
 	for row in 7:
 		var y := -18.0 + row * 6.0
@@ -535,15 +537,15 @@ static func _farm(ci: CanvasItem, t: float, shade: float, night: float, staffed:
 			var x := -half + 2.0 + k * 4.0
 			var g := growth * (0.7 + 0.3 * hash1(seed + row * 13.0 + k))
 			var sway := sin(t * 1.5 + x * 0.3 + row) * 0.5
-			ci.draw_circle(Vector2(x + sway, y), 1.0 + g * 1.1, sh(crop, shade * (0.85 + 0.3 * hash1(seed + k))))
+			Prim.disc(ci, Vector2(x + sway, y), 1.0 + g * 1.1, sh(crop, shade * (0.85 + 0.3 * hash1(seed + k))))
 			if g > 0.8 and hash1(seed + row + k * 7.0) > 0.7:
-				ci.draw_circle(Vector2(x + sway + 0.6, y - 0.6), 0.7, sh(Color(1.0, 0.45, 0.3), shade))
+				Prim.disc(ci, Vector2(x + sway + 0.6, y - 0.6), 0.7, sh(Color(1.0, 0.45, 0.3), shade))
 	# water tank and pipes
-	ci.draw_circle(Vector2(-14, 14), 4.2, sh(METAL_LIGHT, shade))
-	ci.draw_circle(Vector2(-14, 14), 3.0, sh(Color(0.3, 0.6, 0.95), shade))
+	Prim.disc(ci, Vector2(-14, 14), 4.2, sh(METAL_LIGHT, shade))
+	Prim.disc(ci, Vector2(-14, 14), 3.0, sh(Color(0.3, 0.6, 0.95), shade))
 	ci.draw_line(Vector2(-10, 14), Vector2(10, 14), sh(Color(0.6, 0.65, 0.7), shade), 0.7)
 	# glass dome with frame and reflection
-	ci.draw_circle(Vector2.ZERO, 23.0, Color(0.7, 0.92, 1.0, 0.12))
+	Prim.disc(ci, Vector2.ZERO, 23.0, Color(0.7, 0.92, 1.0, 0.12))
 	for k in 3:
 		var a := k * PI / 3.0
 		ci.draw_line(Vector2(cos(a), sin(a)) * 23.0, -Vector2(cos(a), sin(a)) * 23.0, Color(1, 1, 1, 0.18 * shade + 0.04), 0.5)
@@ -551,12 +553,12 @@ static func _farm(ci: CanvasItem, t: float, shade: float, night: float, staffed:
 	ci.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 40, Color(0.85, 0.95, 1.0, 0.6 * shade + 0.1), 1.1, true)
 	ci.draw_arc(Vector2(-3, -3), 17.0, PI * 1.1, PI * 1.55, 12, Color(1, 1, 1, 0.45 * shade), 2.0, true)
 	if night > 0.4:
-		ci.draw_circle(Vector2.ZERO, 22.0, Color(1.0, 0.55, 0.85, 0.10 * night))
+		Prim.disc(ci, Vector2.ZERO, 22.0, Color(1.0, 0.55, 0.85, 0.10 * night))
 		for k in 3:
 			glow(ci, Vector2.from_angle(k * TAU / 3.0 + 0.4) * 12.0, 1.0, Color(1.0, 0.6, 0.9, 0.5 * night))
 	# little wind turbine
 	var hub := Vector2(18, -18)
-	ci.draw_circle(hub, 2.0, sh(METAL_LIGHT, shade))
+	Prim.disc(ci, hub, 2.0, sh(METAL_LIGHT, shade))
 	for k in 3:
 		var a := t * 3.0 + k * TAU / 3.0
 		ci.draw_line(hub, hub + Vector2(cos(a), sin(a)) * 7.0, sh(Color(0.95, 0.95, 0.95), shade), 1.0)
@@ -564,8 +566,8 @@ static func _farm(ci: CanvasItem, t: float, shade: float, night: float, staffed:
 
 
 static func _scout(ci: CanvasItem, t: float, shade: float, night: float, col: Color, staffed: bool, info: Dictionary) -> void:
-	ci.draw_circle(Vector2.ZERO, 24.0, sh(METAL_DARK, shade))
-	ci.draw_circle(Vector2.ZERO, 22.0, sh(Color(0.22, 0.24, 0.28), shade))
+	Prim.disc(ci, Vector2.ZERO, 24.0, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2.ZERO, 22.0, sh(Color(0.22, 0.24, 0.28), shade))
 	for k in 16:
 		if k % 2 == 0:
 			var a := k * TAU / 16.0
@@ -573,16 +575,16 @@ static func _scout(ci: CanvasItem, t: float, shade: float, night: float, col: Co
 	for k in 4:
 		var a := k * TAU / 4.0 + PI / 4.0
 		var d := Vector2(cos(a), sin(a))
-		ci.draw_colored_polygon(PackedVector2Array([d * 9.0, d * 15.0 + d.orthogonal() * 3.0, d * 15.0 - d.orthogonal() * 3.0]), sh(Color(0.85, 0.85, 0.9), shade))
+		Prim.fill(ci, PackedVector2Array([d * 9.0, d * 15.0 + d.orthogonal() * 3.0, d * 15.0 - d.orthogonal() * 3.0]), sh(Color(0.85, 0.85, 0.9), shade))
 	if not info.get("docked", false):
-		ci.draw_circle(Vector2.ZERO, 5.0, with_a(sh(col, shade), 0.6))
+		Prim.disc(ci, Vector2.ZERO, 5.0, with_a(sh(col, shade), 0.6))
 	# radar dish sweeping the sky
 	var dp := Vector2(16, -16)
-	ci.draw_circle(dp, 4.5, sh(METAL, shade))
+	Prim.disc(ci, dp, 4.5, sh(METAL, shade))
 	var a := t * 1.6
 	ci.draw_arc(dp, 7.0, a - 0.9, a + 0.9, 10, sh(METAL_LIGHT, shade), 2.2, true)
 	ci.draw_line(dp, dp + Vector2(cos(a), sin(a)) * 9.0, sh(METAL_LIGHT, shade), 0.6)
-	ci.draw_colored_polygon(PackedVector2Array([dp, dp + Vector2(cos(a - 0.25), sin(a - 0.25)) * 26.0, dp + Vector2(cos(a + 0.25), sin(a + 0.25)) * 26.0]), Color(0.4, 1.0, 0.6, 0.08))
+	Prim.fill(ci, PackedVector2Array([dp, dp + Vector2(cos(a - 0.25), sin(a - 0.25)) * 26.0, dp + Vector2(cos(a + 0.25), sin(a + 0.25)) * 26.0]), Color(0.4, 1.0, 0.6, 0.08))
 	ci.draw_rect(Rect2(-24, 14, 12, 9), sh(METAL_LIGHT, shade))
 	ci.draw_rect(Rect2(-22.5, 15.5, 9, 3), WINDOW if night > 0.3 else sh(GLASS, shade))
 	_status_light(ci, Vector2(-17, -17), staffed, t)
@@ -593,15 +595,15 @@ static func _cannon(ci: CanvasItem, xf: Transform2D, t: float, shade: float, nig
 	for i in 8:
 		var a := i * TAU / 8.0 + PI / 8.0
 		octo.append(Vector2(cos(a), sin(a)) * 19.0)
-	ci.draw_colored_polygon(octo, sh(METAL_DARK, shade))
+	Prim.fill(ci, octo, sh(METAL_DARK, shade))
 	var octi := PackedVector2Array()
 	for i in 8:
 		var a := i * TAU / 8.0 + PI / 8.0
 		octi.append(Vector2(cos(a), sin(a)) * 16.0)
-	ci.draw_colored_polygon(octi, sh(Color(0.42, 0.44, 0.48), shade))
+	Prim.fill(ci, octi, sh(Color(0.42, 0.44, 0.48), shade))
 	for i in 8:
 		var a := i * TAU / 8.0
-		ci.draw_circle(Vector2(cos(a), sin(a)) * 17.5, 0.8, sh(METAL_LIGHT, shade))
+		Prim.disc(ci, Vector2(cos(a), sin(a)) * 17.5, 0.8, sh(METAL_LIGHT, shade))
 	hazard_strip(ci, Vector2(-14, 14), Vector2(14, 14), 1.8, shade, 2.5)
 	# ammo / capacitor boxes
 	ci.draw_rect(Rect2(-22, 4, 7, 10), sh(Color(0.35, 0.42, 0.25), shade))
@@ -613,9 +615,9 @@ static func _cannon(ci: CanvasItem, xf: Transform2D, t: float, shade: float, nig
 	var recoil: float = info.get("recoil", 0.0)
 	var heat: float = info.get("heat", 0.0)
 	ci.draw_set_transform_matrix(xf * Transform2D(aim, Vector2.ZERO))
-	ci.draw_circle(Vector2(0, 2), 11.5, sh(METAL_DARK, shade))
-	ci.draw_circle(Vector2.ZERO, 10.5, sh(METAL, shade))
-	ci.draw_circle(Vector2(-2, -2), 6.0, sh(METAL_LIGHT, shade))
+	Prim.disc(ci, Vector2(0, 2), 11.5, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2.ZERO, 10.5, sh(METAL, shade))
+	Prim.disc(ci, Vector2(-2, -2), 6.0, sh(METAL_LIGHT, shade))
 	ci.draw_arc(Vector2.ZERO, 10.5, 0, TAU, 24, sh(METAL_DARK, shade), 0.8)
 	for side in [-1, 1]:
 		var x: float = side * 4.0
@@ -626,8 +628,8 @@ static func _cannon(ci: CanvasItem, xf: Transform2D, t: float, shade: float, nig
 		ci.draw_rect(Rect2(x - 2.4, y0 - 14.0, 4.8, 2.0), sh(METAL_DARK, shade))
 		if heat > 0.02:
 			glow(ci, Vector2(x, y0 - 25.0), 2.2, Color(1.0, 0.45, 0.1, heat))
-	ci.draw_circle(Vector2(0, 3), 2.5, sh(METAL_DARK, shade))
-	ci.draw_circle(Vector2(0, 3), 1.2, with_a(sh(col, 1.0), 0.9))
+	Prim.disc(ci, Vector2(0, 3), 2.5, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2(0, 3), 1.2, with_a(sh(col, 1.0), 0.9))
 	ci.draw_set_transform_matrix(xf)
 
 
@@ -637,9 +639,9 @@ static func _shield_gen(ci: CanvasItem, t: float, shade: float, night: float, co
 	var cyan := Color(0.4, 0.9, 1.0)
 	var nodes := [Vector2(-14, -14), Vector2(14, -14), Vector2(14, 14), Vector2(-14, 14)]
 	for n in nodes:
-		ci.draw_circle(n, 4.0, sh(METAL_LIGHT, shade))
+		Prim.disc(ci, n, 4.0, sh(METAL_LIGHT, shade))
 		glow(ci, n, 1.6, with_a(cyan, 0.5 + 0.5 * sin(t * 6.0 + n.x)))
-	ci.draw_circle(Vector2.ZERO, 11.0, sh(METAL_DARK, shade))
+	Prim.disc(ci, Vector2.ZERO, 11.0, sh(METAL_DARK, shade))
 	for k in 3:
 		var a := t * (1.5 + k) * (1 if k % 2 == 0 else -1)
 		ci.draw_arc(Vector2.ZERO, 8.5 + k * 1.6, a, a + 2.4, 12, sh(Color(0.75, 0.8, 0.85), shade), 1.0, true)
@@ -660,15 +662,15 @@ static func _shield_gen(ci: CanvasItem, t: float, shade: float, night: float, co
 
 
 static func _missile(ci: CanvasItem, t: float, shade: float, night: float, open: float) -> void:
-	ci.draw_circle(Vector2.ZERO, 22.0, sh(Color(0.5, 0.5, 0.48), shade))
+	Prim.disc(ci, Vector2.ZERO, 22.0, sh(Color(0.5, 0.5, 0.48), shade))
 	for k in 16:
 		var a := k * TAU / 16.0
 		ci.draw_arc(Vector2.ZERO, 20.0, a, a + TAU / 16.0, 3, sh(HAZARD if k % 2 == 0 else Color(0.1, 0.1, 0.1), shade), 2.5)
-	ci.draw_circle(Vector2.ZERO, 15.0, Color(0.06, 0.06, 0.07))
+	Prim.disc(ci, Vector2.ZERO, 15.0, Color(0.06, 0.06, 0.07))
 	# missile nose visible inside
-	ci.draw_circle(Vector2.ZERO, 6.0, sh(Color(0.85, 0.85, 0.88), shade))
-	ci.draw_circle(Vector2.ZERO, 3.4, sh(Color(0.9, 0.2, 0.15), shade))
-	ci.draw_circle(Vector2(-1, -1), 1.2, Color(1, 1, 1, 0.6 * shade))
+	Prim.disc(ci, Vector2.ZERO, 6.0, sh(Color(0.85, 0.85, 0.88), shade))
+	Prim.disc(ci, Vector2.ZERO, 3.4, sh(Color(0.9, 0.2, 0.15), shade))
+	Prim.disc(ci, Vector2(-1, -1), 1.2, Color(1, 1, 1, 0.6 * shade))
 	# sliding hatch doors
 	var slide := open * 14.0
 	ci.draw_rect(Rect2(-15 - slide, -15, 15, 30), sh(Color(0.4, 0.42, 0.45), shade))
@@ -690,7 +692,7 @@ static func _drone_pad(ci: CanvasItem, t: float, shade: float, night: float, col
 	ci.draw_rect(Rect2(-2, -6, 4, 12), sh(Color(0.9, 0.9, 0.9), shade))
 	for k in 4:
 		var p := Vector2(-10 if k % 2 == 0 else 10, -10 if k < 2 else 10)
-		ci.draw_circle(p, 3.0, sh(Color(0.2, 0.2, 0.22), shade))
+		Prim.disc(ci, p, 3.0, sh(Color(0.2, 0.2, 0.22), shade))
 		glow(ci, p, 1.0, with_a(Color(0.3, 1.0, 0.5), blink(t, 1.0, k * 0.25)))
 
 
@@ -699,11 +701,11 @@ static func draw_drone(ci: CanvasItem, xf: Transform2D, t: float, col: Color) ->
 	ci.draw_line(Vector2(-5, -5), Vector2(5, 5), METAL_DARK, 1.2)
 	ci.draw_line(Vector2(-5, 5), Vector2(5, -5), METAL_DARK, 1.2)
 	for p in [Vector2(-5, -5), Vector2(5, 5), Vector2(-5, 5), Vector2(5, -5)]:
-		ci.draw_circle(p, 2.6, Color(0.8, 0.85, 0.9, 0.25))
+		Prim.disc(ci, p, 2.6, Color(0.8, 0.85, 0.9, 0.25))
 		var a := t * 40.0
 		ci.draw_line(p - Vector2(cos(a), sin(a)) * 2.6, p + Vector2(cos(a), sin(a)) * 2.6, Color(0.9, 0.9, 0.95, 0.8), 0.5)
-	ci.draw_circle(Vector2.ZERO, 2.6, METAL_LIGHT)
-	ci.draw_circle(Vector2.ZERO, 1.2, col)
+	Prim.disc(ci, Vector2.ZERO, 2.6, METAL_LIGHT)
+	Prim.disc(ci, Vector2.ZERO, 1.2, col)
 	glow(ci, Vector2(0, 2.5), 0.7, with_a(Color(0.3, 1.0, 0.5), blink(t, 2.0, 0.0)))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -722,23 +724,23 @@ static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color,
 		for side in [-1, 1]:
 			var ey: float = side * 5.0
 			var fl := (10.0 + 12.0 * thrust) * (0.8 + 0.3 * hash1(floorf(t * 30.0) + side))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-19, ey - 3), Vector2(-19 - fl, ey), Vector2(-19, ey + 3)]), Color(1.0, 0.45, 0.1, 0.75))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-19, ey - 1.6), Vector2(-19 - fl * 0.6, ey), Vector2(-19, ey + 1.6)]), Color(1.0, 0.95, 0.6, 0.95))
+			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 3), Vector2(-19 - fl, ey), Vector2(-19, ey + 3)]), Color(1.0, 0.45, 0.1, 0.75))
+			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 1.6), Vector2(-19 - fl * 0.6, ey), Vector2(-19, ey + 1.6)]), Color(1.0, 0.95, 0.6, 0.95))
 			glow(ci, Vector2(-20, ey), 3.0, Color(1.0, 0.6, 0.2, 0.5 * thrust))
 	if kind == "scout":
 		var body := PackedVector2Array([Vector2(22, 0), Vector2(12, -4), Vector2(-8, -6), Vector2(-18, -5), Vector2(-20, 0), Vector2(-18, 5), Vector2(-8, 6), Vector2(12, 4)])
 		var wingl := PackedVector2Array([Vector2(2, -5), Vector2(-14, -17), Vector2(-19, -16), Vector2(-12, -5)])
 		var wingr := PackedVector2Array([Vector2(2, 5), Vector2(-14, 17), Vector2(-19, 16), Vector2(-12, 5)])
-		ci.draw_colored_polygon(wingl, sh(col.darkened(0.25), shade))
-		ci.draw_colored_polygon(wingr, sh(col.darkened(0.25), shade))
+		Prim.fill(ci, wingl, sh(col.darkened(0.25), shade))
+		Prim.fill(ci, wingr, sh(col.darkened(0.25), shade))
 		ci.draw_line(Vector2(-2, -9), Vector2(-15, -16), accent.lightened(0.2), 0.8)
 		ci.draw_line(Vector2(-2, 9), Vector2(-15, 16), accent.lightened(0.2), 0.8)
-		ci.draw_colored_polygon(body, hull)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(22, 0), Vector2(12, 4), Vector2(-8, 6), Vector2(-18, 5), Vector2(-18, 2), Vector2(14, 1)]), hull_d)
+		Prim.fill(ci, body, hull)
+		Prim.fill(ci, PackedVector2Array([Vector2(22, 0), Vector2(12, 4), Vector2(-8, 6), Vector2(-18, 5), Vector2(-18, 2), Vector2(14, 1)]), hull_d)
 		poly_outline(ci, body, sh(Color(0.3, 0.32, 0.36), shade), 0.6)
 		ci.draw_line(Vector2(-16, 0), Vector2(6, 0), accent, 1.2)
 		# scanner dish on top
-		ci.draw_circle(Vector2(-6, 0), 3.4, hull_d)
+		Prim.disc(ci, Vector2(-6, 0), 3.4, hull_d)
 		ci.draw_arc(Vector2(-6, 0), 3.0, t * 3.0, t * 3.0 + 2.2, 8, sh(METAL_LIGHT, shade), 1.2)
 		for side in [-1, 1]:
 			ci.draw_rect(Rect2(-21, side * 5.0 - 2.5, 4, 5), sh(Color(0.25, 0.25, 0.28), shade))
@@ -746,12 +748,12 @@ static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color,
 		var body := PackedVector2Array([Vector2(21, 0), Vector2(13, -6), Vector2(-2, -9), Vector2(-16, -8.5), Vector2(-19, -4), Vector2(-19, 4), Vector2(-16, 8.5), Vector2(-2, 9), Vector2(13, 6)])
 		var wingl := PackedVector2Array([Vector2(-2, -8), Vector2(-12, -18), Vector2(-18, -17), Vector2(-14, -8)])
 		var wingr := PackedVector2Array([Vector2(-2, 8), Vector2(-12, 18), Vector2(-18, 17), Vector2(-14, 8)])
-		ci.draw_colored_polygon(wingl, accent.darkened(0.2))
-		ci.draw_colored_polygon(wingr, accent.darkened(0.2))
+		Prim.fill(ci, wingl, accent.darkened(0.2))
+		Prim.fill(ci, wingr, accent.darkened(0.2))
 		hazard_strip(ci, Vector2(-12, -17.5), Vector2(-17.5, -16.5), 1.2, shade, 1.5)
 		hazard_strip(ci, Vector2(-12, 17.5), Vector2(-17.5, 16.5), 1.2, shade, 1.5)
-		ci.draw_colored_polygon(body, hull)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(21, 0), Vector2(13, 6), Vector2(-2, 9), Vector2(-16, 8.5), Vector2(-19, 4), Vector2(-19, 1), Vector2(16, 1)]), hull_d)
+		Prim.fill(ci, body, hull)
+		Prim.fill(ci, PackedVector2Array([Vector2(21, 0), Vector2(13, 6), Vector2(-2, 9), Vector2(-16, 8.5), Vector2(-19, 4), Vector2(-19, 1), Vector2(16, 1)]), hull_d)
 		poly_outline(ci, body, sh(Color(0.3, 0.32, 0.36), shade), 0.6)
 		ci.draw_line(Vector2(-14, -6.5), Vector2(10, -4.6), accent, 1.4)
 		ci.draw_line(Vector2(-14, 6.5), Vector2(10, 4.6), accent, 1.4)
@@ -760,7 +762,7 @@ static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color,
 		rivets(ci, [Vector2(-14, -3), Vector2(-14, 3), Vector2(6, -5), Vector2(6, 5)], sh(METAL_DARK, shade), 0.5)
 		# mining laser emitter at the nose
 		ci.draw_rect(Rect2(19, -1.2, 5, 2.4), sh(METAL_DARK, shade))
-		ci.draw_circle(Vector2(24, 0), 1.2, Color(1.0, 0.4, 0.3, 0.8))
+		Prim.disc(ci, Vector2(24, 0), 1.2, Color(1.0, 0.4, 0.3, 0.8))
 		# cargo pods filling up as ore is loaded
 		for i in 4:
 			var r := Rect2(-15 + i * 4.6, -2.4, 4.0, 4.8)
@@ -771,14 +773,14 @@ static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color,
 			ci.draw_rect(Rect2(-15, -6.6, 13, 3.2), sh(cargo_col, shade))
 		for side in [-1, 1]:
 			ci.draw_rect(Rect2(-21, side * 5.0 - 3.0, 4, 6), sh(Color(0.25, 0.25, 0.28), shade))
-			ci.draw_circle(Vector2(-21, side * 5.0), 2.2, Color(0.08, 0.08, 0.08))
+			Prim.disc(ci, Vector2(-21, side * 5.0), 2.2, Color(0.08, 0.08, 0.08))
 	# cockpit with the pilot inside
-	ci.draw_colored_polygon(ellipse(Vector2(10, 0), 5.8, 4.0, 16), sh(Color(0.15, 0.25, 0.35), shade))
+	Prim.fill(ci, ellipse(Vector2(10, 0), 5.8, 4.0, 16), sh(Color(0.15, 0.25, 0.35), shade))
 	if has_pilot:
-		ci.draw_circle(Vector2(9.5, 0), 2.4, sh(pilot_col, shade))
-		ci.draw_circle(Vector2(10.4, -0.9), 0.6, Color.WHITE)
-		ci.draw_circle(Vector2(10.4, 0.9), 0.6, Color.WHITE)
-	ci.draw_colored_polygon(ellipse(Vector2(10, 0), 5.8, 4.0, 16), Color(0.55, 0.88, 1.0, 0.35))
+		Prim.disc(ci, Vector2(9.5, 0), 2.4, sh(pilot_col, shade))
+		Prim.disc(ci, Vector2(10.4, -0.9), 0.6, Color.WHITE)
+		Prim.disc(ci, Vector2(10.4, 0.9), 0.6, Color.WHITE)
+	Prim.fill(ci, ellipse(Vector2(10, 0), 5.8, 4.0, 16), Color(0.55, 0.88, 1.0, 0.35))
 	ci.draw_arc(Vector2(11, -1), 3.6, PI * 1.2, PI * 1.75, 6, Color(1, 1, 1, 0.7), 0.8)
 	# nav lights
 	var wing_y := 17.0 if kind == "miner" else 16.5
@@ -797,7 +799,7 @@ static func draw_rock(ci: CanvasItem, rk, sun_dir: Vector2, t: float, simple: bo
 	var col: Color = rk.col
 	var ls: Vector2 = sun_dir.rotated(-rk.rot)
 	if simple:
-		ci.draw_colored_polygon(rk.pts, col.darkened(0.25))
+		Prim.fill(ci, rk.pts, col.darkened(0.25))
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		return
 	var base := PackedVector2Array()
@@ -807,9 +809,9 @@ static func draw_rock(ci: CanvasItem, rk, sun_dir: Vector2, t: float, simple: bo
 		base.append(v)
 		mid.append(v * 0.9 + ls * 0.07)
 		top.append(v * 0.62 + ls * 0.24)
-	ci.draw_colored_polygon(base, sh(col, 0.32))
-	ci.draw_colored_polygon(mid, sh(col, 0.66))
-	ci.draw_colored_polygon(top, sh(col, 0.95))
+	Prim.fill(ci, base, sh(col, 0.32))
+	Prim.fill(ci, mid, sh(col, 0.66))
+	Prim.fill(ci, top, sh(col, 0.95))
 	# rim light on the sun side
 	var n: int = rk.pts.size()
 	for i in n:
@@ -822,8 +824,8 @@ static func draw_rock(ci: CanvasItem, rk, sun_dir: Vector2, t: float, simple: bo
 	for c in rk.craters:
 		var cp: Vector2 = Vector2(c.x, c.y)
 		var cr: float = c.z
-		ci.draw_circle(cp, cr, sh(col, 0.42))
-		ci.draw_circle(cp + ls * cr * 0.25, cr * 0.7, sh(col, 0.55))
+		Prim.disc(ci, cp, cr, sh(col, 0.42))
+		Prim.disc(ci, cp + ls * cr * 0.25, cr * 0.7, sh(col, 0.55))
 		ci.draw_arc(cp, cr, ls.angle() + PI * 0.4, ls.angle() + PI * 1.6, 8, sh(col, 1.15), 0.04)
 	# minerals by type
 	var kind: String = rk.kind
@@ -831,7 +833,7 @@ static func draw_rock(ci: CanvasItem, rk, sun_dir: Vector2, t: float, simple: bo
 		var sp: Vector2 = Vector2(s.x, s.y)
 		var sz: float = s.z
 		if kind == "ice":
-			ci.draw_circle(sp, sz, Color(0.92, 0.98, 1.0, 0.55))
+			Prim.disc(ci, sp, sz, Color(0.92, 0.98, 1.0, 0.55))
 			var tw := 0.5 + 0.5 * sin(t * 3.0 + sp.x * 20.0)
 			if tw > 0.8:
 				ci.draw_line(sp - Vector2(sz * 1.6, 0), sp + Vector2(sz * 1.6, 0), Color(1, 1, 1, tw), 0.025)
@@ -839,20 +841,20 @@ static func draw_rock(ci: CanvasItem, rk, sun_dir: Vector2, t: float, simple: bo
 		elif kind == "gold":
 			ci.draw_line(sp, sp + Vector2(sz * 2.2, sz * 0.8), Color(1.0, 0.85, 0.3), 0.06)
 			ci.draw_line(sp + Vector2(sz * 2.2, sz * 0.8), sp + Vector2(sz * 3.4, -sz * 0.4), Color(1.0, 0.9, 0.45), 0.05)
-			ci.draw_circle(sp, sz * 0.5, Color(1.0, 0.95, 0.6, 0.6 + 0.4 * sin(t * 2.0 + sp.y * 10.0)))
+			Prim.disc(ci, sp, sz * 0.5, Color(1.0, 0.95, 0.6, 0.6 + 0.4 * sin(t * 2.0 + sp.y * 10.0)))
 		elif kind == "iron":
-			ci.draw_circle(sp, sz * 1.4, Color(0.75, 0.35, 0.15, 0.45))
-			ci.draw_circle(sp, sz * 0.7, Color(0.85, 0.45, 0.2, 0.5))
+			Prim.disc(ci, sp, sz * 1.4, Color(0.75, 0.35, 0.15, 0.45))
+			Prim.disc(ci, sp, sz * 0.7, Color(0.85, 0.45, 0.2, 0.5))
 		elif kind == "crystal":
 			var dir := sp.normalized()
 			var tip := sp + dir * sz * 3.0
 			var side := dir.orthogonal() * sz * 0.6
 			var gl := 0.6 + 0.4 * sin(t * 2.5 + sp.x * 9.0)
-			ci.draw_circle(tip, sz * 1.6, Color(0.8, 0.5, 1.0, 0.18 * gl))
-			ci.draw_colored_polygon(PackedVector2Array([sp - side, tip, sp + side]), Color(0.72, 0.45, 1.0, 0.95))
-			ci.draw_colored_polygon(PackedVector2Array([sp, tip, sp + side]), Color(0.92, 0.78, 1.0, 0.95))
+			Prim.disc(ci, tip, sz * 1.6, Color(0.8, 0.5, 1.0, 0.18 * gl))
+			Prim.fill(ci, PackedVector2Array([sp - side, tip, sp + side]), Color(0.72, 0.45, 1.0, 0.95))
+			Prim.fill(ci, PackedVector2Array([sp, tip, sp + side]), Color(0.92, 0.78, 1.0, 0.95))
 	if rk.flash > 0.0:
-		ci.draw_colored_polygon(base, Color(1.0, 0.9, 0.7, rk.flash * 0.5))
+		Prim.fill(ci, base, Color(1.0, 0.9, 0.7, rk.flash * 0.5))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -883,8 +885,8 @@ static func draw_satellite(ci: CanvasItem, sat, sun_dir: Vector2, t: float, up_r
 			var xa: float = x0 + side * k * 3.4
 			ci.draw_line(Vector2(xa, -3), Vector2(xa + side * 3.4, 1), with_a(sh(METAL, bright), fade), 0.45)
 		# hinge
-		ci.draw_circle(Vector2(x1, -1), 1.6, with_a(sh(METAL_DARK, bright), fade))
-		ci.draw_circle(Vector2(x1, -1), 0.7, with_a(sh(METAL_LIGHT, bright), fade))
+		Prim.disc(ci, Vector2(x1, -1), 1.6, with_a(sh(METAL_DARK, bright), fade))
+		Prim.disc(ci, Vector2(x1, -1), 0.7, with_a(sh(METAL_LIGHT, bright), fade))
 	# solar wings: three panels each side, one wing snapped and hanging
 	for side in [-1.0, 1.0]:
 		var broken: bool = int(side) == int(sat.broken_side)
@@ -946,34 +948,34 @@ static func draw_satellite(ci: CanvasItem, sat, sun_dir: Vector2, t: float, up_r
 	for y in [-15.0, 13.0]:
 		ci.draw_rect(Rect2(-14.4, y, 28.8, 1.8), with_a(sh(METAL, bright), fade))
 		rivets(ci, [Vector2(-11, y + 0.9), Vector2(-4, y + 0.9), Vector2(4, y + 0.9), Vector2(11, y + 0.9)], with_a(sh(METAL_LIGHT, bright), fade), 0.35)
-	ci.draw_colored_polygon(ellipse(Vector2(0, -22), 14.0, 2.6, 18), with_a(sh(Color(0.7, 0.72, 0.76), bright), fade))
-	ci.draw_colored_polygon(ellipse(Vector2(0, -22), 10.0, 1.6, 16), with_a(sh(Color(0.5, 0.52, 0.56), bright), fade))
+	Prim.fill(ci, ellipse(Vector2(0, -22), 14.0, 2.6, 18), with_a(sh(Color(0.7, 0.72, 0.76), bright), fade))
+	Prim.fill(ci, ellipse(Vector2(0, -22), 10.0, 1.6, 16), with_a(sh(Color(0.5, 0.52, 0.56), bright), fade))
 	# scorch marks and a dented panel with wires showing
-	ci.draw_colored_polygon(ellipse(Vector2(-6.0, 4.0), 4.5, 3.0, 12), with_a(Color(0.12, 0.08, 0.04), 0.55 * fade))
-	ci.draw_colored_polygon(ellipse(Vector2(7.0, -6.0), 2.5, 3.5, 10), with_a(Color(0.12, 0.08, 0.04), 0.4 * fade))
+	Prim.fill(ci, ellipse(Vector2(-6.0, 4.0), 4.5, 3.0, 12), with_a(Color(0.12, 0.08, 0.04), 0.55 * fade))
+	Prim.fill(ci, ellipse(Vector2(7.0, -6.0), 2.5, 3.5, 10), with_a(Color(0.12, 0.08, 0.04), 0.4 * fade))
 	ci.draw_rect(Rect2(3.0, 2.0, 7.0, 7.0), with_a(Color(0.05, 0.05, 0.07), fade))
 	for k in 4:
 		var wc: Color = [Color(0.9, 0.25, 0.2), Color(0.2, 0.6, 0.95), Color(0.95, 0.85, 0.2), Color(0.3, 0.85, 0.35)][k]
 		ci.draw_line(Vector2(4.0 + k * 1.6, 2.5), Vector2(3.5 + k * 1.7 + sin(t * 2.0 + k) * 0.6, 10.5), with_a(wc, fade), 0.4)
 	# camera lens and status lights on the front
-	ci.draw_circle(Vector2(-6.0, -8.0), 3.4, with_a(sh(METAL_DARK, bright), fade))
-	ci.draw_circle(Vector2(-6.0, -8.0), 2.4, with_a(Color(0.05, 0.1, 0.2), fade))
-	ci.draw_circle(Vector2(-6.0, -8.0), 1.4, with_a(Color(0.25, 0.55, 0.95), fade))
-	ci.draw_circle(Vector2(-6.8, -8.8), 0.6, with_a(Color.WHITE, 0.8 * fade))
+	Prim.disc(ci, Vector2(-6.0, -8.0), 3.4, with_a(sh(METAL_DARK, bright), fade))
+	Prim.disc(ci, Vector2(-6.0, -8.0), 2.4, with_a(Color(0.05, 0.1, 0.2), fade))
+	Prim.disc(ci, Vector2(-6.0, -8.0), 1.4, with_a(Color(0.25, 0.55, 0.95), fade))
+	Prim.disc(ci, Vector2(-6.8, -8.8), 0.6, with_a(Color.WHITE, 0.8 * fade))
 	for k in 3:
 		var on := blink(t, 1.3, k * 0.33) > 0.5 and not explored
-		ci.draw_circle(Vector2(5.0 + k * 2.6, -11.0), 0.7, with_a(Color(0.3, 1.0, 0.4) if on else Color(0.15, 0.25, 0.15), fade))
+		Prim.disc(ci, Vector2(5.0 + k * 2.6, -11.0), 0.7, with_a(Color(0.3, 1.0, 0.4) if on else Color(0.15, 0.25, 0.15), fade))
 	# white radiator fins on the side away from the sun
 	var rx: float = -lit_side * 14.0
 	ci.draw_rect(Rect2(minf(rx, rx - lit_side * 5.0), -12.0, 5.0, 22.0), with_a(sh(Color(0.9, 0.92, 0.95), bright * 0.9), fade))
 	for k in 6:
 		ci.draw_line(Vector2(rx, -10.0 + k * 3.8), Vector2(rx - lit_side * 5.0, -10.0 + k * 3.8), with_a(sh(METAL, bright), fade), 0.4)
 	# thruster bell underneath, scorched
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-5, 20), Vector2(5, 20), Vector2(8.5, 30), Vector2(-8.5, 30)]), with_a(sh(Color(0.5, 0.48, 0.46), bright), fade))
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-1, 20), Vector2(5, 20), Vector2(8.5, 30), Vector2(3.5, 30)]), with_a(sh(Color(0.35, 0.33, 0.31), bright), fade))
-	ci.draw_colored_polygon(ellipse(Vector2(0, 30), 8.5, 1.8, 16), with_a(Color(0.06, 0.05, 0.05), fade))
+	Prim.fill(ci, PackedVector2Array([Vector2(-5, 20), Vector2(5, 20), Vector2(8.5, 30), Vector2(-8.5, 30)]), with_a(sh(Color(0.5, 0.48, 0.46), bright), fade))
+	Prim.fill(ci, PackedVector2Array([Vector2(-1, 20), Vector2(5, 20), Vector2(8.5, 30), Vector2(3.5, 30)]), with_a(sh(Color(0.35, 0.33, 0.31), bright), fade))
+	Prim.fill(ci, ellipse(Vector2(0, 30), 8.5, 1.8, 16), with_a(Color(0.06, 0.05, 0.05), fade))
 	for side in [-1.0, 1.0]:
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(side * 14.0, 16.0), Vector2(side * 16.5, 18.0), Vector2(side * 16.0, 20.0), Vector2(side * 14.0, 19.0)]), with_a(sh(METAL_DARK, bright), fade))
+		Prim.fill(ci, PackedVector2Array([Vector2(side * 14.0, 16.0), Vector2(side * 16.5, 18.0), Vector2(side * 16.0, 20.0), Vector2(side * 14.0, 19.0)]), with_a(sh(METAL_DARK, bright), fade))
 	# dish antenna on a mast, pointing up and away from the sun
 	ci.draw_line(Vector2(2, -24), Vector2(2, -33), with_a(sh(METAL_LIGHT, bright), fade), 1.2)
 	var dish_c := Vector2(2, -36)
@@ -985,11 +987,11 @@ static func draw_satellite(ci: CanvasItem, sat, sun_dir: Vector2, t: float, up_r
 	for i in range(12, -1, -1):
 		var a := da - 1.1 + i * 2.2 / 12.0
 		dish.append(dish_c + Vector2(cos(a), sin(a)) * 8.5 - Vector2(cos(da), sin(da)) * 5.0)
-	ci.draw_colored_polygon(dish, with_a(sh(Color(0.88, 0.9, 0.93), bright), fade))
+	Prim.fill(ci, dish, with_a(sh(Color(0.88, 0.9, 0.93), bright), fade))
 	var feed := dish_c + Vector2(cos(da), sin(da)) * 2.5
 	for k in [-1.0, 1.0]:
 		ci.draw_line(dish_c + Vector2(cos(da + k * 0.9), sin(da + k * 0.9)) * 3.5 - Vector2(cos(da), sin(da)) * 1.0, feed, with_a(sh(METAL, bright), fade), 0.35)
-	ci.draw_circle(feed, 0.9, with_a(sh(METAL_DARK, bright), fade))
+	Prim.disc(ci, feed, 0.9, with_a(sh(METAL_DARK, bright), fade))
 	# whip antennas and the beacon on top
 	ci.draw_line(Vector2(-10, -23), Vector2(-15, -38), with_a(sh(METAL_LIGHT, bright), fade), 0.35)
 	ci.draw_line(Vector2(10, -23), Vector2(13, -31), with_a(sh(METAL_LIGHT, bright), fade), 0.35)
@@ -1013,7 +1015,7 @@ static func draw_satellite(ci: CanvasItem, sat, sun_dir: Vector2, t: float, up_r
 		elif k % 3 == 1:
 			ci.draw_rect(Rect2(-1.6, -0.8, 3.2, 1.6), with_a(sh(Color(0.86, 0.66, 0.26), bright), fade))
 		else:
-			ci.draw_circle(Vector2.ZERO, 0.9, with_a(sh(METAL_LIGHT, bright), fade))
+			Prim.disc(ci, Vector2.ZERO, 0.9, with_a(sh(METAL_LIGHT, bright), fade))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -1026,57 +1028,57 @@ static func icon(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color 
 		"energy":
 			var pts := PackedVector2Array([Vector2(2, -10), Vector2(-6, 2), Vector2(-0.5, 2), Vector2(-2, 10), Vector2(6, -2), Vector2(0.5, -2)])
 			glow(ci, Vector2.ZERO, 5.0, Color(1.0, 0.8, 0.2, 0.25))
-			ci.draw_colored_polygon(pts, Color(1.0, 0.84, 0.25))
+			Prim.fill(ci, pts, Color(1.0, 0.84, 0.25))
 			poly_outline(ci, pts, Color(0.7, 0.45, 0.0), 0.8)
 		"food":
-			ci.draw_circle(Vector2(0, 2), 7.0, Color(0.92, 0.25, 0.22))
-			ci.draw_circle(Vector2(-2.5, -0.5), 2.2, Color(1, 0.7, 0.7, 0.6))
+			Prim.disc(ci, Vector2(0, 2), 7.0, Color(0.92, 0.25, 0.22))
+			Prim.disc(ci, Vector2(-2.5, -0.5), 2.2, Color(1, 0.7, 0.7, 0.6))
 			ci.draw_line(Vector2(0, -4), Vector2(1, -9), Color(0.45, 0.3, 0.15), 1.4)
-			ci.draw_colored_polygon(ellipse(Vector2(4, -7), 3.6, 1.8, 10), Color(0.35, 0.8, 0.3))
+			Prim.fill(ci, ellipse(Vector2(4, -7), 3.6, 1.8, 10), Color(0.35, 0.8, 0.3))
 		"ore":
 			var pts := PackedVector2Array([Vector2(-8, 2), Vector2(-5, -6), Vector2(2, -8), Vector2(8, -3), Vector2(7, 5), Vector2(0, 8), Vector2(-6, 7)])
-			ci.draw_colored_polygon(pts, Color(0.55, 0.5, 0.46))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-5, -6), Vector2(2, -8), Vector2(8, -3), Vector2(1, -1)]), Color(0.72, 0.68, 0.62))
-			ci.draw_circle(Vector2(2, 3), 1.6, Color(1.0, 0.85, 0.3))
-			ci.draw_circle(Vector2(-3, 0), 1.2, Color(0.7, 0.9, 1.0))
+			Prim.fill(ci, pts, Color(0.55, 0.5, 0.46))
+			Prim.fill(ci, PackedVector2Array([Vector2(-5, -6), Vector2(2, -8), Vector2(8, -3), Vector2(1, -1)]), Color(0.72, 0.68, 0.62))
+			Prim.disc(ci, Vector2(2, 3), 1.6, Color(1.0, 0.85, 0.3))
+			Prim.disc(ci, Vector2(-3, 0), 1.2, Color(0.7, 0.9, 1.0))
 		"parts":
 			for k in 8:
 				var a := k * TAU / 8.0
 				ci.draw_line(Vector2(cos(a), sin(a)) * 5.0, Vector2(cos(a), sin(a)) * 9.0, Color(0.75, 0.78, 0.82), 3.0)
-			ci.draw_circle(Vector2.ZERO, 6.5, Color(0.75, 0.78, 0.82))
-			ci.draw_circle(Vector2.ZERO, 2.8, Color(0.2, 0.22, 0.26))
+			Prim.disc(ci, Vector2.ZERO, 6.5, Color(0.75, 0.78, 0.82))
+			Prim.disc(ci, Vector2.ZERO, 2.8, Color(0.2, 0.22, 0.26))
 		"alien":
-			ci.draw_circle(Vector2(0, 1), 7.5, Color(0.55, 0.9, 0.45))
-			ci.draw_circle(Vector2(-2.6, 0), 2.2, Color.WHITE)
-			ci.draw_circle(Vector2(2.6, 0), 2.2, Color.WHITE)
-			ci.draw_circle(Vector2(-2.6, 0.3), 1.1, Color.BLACK)
-			ci.draw_circle(Vector2(2.6, 0.3), 1.1, Color.BLACK)
+			Prim.disc(ci, Vector2(0, 1), 7.5, Color(0.55, 0.9, 0.45))
+			Prim.disc(ci, Vector2(-2.6, 0), 2.2, Color.WHITE)
+			Prim.disc(ci, Vector2(2.6, 0), 2.2, Color.WHITE)
+			Prim.disc(ci, Vector2(-2.6, 0.3), 1.1, Color.BLACK)
+			Prim.disc(ci, Vector2(2.6, 0.3), 1.1, Color.BLACK)
 			ci.draw_line(Vector2(-2, -6), Vector2(-4, -10), Color(0.4, 0.7, 0.35), 1.0)
 			ci.draw_line(Vector2(2, -6), Vector2(4, -10), Color(0.4, 0.7, 0.35), 1.0)
-			ci.draw_circle(Vector2(-4, -10), 1.4, Color(1, 1, 0.6))
-			ci.draw_circle(Vector2(4, -10), 1.4, Color(1, 1, 0.6))
+			Prim.disc(ci, Vector2(-4, -10), 1.4, Color(1, 1, 0.6))
+			Prim.disc(ci, Vector2(4, -10), 1.4, Color(1, 1, 0.6))
 		"hull":
-			ci.draw_circle(Vector2.ZERO, 8.0, Color(0.35, 0.65, 0.4))
-			ci.draw_circle(Vector2(-2, -2), 4.0, Color(0.5, 0.8, 0.55))
+			Prim.disc(ci, Vector2.ZERO, 8.0, Color(0.35, 0.65, 0.4))
+			Prim.disc(ci, Vector2(-2, -2), 4.0, Color(0.5, 0.8, 0.55))
 			ci.draw_polyline(PackedVector2Array([Vector2(2, -8), Vector2(0, -3), Vector2(3, 1), Vector2(1, 6)]), Color(0.15, 0.1, 0.08), 1.2)
 		"shield":
 			var hexp := PackedVector2Array()
 			for k in 6:
 				var a := k * TAU / 6.0
 				hexp.append(Vector2(cos(a), sin(a)) * 8.0)
-			ci.draw_colored_polygon(hexp, Color(0.35, 0.85, 1.0, 0.5))
+			Prim.fill(ci, hexp, Color(0.35, 0.85, 1.0, 0.5))
 			poly_outline(ci, hexp, Color(0.6, 0.95, 1.0), 1.2)
 		"up", "down":
 			var dy := -1.0 if name == "up" else 1.0
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, 7.0 * dy), Vector2(-7, -4.0 * dy), Vector2(7, -4.0 * dy)]), col)
+			Prim.fill(ci, PackedVector2Array([Vector2(0, 7.0 * dy), Vector2(-7, -4.0 * dy), Vector2(7, -4.0 * dy)]), col)
 		"repair":
 			ci.draw_line(Vector2(-7, 7), Vector2(4, -4), Color(0.75, 0.78, 0.82), 3.0)
 			ci.draw_arc(Vector2(5, -5), 4.0, PI * 0.25, PI * 1.75, 10, Color(0.75, 0.78, 0.82), 2.4)
 		"shop":
 			ci.draw_rect(Rect2(-8, -4, 16, 11), col)
 			ci.draw_arc(Vector2(0, -4), 5.0, PI, TAU, 10, col, 1.8)
-			ci.draw_circle(Vector2(-3, 1), 1.2, Color(0, 0, 0, 0.6))
-			ci.draw_circle(Vector2(3, 1), 1.2, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, Vector2(-3, 1), 1.2, Color(0, 0, 0, 0.6))
+			Prim.disc(ci, Vector2(3, 1), 1.2, Color(0, 0, 0, 0.6))
 		"target":
 			ci.draw_arc(Vector2.ZERO, 7.0, 0, TAU, 20, col, 1.6, true)
 			ci.draw_line(Vector2(-10, 0), Vector2(-4, 0), col, 1.6)

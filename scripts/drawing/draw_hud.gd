@@ -4,7 +4,14 @@ extends "res://scripts/drawing/draw_shop.gd"
 # =====================================================================
 # Drawing: HUD
 # =====================================================================
+var hud_tip: String = ""
+var panel_buttons: Array = []   # buttons from the last time the panels were drawn
+var panel_n: int = 0            # how many of them are in ui_buttons right now
+
+
+## Labels, arrows, satellite tags and floating text. Drawn every frame.
 func draw_hud(ci: CanvasItem) -> void:
+	panel_n = 0
 	if state == "menu" or planets.is_empty() or watch == null:
 		return
 	var size := ci.get_viewport_rect().size
@@ -53,8 +60,8 @@ func draw_hud(ci: CanvasItem) -> void:
 			var col: Color = o.color
 			var tri := PackedVector2Array([edge + dir * 15 * u, edge + dir.rotated(2.4) * 12 * u, edge + dir.rotated(-2.4) * 12 * u])
 			if in_rng:
-				ci.draw_circle(edge, 18 * u, Color(1, 0.3, 0.3, 0.25 + 0.15 * sin(t * 6.0)))
-			ci.draw_colored_polygon(tri, col)
+				Prim.disc(ci, edge, 18 * u, Color(1, 0.3, 0.3, 0.25 + 0.15 * sin(t * 6.0)))
+			Prim.fill(ci, tri, col)
 			var dist := P.pos.distance_to(o.pos)
 			# stack labels that would overlap a label already placed
 			var lp := edge - dir * 28 * u + Vector2(0, 5 * u)
@@ -115,6 +122,34 @@ func draw_hud(ci: CanvasItem) -> void:
 			ctext(ci, fp, f["text"], int(18 * u), Color(fc, minf(1.0, life * 2.0)))
 			i += 1
 
+	hud_tip = tip
+	ui_buttons.append_array(panel_buttons)
+	panel_n = panel_buttons.size()
+
+
+## The panels, windows and messages that stay in one place. Drawn a bit less often (see views_tick).
+func draw_panels(ci: CanvasItem) -> void:
+	ui_buttons.resize(ui_buttons.size() - panel_n)   # the old ones make way for new ones
+	panel_n = 0
+	panel_buttons = []
+	if state == "menu" or planets.is_empty() or watch == null:
+		return
+	var labels := ui_buttons
+	ui_buttons = []
+	draw_panel_parts(ci)
+	panel_buttons = ui_buttons
+	panel_n = panel_buttons.size()
+	labels.append_array(panel_buttons)
+	ui_buttons = labels
+
+
+func draw_panel_parts(ci: CanvasItem) -> void:
+	var size := ci.get_viewport_rect().size
+	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
+	var P: Planet = watch
+	var ctl := can_control() and not paused
+	var screen := Rect2(Vector2.ZERO, size)
+	var tip := hud_tip
 	draw_stats_panel(ci, P, u, ctl)
 	draw_top_center(ci, size, u)
 	if cam_off.length() > PLANET_R and state == "playing" and not paused:
@@ -253,11 +288,11 @@ func draw_stats_panel(ci: CanvasItem, P: Planet, u: float, ctl: bool) -> void:
 		ci.draw_rect(Rect2(br.position, Vector2(br.size.x, 2 * u)), rc2)
 		ci.draw_rect(br, Color(rc2, 0.45), false, 1.0)
 		var hc := br.position + Vector2(13, 17) * u
-		ci.draw_circle(hc, 8 * u, Color("8bc34a").lerp(P.color, 0.35))
-		ci.draw_circle(hc + Vector2(-3, -1) * u, 2.2 * u, Color.WHITE)
-		ci.draw_circle(hc + Vector2(3, -1) * u, 2.2 * u, Color.WHITE)
-		ci.draw_circle(hc + Vector2(-3, -1) * u, 1.1 * u, Color.BLACK)
-		ci.draw_circle(hc + Vector2(3, -1) * u, 1.1 * u, Color.BLACK)
+		Prim.disc(ci, hc, 8 * u, Color("8bc34a").lerp(P.color, 0.35))
+		Prim.disc(ci, hc + Vector2(-3, -1) * u, 2.2 * u, Color.WHITE)
+		Prim.disc(ci, hc + Vector2(3, -1) * u, 2.2 * u, Color.WHITE)
+		Prim.disc(ci, hc + Vector2(-3, -1) * u, 1.1 * u, Color.BLACK)
+		Prim.disc(ci, hc + Vector2(3, -1) * u, 1.1 * u, Color.BLACK)
 		ci.draw_line(hc + Vector2(-4, -7) * u, hc + Vector2(-6, -11) * u, Color("8bc34a"), 1.2 * u)
 		ci.draw_line(hc + Vector2(4, -7) * u, hc + Vector2(6, -11) * u, Color("8bc34a"), 1.2 * u)
 		ci.draw_rect(Rect2(hc + Vector2(-8, -8) * u, Vector2(16, 4) * u), rc2.lightened(0.1))
@@ -292,11 +327,11 @@ func divider(ci: CanvasItem, x: float, y: float, w: float, label: String, u: flo
 
 ## A tiny shaded ball in a planet's color.
 func sphere_icon(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
-	ci.draw_circle(c, r + 1.5, Color(0, 0, 0, 0.6))
-	ci.draw_circle(c, r, col.darkened(0.45))
-	ci.draw_circle(c - Vector2(r, r) * 0.15, r * 0.82, col.darkened(0.1))
-	ci.draw_circle(c - Vector2(r, r) * 0.3, r * 0.5, col.lightened(0.2))
-	ci.draw_circle(c - Vector2(r, r) * 0.42, r * 0.18, Color(1, 1, 1, 0.8))
+	Prim.disc(ci, c, r + 1.5, Color(0, 0, 0, 0.6))
+	Prim.disc(ci, c, r, col.darkened(0.45))
+	Prim.disc(ci, c - Vector2(r, r) * 0.15, r * 0.82, col.darkened(0.1))
+	Prim.disc(ci, c - Vector2(r, r) * 0.3, r * 0.5, col.lightened(0.2))
+	Prim.disc(ci, c - Vector2(r, r) * 0.42, r * 0.18, Color(1, 1, 1, 0.8))
 
 
 func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
@@ -317,10 +352,10 @@ func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
 	for i in planets.size():   # one light per planet still alive
 		var lp := Vector2(mx - (planets.size() - 1) * 7.0 * u + i * 14.0 * u, tr.end.y - 14 * u)
 		var lit: bool = (planets[i] as Planet).alive
-		ci.draw_circle(lp, 4.5 * u, Color(0, 0, 0))
-		ci.draw_circle(lp, 3.5 * u, (planets[i] as Planet).color if lit else Color(0.2, 0.2, 0.22))
+		Prim.disc(ci, lp, 4.5 * u, Color(0, 0, 0))
+		Prim.disc(ci, lp, 3.5 * u, (planets[i] as Planet).color if lit else Color(0.2, 0.2, 0.22))
 		if lit:
-			ci.draw_circle(lp - Vector2(1, 1) * u, 1.3 * u, Color(1, 1, 1, 0.7))
+			Prim.disc(ci, lp - Vector2(1, 1) * u, 1.3 * u, Color(1, 1, 1, 0.7))
 	text(ci, Vector2(tr.end.x - 46 * u, tr.position.y + 31 * u), "%d/%d" % [alive_n, planets.size()], int(12 * u), Color(1, 1, 1, 0.75))
 	var y := 88 * u
 	# getting started: what to click, until a pilot and a grinder do it for you
@@ -390,14 +425,14 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 	ui_buttons.append({"r": Rect2(mc - Vector2(mr, mr), Vector2(mr, mr) * 2.0), "id": "block", "arg": null, "on": false})
 	var msc := mr / field_r()
 	var rot := -cam.rotation
-	ci.draw_circle(mc, SUN_R * msc + 2.0, Color("ffb300"))
+	Prim.disc(ci, mc, SUN_R * msc + 2.0, Color("ffb300"))
 	for i in n_lanes:
 		ci.draw_arc(mc, lane_r(i) * msc, 0, TAU, 64, Color(1, 1, 1, 0.1), 1.0, true)
 	for s in sats:
 		if not s.explored:
 			var mp: Vector2 = mc + s.pos.rotated(rot) * msc
 			var hot := ctl and mp.distance_to(mouse) < 7 * u
-			ci.draw_circle(mp, (4.0 if hot or s.uid == sat_sel else 2.4) * u, Color(1.0, 0.85, 0.3) if hot or s.uid == sat_sel else EXPLORE_MODES[s.mode]["col"])
+			Prim.disc(ci, mp, (4.0 if hot or s.uid == sat_sel else 2.4) * u, Color(1.0, 0.85, 0.3) if hot or s.uid == sat_sel else EXPLORE_MODES[s.mode]["col"])
 			if ctl:   # click a satellite on the map to explore it
 				ui_buttons.append({"r": Rect2(mp - Vector2(7, 7) * u, Vector2(14, 14) * u), "id": "sat", "arg": s.uid, "on": true})
 	if me != null and me.alive:
@@ -408,7 +443,7 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 		if not o.alive:
 			continue
 		var pp: Vector2 = mc + o.pos.rotated(rot) * msc
-		ci.draw_circle(pp, (5.0 if o == watch else 3.5) * u, o.color)
+		Prim.disc(ci, pp, (5.0 if o == watch else 3.5) * u, o.color)
 		if o == watch:
 			ci.draw_arc(pp, 8.0 * u, 0, TAU, 16, Color.WHITE, 1.5, true)
 		if me != null and me.target == o:
@@ -427,7 +462,7 @@ func draw_minimap(ci: CanvasItem, size: Vector2, u: float, ctl: bool) -> void:
 				ci.draw_rect(row, Color(1, 1, 1, 0.08))
 			ui_buttons.append({"r": row, "id": "target", "arg": o.id, "on": true})
 		var a := 1.0 if o.alive else 0.35
-		ci.draw_circle(Vector2(rx + 14 * u, y - 5 * u), 6 * u, Color(o.color, a))
+		Prim.disc(ci, Vector2(rx + 14 * u, y - 5 * u), 6 * u, Color(o.color, a))
 		# other players show their own name (the dot is their planet's color), cut short to fit beside the bar
 		var nm: String = o.name + (" (you)" if o == me else "")
 		if o.control == "remote" and o.player != "":
@@ -507,7 +542,7 @@ func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 				bx += 90 * u
 		return
 	var o: Planet = me.target
-	ci.draw_circle(Vector2(x + 8 * u, r.position.y + 20 * u), 8 * u, o.color)
+	Prim.disc(ci, Vector2(x + 8 * u, r.position.y + 20 * u), 8 * u, o.color)
 	text(ci, Vector2(x + 22 * u, r.position.y + 27 * u), "TARGET: %s" % o.name, int(17 * u), o.color.lightened(0.35))
 	bar(ci, Rect2(x, r.position.y + 36 * u, 270 * u, 10 * u), o.hp_frac(), hp_col(o.hp_frac()))
 	var d := me.pos.distance_to(o.pos)
@@ -569,7 +604,7 @@ func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var y := 200 * u
 	for i in ranked.size():
 		var p: Planet = ranked[i]
-		ci.draw_circle(Vector2(mx - 300 * u, y - 8 * u), 12 * u, p.color)
+		Prim.disc(ci, Vector2(mx - 300 * u, y - 8 * u), 12 * u, p.color)
 		text(ci, Vector2(mx - 276 * u, y), "%d.  %s%s" % [i + 1, p.name, " (you)" if p == me else (" · " + p.player if p.player != "" else "")], int(22 * u), Color.WHITE)
 		var info := "destroyed by %s" % p.killed_by
 		if p.alive:
@@ -653,7 +688,7 @@ func draw_explore_window(ci: CanvasItem, size: Vector2, u: float) -> void:
 	var w := r.size.x - 40 * u
 	text(ci, Vector2(x, y + 34 * u), "%s SATELLITE" % str(md["name"]).to_upper(), int(20 * u), col.lightened(0.25))
 	for k in 3:   # one to three lit dots
-		ci.draw_circle(Vector2(x + (6 + k * 17) * u, y + 51 * u), 5 * u, col if k <= s.mode else Color(1, 1, 1, 0.12))
+		Prim.disc(ci, Vector2(x + (6 + k * 17) * u, y + 51 * u), 5 * u, col if k <= s.mode else Color(1, 1, 1, 0.12))
 	text(ci, Vector2(x + 58 * u, y + 56 * u), "%.1fk away" % (me.pos.distance_to(s.pos) / 1000.0), int(13 * u), Color(1, 1, 1, 0.7))
 	button(ci, Rect2(r.end.x - 116 * u, y + 14 * u, 30 * u, 28 * u), "<", "sat_step", -1, true, Color("78909c"), int(15 * u))
 	button(ci, Rect2(r.end.x - 82 * u, y + 14 * u, 30 * u, 28 * u), ">", "sat_step", 1, true, Color("78909c"), int(15 * u))

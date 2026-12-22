@@ -6,7 +6,7 @@ extends "res://scripts/game/bots.gd"
 # =====================================================================
 func _process(delta: float) -> void:
 	t += delta
-	ui_buttons.clear()
+	views_tick()
 	mouse = get_viewport().get_mouse_position()
 	shop_anim = minf(1.0, shop_anim + delta * 5.0) if shop_open else 0.0
 	toast_t = maxf(0.0, toast_t - delta)
@@ -25,6 +25,45 @@ func _process(delta: float) -> void:
 		print("screenshot ", shot_file, " -> ", error_string(err))
 		shot_file = ""
 		get_tree().quit()
+
+
+## Decides which views get a new picture this frame. The world and its labels always do; the panels and the
+## menu do up to 60 times a second (less on lower quality), so a fast screen does not redraw them for nothing.
+var view_key: Array = []
+var panels_due: bool = true
+var menu_due: bool = true
+var panels_at: int = 0
+var menu_at: int = 0
+
+func views_tick() -> void:
+	var now := Time.get_ticks_msec()
+	var key := [state, paused, shop_open, sat_sel, opt_quality, get_viewport().get_visible_rect().size]
+	var fresh := key != view_key
+	view_key = key
+	panels_due = fresh or now - panels_at >= [45, 28, 13][opt_quality]
+	menu_due = fresh or now - menu_at >= [28, 13, 13][opt_quality]
+	if panels_due:
+		panels_at = now
+	if menu_due:
+		menu_at = now
+	if state != "menu" or menu_due:   # a picture that stays keeps its buttons
+		ui_buttons.clear()
+
+
+func view_due(role: String, view: Node2D) -> bool:
+	match role:
+		"panels":
+			return panels_due
+		"menu", "menu_back":
+			return menu_due
+		"lanes", "range":
+			return rings_changed(role, view)
+	return true
+
+
+## The orbit lanes and your range ring are only drawn again when they change (draw_world.gd).
+func rings_changed(_role: String, _view: Node2D) -> bool:
+	return true
 
 
 ## Holding a boost key (or the left or right arrow) for BOOST_HOLD seconds makes your planet boost.
@@ -101,6 +140,13 @@ func sim_step(delta: float) -> void:
 	match_t -= delta
 
 	var fr := field_r()
+	var near: Array = []          # planets that are still there, and how far each is from the sun
+	var near_d := PackedFloat64Array()
+	for p in planets:
+		if p.alive:
+			near.append(p)
+			near_d.append(p.pos.length())
+	var near_n := near.size()
 	for rk in rocks:
 		rk.pos += rk.vel * delta
 		rk.rot += rk.rspin * delta
@@ -108,15 +154,17 @@ func sim_step(delta: float) -> void:
 		var d: float = rk.pos.length()
 		if (d > fr and rk.vel.dot(rk.pos) > 0.0) or (d < SUN_R + 400.0 and rk.vel.dot(rk.pos) < 0.0):
 			rk.vel = rk.vel.bounce(rk.pos / d)
-		for p in planets:
-			if not p.alive:
+		var lim: float = PLANET_R + rk.r + 30.0
+		for pi in near_n:
+			if absf(d - near_d[pi]) > lim + 1.0:   # not even in the same ring around the sun: cannot touch
 				continue
+			var p: Planet = near[pi]
 			var off: Vector2 = rk.pos - p.pos
-			var lim: float = PLANET_R + rk.r + 30.0
 			if off.length_squared() < lim * lim:
 				var ol := off.length()
 				var n := off / maxf(ol, 0.01)
 				rk.pos = p.pos + n * lim
+				d = rk.pos.length()
 				if rk.vel.dot(n) < 0.0:
 					rk.vel = rk.vel.bounce(n)
 	for i in range(rocks.size() - 1, -1, -1):
