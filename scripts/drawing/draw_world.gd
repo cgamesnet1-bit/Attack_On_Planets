@@ -1348,8 +1348,9 @@ func draw_hand_mining(ci: CanvasItem, lw: float) -> void:
 	if me == null or not me.alive or state != "playing":
 		return
 	var wp := ci.get_global_mouse_position()
-	var rk = pick_rock(wp)
-	var mill = pick_mill(me, wp)
+	var hit := pick_at(wp)
+	var rk = hit[1] if hit[0] == "mine" else null
+	var mill = hand_mill(me) if hit[0] == "grind" and not me.ore.is_empty() else null
 	var early := count_w(me, "pilot") == 0
 	# the dashed reach circle: always at the start, otherwise while pointing at a rock
 	if early or rk != null:
@@ -1372,11 +1373,11 @@ func draw_hand_mining(ci: CanvasItem, lw: float) -> void:
 			var a: float = float(h) * 2.1 + rk.rot
 			ci.draw_line(rk.pos + Vector2.from_angle(a) * rk.size() * 0.2, rk.pos + Vector2.from_angle(a + 0.3) * rk.size() * 0.9, Color(0.1, 0.05, 0.02, 0.9), maxf(lw * 1.5, 3.0))
 	if mill != null:
-		var c: Vector2 = bpoint(me, mill, Vector2(0, -26))
+		# pointing at your planet with ore waiting: a ring that fills up with every click
 		var prog := float(mill.get("hand", 0.0))
-		ci.draw_arc(c, 52.0 * BSCALE, 0.0, TAU, 32, Color(1.0, 0.85, 0.3, 0.85), lw * 2.2, true)
+		ci.draw_arc(me.pos, PLANET_R + 12.0, 0.0, TAU, 96, Color(1.0, 0.85, 0.3, 0.45), lw * 2.0, true)
 		if prog > 0.0:
-			ci.draw_arc(c, 60.0 * BSCALE, -PI / 2.0, -PI / 2.0 + TAU * prog, 32, Color(1.0, 0.95, 0.6), lw * 4.0, true)
+			ci.draw_arc(me.pos, PLANET_R + 12.0, -PI / 2.0 + cam.rotation, -PI / 2.0 + cam.rotation + TAU * prog, 96, Color(1.0, 0.95, 0.6), lw * 5.0, true)
 
 
 # =====================================================================

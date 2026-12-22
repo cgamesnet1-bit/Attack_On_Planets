@@ -210,22 +210,20 @@ func click(pos: Vector2) -> void:
 	if state != "playing" or paused or not can_control():
 		return
 	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos
-	# hand work: click your Grinder Mill to grind ore, click a rock to mine it
-	var mill = pick_mill(me, wp)
-	if mill != null:
-		act(["grind", me.buildings.find(mill)])
-		return
-	var rk = pick_rock(wp)
-	if rk != null:
-		act(["mine", rk.uid])
-		return
-	var sat = pick_sat(wp)
-	if sat != null:
-		open_sat(sat.uid)
-		return
-	var o = pick_planet(wp)
-	if o != null and o != me:
-		act(["target", o.id])
+	var hit := pick_at(wp)
+	match hit[0]:
+		"grind":   # hand work: click your planet to grind ore, click a rock to mine it
+			var mill = hand_mill(me)
+			if mill != null:
+				act(["grind", me.buildings.find(mill)])
+			else:
+				say(me, "You need a Grinder Mill to grind ore. Buy one in the shop!", Color("ffcc80"))
+		"mine":
+			act(["mine", hit[1].uid])
+		"sat":
+			open_sat(hit[1].uid)
+		"target":
+			act(["target", hit[1].id])
 
 
 ## Open the explore window for a satellite.
@@ -246,28 +244,6 @@ func step_sat(dir: int) -> void:
 		if list[i].uid == sat_sel:
 			at = i
 	open_sat(list[posmod(at + dir, list.size())].uid)
-
-
-func pick_sat(wp: Vector2):
-	var best = null
-	var best_d := 90.0 / maxf(cam.zoom.x, 0.3)
-	for s in sats:
-		var d: float = s.pos.distance_to(wp)
-		if d < best_d and not s.explored:
-			best_d = d
-			best = s
-	return best
-
-
-func pick_planet(wp: Vector2):
-	var best = null
-	var best_d := PLANET_R + 60.0 / maxf(cam.zoom.x, 0.1)
-	for p in planets:
-		var d: float = p.pos.distance_to(wp)
-		if p.alive and d < best_d:
-			best_d = d
-			best = p
-	return best
 
 
 func press(id: String, arg) -> void:

@@ -278,7 +278,7 @@ func do_hand_mine(p: Planet, rk: Rock) -> bool:
 	return true
 
 
-## Grinding by hand: click a Grinder Mill a few times to turn one ore into energy.
+## Grinding by hand: click your planet a few times to turn one ore into energy (it happens in mill b).
 func do_hand_grind(p: Planet, b: Dictionary) -> bool:
 	if p == null or not p.alive or b.is_empty() or p.hand_cd > 0.0:
 		return false

@@ -145,11 +145,11 @@ const MATS := {
 	"gold": {"name": "Gold", "color": Color("ffd54f")},
 	"alloy": {"name": "Alien Alloy", "color": Color("ce93d8")},
 }
-# ---------- Mining by hand (click rocks, then click a Grinder Mill) ----------
+# ---------- Mining by hand (click rocks, then click your planet) ----------
 const HAND_RANGE := 1150.0     # how far from your planet you can click rocks (before upgrades, see hand_range)
 const REACH_STEP := 250.0      # Rock Grabber: this much farther per level
 const HAND_HITS := 3           # clicks to knock a chunk off a rock
-const HAND_GRIND := 4          # clicks on a Grinder Mill to grind one ore
+const HAND_GRIND := 4          # clicks on your planet to grind one ore
 
 const ROCK_KINDS := [
 	{"name": "stone", "color": Color("8d8478"), "value": 6.0, "weight": 60, "drops": {"metal": 0.15}},
@@ -479,15 +479,60 @@ func pick_rock(wp: Vector2):
 	return best
 
 
-## One of the planet's Grinder Mills under a world position (or null).
-func pick_mill(p: Planet, wp: Vector2):
-	if p == null or not p.alive:
-		return null
+## The Grinder Mill that hand grinding uses: the one you already started on, or else the first one (null if there is none).
+func hand_mill(p: Planet):
+	var best = null
 	for b in p.buildings:
 		if b["kind"] == "mill" and float(b["built"]) >= 1.0:
-			if bpoint(p, b, Vector2(0, -26)).distance_to(wp) < 46.0 * BSCALE:
-				return b
-	return null
+			if best == null or float(b.get("hand", 0.0)) > float(best.get("hand", 0.0)):
+				best = b
+	return best
+
+
+## The satellite within a distance of a world position (or null).
+func pick_sat(wp: Vector2, reach: float):
+	var best = null
+	for s in sats:
+		var d: float = s.pos.distance_to(wp)
+		if d < reach and not s.explored:
+			reach = d
+			best = s
+	return best
+
+
+## The planet whose edge is within a distance of a world position (or null).
+func pick_planet(wp: Vector2, extra: float):
+	var best = null
+	var best_d := PLANET_R + extra
+	for p in planets:
+		var d: float = p.pos.distance_to(wp)
+		if p.alive and d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## What a click at a world position does: ["grind" (your planet), null], ["mine", rock], ["sat", satellite],
+## ["target", planet] or ["", null]. Satellites go before rocks: zoomed out, a rock is easy to hit by accident.
+func pick_at(wp: Vector2) -> Array:
+	var z := maxf(cam.zoom.x, 0.05)
+	var o = pick_planet(wp, 0.0)
+	var sat = null if o != null else pick_sat(wp, maxf(90.0, 30.0 / z))
+	var rk = null if o != null or sat != null else pick_rock(wp)
+	if sat == null and rk == null:   # nothing right under the mouse: what is close by?
+		if o == null and wp.distance_to(me.pos) < PLANET_R + 90.0:   # the buildings on your planet
+			o = me
+		if o == null:
+			sat = pick_sat(wp, 90.0 / maxf(z, 0.3))
+		if o == null and sat == null:
+			o = pick_planet(wp, 60.0 / maxf(z, 0.1))
+	if sat != null:
+		return ["sat", sat]
+	if rk != null:
+		return ["mine", rk]
+	if o == me:
+		return ["grind", null]
+	return ["target", o] if o != null else ["", null]
 
 
 # =====================================================================
@@ -536,7 +581,7 @@ var acct_since: String = ""
 const DEFAULT_SERVER := "wss://attack-on-planets-lobby.onrender.com"
 const LOCAL_SERVER := "ws://127.0.0.1:8910"
 var server_url: String = DEFAULT_SERVER
-var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "best_min": 0.0, "last": []}
+var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "last": []}
 var my_sats: int = 0           # satellites your explorers searched this match
 
 
@@ -691,8 +736,6 @@ func record_match() -> void:
 	records["kills"] = int(records["kills"]) + me.kills
 	records["best_kills"] = maxi(int(records["best_kills"]), me.kills)
 	records["sats"] = int(records["sats"]) + my_sats
-	if me.alive:
-		records["best_min"] = maxf(float(records["best_min"]), mins)
 	var last: Array = records["last"]
 	last.push_front({"won": won, "alive": me.alive, "kills": me.kills, "min": mins, "players": planets.size(),
 		"diff": bot_level, "name": me.name, "date": Time.get_date_string_from_system()})

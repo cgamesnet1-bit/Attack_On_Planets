@@ -23,7 +23,7 @@ var how_seen: int = 0          # the furthest how-to-play page a new player has 
 
 const GAME_VERSION := "v0.5"
 const TIPS := [
-	"Tip: at the start, click rocks near your planet, then click your Grinder Mill.",
+	"Tip: at the start, click rocks near your planet, then click your planet to grind the ore.",
 	"Tip: ice rocks drop crystal, iron rocks drop metal and copper, gold rocks drop gold.",
 	"Tip: Explorers can reach any satellite, even on the other side of the sun.",
 	"Tip: hold the middle mouse button to look around. Press Space to go back to your planet.",
@@ -931,7 +931,7 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	y += 44 * u
 	var rules := ["Last planet standing wins. When time is up, the rings break apart!",
 		"Every player gets an orbit lane. W / S moves you to the next lane.",
-		"Start by clicking rocks near your planet, then your Grinder Mill."]
+		"Start by clicking rocks near your planet, then click your planet to grind the ore."]
 	var ricons := ["best", "lanes", "rock"]
 	for i in rules.size():
 		play_icon(ci, ricons[i], Vector2(x + 8 * u, y - 5 * u), u * 0.7, Color(1.0, 0.8, 0.3, 0.9 * fade))
@@ -1029,7 +1029,7 @@ func draw_menu_how(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void
 				"",
 				"1.  Click the floating rocks near your planet (inside the dashed",
 				"     circle). Three clicks break off a chunk, and it flies home.",
-				"2.  Click your Grinder Mill. Four clicks turn one ore into energy.",
+				"2.  Click your planet. Four clicks grind one ore into energy.",
 				"3.  Open the SHOP (bottom right, or B) and hire a Pilot and a",
 				"     Grinder. They do the work for you, and the rest of the shop",
 				"     unlocks once you have bought one of each.",
@@ -1317,7 +1317,7 @@ func draw_how_art(ci: CanvasItem, a: Rect2, u: float) -> void:
 # ---- page 1: mine a rock, grind the ore, open the shop ----
 func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -> void:
 	var beats := [[0.0, "Click a floating rock near your planet."], [3.0, "Three clicks break off a chunk of ore."],
-		[4.4, "Click your Grinder Mill to grind the ore."], [7.4, "Each ore turns into energy!"], [8.2, "Now open the SHOP and hire workers."]]
+		[4.4, "Click your planet to grind the ore."], [7.4, "Each ore turns into energy!"], [8.2, "Now open the SHOP and hire workers."]]
 	var pc: Vector2 = o + Vector2(92, 250) * s
 	var pr := 78.0 * s
 	ci.draw_arc(pc, 205 * s, -1.25, -0.25, 40, Color(0.5, 1.0, 0.6, 0.18), 1.5, true)
@@ -1387,10 +1387,10 @@ func how_clip_start(ci: CanvasItem, a: Rect2, s: float, vt: float, o: Vector2) -
 	if glow_on:
 		ci.draw_rect(sb.grow((2.0 + 2.0 * sin(game.t * 8.0)) * s), Color(1.0, 0.85, 0.3, 0.9), false, 2.0)
 	game.ctext(ci, sb.get_center() + Vector2(0, 5) * s, "SHOP", int(15 * s), Color.WHITE)
-	# the cursor's path: to the rock, to the mill, to the shop
+	# the cursor's path: to the rock, to the planet, to the shop
 	var cur := o + Vector2(160, 190) * s
 	cur = cur.lerp(rp + Vector2(4, 6) * s, hw(vt, 0.3, 1.2))
-	cur = cur.lerp(mill_p + Vector2(10, -30) * s, hw(vt, 4.2, 5.0))
+	cur = cur.lerp(pc + Vector2(14, -26) * s, hw(vt, 4.2, 5.0))
 	cur = cur.lerp(sb.get_center(), hw(vt, 8.4, 9.2))
 	var down := false
 	for ck in clicks + mclicks + [9.4]:
@@ -1787,11 +1787,12 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		["Wins", str(wins), Color("a5d6a7"), "wins"],
 		["Planets destroyed", str(int(game.records["kills"])), Color("ef9a9a"), "kills"],
 		["Most in one match", str(int(game.records["best_kills"])), Color("ffcc80"), "best"],
-		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"],
-		["Longest survival", "%d min" % int(float(game.records["best_min"])), Color("ce93d8"), "time"]]
+		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"]]
 	var gx := r.position.x + 250 * u
-	var cwid := (r.end.x - 28 * u - gx - 24 * u) / 3.0
-	for i in cards.size():
+	var full := r.end.x - 28 * u - gx
+	for i in cards.size():   # three on top, two wider ones below
+		var cols_n := 3 if i < 3 else 2
+		var cwid := (full - (cols_n - 1) * 12 * u) / cols_n
 		var cr := Rect2(gx + (i % 3) * (cwid + 12 * u), r.position.y + 84 * u + int(i / 3) * 104 * u, cwid, 92 * u)
 		var acc: Color = cards[i][2]
 		var hov := cr.has_point(game.mouse)
@@ -1885,10 +1886,6 @@ func record_icon(ci: CanvasItem, kind: String, c: Vector2, u: float, col: Color)
 			ci.draw_rect(Rect2(c + Vector2(-15, -3) * u, Vector2(9, 6) * u), Color(col, col.a * 0.7))
 			ci.draw_rect(Rect2(c + Vector2(6, -3) * u, Vector2(9, 6) * u), Color(col, col.a * 0.7))
 			ci.draw_arc(c + Vector2(0, -7) * u, 5 * u, PI * 0.2, PI * 0.8, 8, col, 1.5 * u)
-		"time":      # a clock
-			ci.draw_arc(c, 10 * u, 0, TAU, 24, col, 2.0 * u, true)
-			ci.draw_line(c, c + Vector2.from_angle(game.t * 0.5) * 7 * u, col, 2.0 * u)
-			ci.draw_line(c, c + Vector2.from_angle(game.t * 3.0) * 8.5 * u, col, 1.2 * u)
 
 
 ## Pages that live in menu_pages.gd (servers, lobby, account, settings).

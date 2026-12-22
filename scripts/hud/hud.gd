@@ -126,6 +126,8 @@ func draw_labels(ci: CanvasItem) -> void:
 		ci.draw_rect(tag, Color((md["col"] as Color).darkened(0.45), 0.92))
 		ci.draw_rect(tag, md["col"] if s.claimed == null else s.claimed.owner.color, false, 1.5 if s.claimed == null else 3.0)
 		game.ctext(ci, mk + Vector2(0, 5 * u), str(md["name"]).to_upper(), int(12 * u), Color.WHITE)
+		if ctl:
+			game.ui_buttons.append({"r": tag.grow(3 * u), "id": "sat", "arg": s.uid, "on": true})
 		if s.uid == game.sat_sel:
 			ci.draw_rect(tag.grow(4 * u), Color(1.0, 0.85, 0.3), false, 2.5)
 		if s.claimed != null and s.claimed.state == "salvage":   # how far the search is
@@ -387,7 +389,7 @@ func draw_top_center(ci: CanvasItem, size: Vector2, u: float) -> void:
 		if game.me.ore.is_empty() and game.carried.is_empty() and game.me.energy < 45.0:
 			step = "STEP 1:  Click floating rocks inside the dashed circle (3 clicks break off a chunk of ore)"
 		elif not game.me.ore.is_empty() and game.me.energy < 45.0:
-			step = "STEP 2:  Click your Grinder Mill to grind ore into energy (4 clicks per ore)"
+			step = "STEP 2:  Click your planet to grind the ore into energy (4 clicks per ore)"
 		else:
 			step = "STEP 3:  Open the SHOP and hire a %s so this happens by itself" % ("Pilot" if need_p else "Grinder")
 			if need_p and need_g:

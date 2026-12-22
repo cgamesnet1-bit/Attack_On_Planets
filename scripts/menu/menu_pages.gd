@@ -432,7 +432,7 @@ func set_controls(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 		game.text(ci, Vector2(cr.position.x, y + 22 * u), mn_bind_note, int(13 * u), Color(0.6, 1.0, 0.7, minf(1.0, mn_bind_note_t) * fade))
 	y += 52 * u
 	var always := ["Always work too: the arrow keys (change lanes, boost, shop tabs), Tab (shop), Esc (pause).",
-		"Mouse: click rocks, mills, planets and satellites. Hold the middle button (the wheel) to move the camera."]
+		"Mouse: click rocks, satellites, your planet and other planets. Hold the middle button (the wheel) to move the camera."]
 	for s in always:
 		game.text(ci, Vector2(cr.position.x, y), s, int(12 * u), Color(0.8, 0.86, 1.0, 0.6 * fade))
 		y += 20 * u

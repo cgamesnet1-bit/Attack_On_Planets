@@ -87,8 +87,8 @@ under `[keys]`). The arrow keys, Tab and Esc always work as well.
 | F | Start or stop firing at your target. |
 | R | Repair your planet. Costs energy. Not possible while you are under fire. |
 | Click a floating rock | Mine it by hand (it must be inside the dashed circle). 3 clicks break off a chunk. |
-| Click a Grinder Mill | Grind ore by hand. 4 clicks turn one ore into energy. |
-| Click a satellite (also on the round map) | Open the explore window. Its < and > buttons step through the satellites. |
+| Click your planet | Grind ore by hand (you need a Grinder Mill). 4 clicks turn one ore into energy. |
+| Click a satellite or its tag (also on the round map) | Open the explore window. Its < and > buttons step through the satellites. |
 | Mouse wheel / + / − | Zoom in or out. |
 | Hold the middle mouse button | Move the camera around. Space goes back to your planet. |
 | Esc | Pause, or close the shop. |
@@ -101,7 +101,7 @@ You can't move to a lane if another planet blocks the way.
 
 ## Getting started
 You start with little energy and no pilots or grinders. Click rocks near your planet to break off
-chunks, then click your Grinder Mill to turn the ore into energy. Buy a Pilot and a Grinder as
+chunks, then click your planet to turn the ore into energy. Buy a Pilot and a Grinder as
 soon as you can, and they take over the work. At first they are the only two things the shop sells:
 once you have bought one of each, everything else unlocks for the rest of the match.
 
