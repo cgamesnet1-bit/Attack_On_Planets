@@ -116,6 +116,8 @@ func place_menu_globe(n: Node2D, c: Vector2, r: float, light: Vector2, flash: fl
 	n.visible = true
 	n.position = c
 	n.scale = Vector2(r, r)
+	if n.is_inside_tree():   # not the small pictures, which are painted only once anyway
+		game.low_paint.globe(n, game.opt_quality == 0)
 	for ch in n.get_children():
 		var m: ShaderMaterial = (ch as Polygon2D).material
 		m.set_shader_parameter("light_dir", light)
@@ -331,6 +333,7 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		var half := sr / 0.3
 		mn_sun.visible = true
 		(mn_sun.material as ShaderMaterial).set_shader_parameter("quality", game.opt_quality)
+		game.low_paint.sun(mn_sun.material, game.opt_quality == 0)
 		mn_sun.position = sun - Vector2(half, half)
 		mn_sun.size = Vector2(half, half) * 2.0
 	draw_menu_orbits(ci, size, u, true)
@@ -747,9 +750,9 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 	var icon_c := rr.position + Vector2(38 * u, rr.size.y * 0.5)
 	menu_icon(ci, id, icon_c, u, Color(accent.lightened(0.35), fade), hov)
 	var tx := 64.0 * u
-	game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -7) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
+	game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -4) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
 	if sub != "":
-		game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 17 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
+		game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 22 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
 	if hov:
 		var ax := rr.end.x - 34 * u + sin(game.t * 6.0) * 3.0 * u
 		var ay := rr.get_center().y
@@ -810,9 +813,7 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 
 
 const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play", "66bb6a"],
-	["ACCOUNT", "Your name, and customize your planet", "m_account", "29b6f6"],
-	["ACHIEVEMENTS", "Unlock surfaces, rings, moons and trails", "m_awards", "ffd54f"],
-	["LEADERBOARD", "The 10 best players", "m_leaders", "ff8a65"],
+	["ACCOUNT", "Your planet, achievements, leaderboard", "m_account", "29b6f6"],
 	["SETTINGS", "Graphics, audio, controls, tutorial", "m_settings", "ab47bc"],
 	["RECORDS", "Your wins and best matches", "m_records", "ffb300"],
 	["QUIT", "", "m_quit", "ef5350"]]
@@ -822,9 +823,9 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	draw_menu_title(ci, size, u, size.y * 0.17, int(74 * u))
 	game.ctext(ci, Vector2(size.x * 0.5, size.y * 0.17 + 46 * u), "Mine space rocks. Feed your aliens. Loot old satellites. Blow up rival planets.", int(17 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
 	var bw := 360 * u
-	var bh := 45 * u
+	var bh := 50 * u
 	var y0 := size.y * 0.35
-	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 7 * u) + 31 * u)
+	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 9 * u) + 31 * u)
 	ci.draw_rect(back, Color(0.02, 0.04, 0.1, 0.45 * fade))
 	for k in int(back.size.y / (4 * u)):
 		if k % 2 == 0:
@@ -834,13 +835,13 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	menu_brackets(ci, back, u, Color(1.0, 0.75, 0.3, 0.8 * fade))
 	for i in MAIN_ITEMS.size():
 		var it: Array = MAIN_ITEMS[i]
-		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 7 * u), bw, bh)
+		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 9 * u), bw, bh)
 		if r.has_point(game.mouse):
 			menu_sel = i
 		menu_button(ci, r, it[0], it[1], it[2], menu_sel == i, Color(it[3]), u, fade)
 	# quick look at the match you would start
 	var info := "%s  ·  playing as %s  ·  ID #%s" % [game.acct_name, game.NAMES[game.my_pick], game.acct_id]
-	game.ctext(ci, Vector2(size.x * 0.5, y0 + MAIN_ITEMS.size() * (bh + 7 * u) + 28 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
+	game.ctext(ci, Vector2(size.x * 0.5, y0 + MAIN_ITEMS.size() * (bh + 9 * u) + 28 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
 	# tip of the moment, bottom center
 	var tip: String = TIPS[int(game.t / 7.0) % TIPS.size()]
 	if not game.opt_tips:

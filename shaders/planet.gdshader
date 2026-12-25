@@ -29,6 +29,8 @@ uniform float cloud_amt = 0.78;
 uniform vec3 cloud_col = vec3(1.0);
 uniform float city_amt = 1.0;
 
+uniform int bake = 0;              // 1 and 2: paint the pictures planet_low.gdshader uses, without light
+
 varying vec2 lp;
 
 void vertex() {
@@ -201,6 +203,15 @@ void fragment() {
 		col = mix(col, vec3(1.0, 0.35, 0.25), flash * 0.35);
 		col = mix(col, vec3(0.05), dead);
 		COLOR = vec4(col, 1.0);
+		if (bake > 0) {
+			float cover = smoothstep(0.48, 0.78, fbm(rot2(sp, cloud_rot) * 1.7 + vec2(seed * 1.7, 2.0))) * cloud_amt;
+			float lights = water ? 0.0 : step(0.83, noise(q * 42.0)) * smoothstep(0.45, 0.7, fbm(q * 6.0 + 20.0)) * (1.0 - cap) * city_amt;
+			if (bake == 1) {
+				COLOR = vec4(mix(c, cloud_col, cover), 1.0);
+			} else {
+				COLOR = vec4(fbm(q * 3.0 + 11.0), water ? sea_glow * (1.0 - cover) : 0.0, lights * (1.0 - cover), 1.0);
+			}
+		}
 	} else {
 		float span = halo_r - 1.0;
 		float t = max(r - 1.0, 0.0) / span;

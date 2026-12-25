@@ -8,11 +8,13 @@ const SPACE_SHADER := preload("res://shaders/space.gdshader")
 const SUN_SHADER := preload("res://shaders/sun.gdshader")
 const PLANET_SHADER := preload("res://shaders/planet.gdshader")
 const Extras := preload("res://scripts/drawing/planet_extras.gd")
+const LowPaint := preload("res://scripts/drawing/low_paint.gd")
 const HALO_R := 1.35
 
 var bg_mat: ShaderMaterial = null
 var sun_rect: ColorRect = null
 var planet_layer: Node2D = null
+var low_paint := LowPaint.new()       # the simple pictures of Low quality
 var planet_nodes: Dictionary = {}
 var planet_extras: Dictionary = {}   # planet -> its rings and moons
 
@@ -27,6 +29,7 @@ func setup_fancy(bg_layer: CanvasLayer) -> void:
 	bg_mat.shader = SPACE_SHADER
 	bg.material = bg_mat
 	bg_layer.add_child(bg)
+	add_child(low_paint)
 	sun_rect = ColorRect.new()
 	var sm := ShaderMaterial.new()
 	sm.shader = SUN_SHADER
@@ -88,6 +91,9 @@ func sync_fancy(ci: CanvasItem) -> void:
 	bg_mat.set_shader_parameter("screen_size", vs)
 	bg_mat.set_shader_parameter("quality", opt_quality)
 	(sun_rect.material as ShaderMaterial).set_shader_parameter("quality", opt_quality)
+	low_paint.space(bg_mat, opt_quality == 0)
+	if state != "menu":
+		low_paint.sun(sun_rect.material, opt_quality == 0)
 	var hide_world: bool = state == "menu" or planets.is_empty()
 	sun_rect.visible = state != "menu"
 	for key in planet_nodes.keys():
@@ -109,6 +115,7 @@ func sync_fancy(ci: CanvasItem) -> void:
 			ex.hide()
 		if not n.visible:
 			continue
+		low_paint.globe(n, opt_quality == 0)
 		n.position = p.pos
 		n.rotation = p.spin
 		var surf: Polygon2D = n.get_child(1)

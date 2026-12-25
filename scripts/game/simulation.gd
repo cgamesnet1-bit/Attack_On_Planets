@@ -39,10 +39,11 @@ var menu_at: int = 0
 
 func views_tick() -> void:
 	var now := Time.get_ticks_msec()
-	var key := [state, paused, shop_open, sat_sel, opt_quality, get_viewport().get_visible_rect().size]
+	var key := [state, paused, shop_open, sat_sel, opt_quality, get_viewport().get_visible_rect().size,
+		opt_quality == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)]   # so Low still answers a click at once
 	var fresh := key != view_key
 	view_key = key
-	panels_due = fresh or now - panels_at >= [45, 28, 13][opt_quality]
+	panels_due = fresh or now - panels_at >= [110, 28, 13][opt_quality]
 	menu_due = fresh or now - menu_at >= [28, 13, 13][opt_quality]
 	if panels_due:
 		panels_at = now

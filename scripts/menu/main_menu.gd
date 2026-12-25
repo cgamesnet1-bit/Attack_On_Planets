@@ -157,6 +157,8 @@ func go_back() -> void:
 			open_page("servers")
 		"play":
 			open_page("servers")
+		"leaders", "awards":   # opened from the Account page
+			open_page("account")
 		_:
 			open_page("main")
 
@@ -183,6 +185,7 @@ func press(id: String, arg) -> bool:
 			set_tab = int(arg)
 		"o_quality":
 			game.opt_quality = int(arg)
+			game.apply_quality()
 			game.save_settings()
 		"o_cap":
 			game.opt_fps_cap = int(arg)

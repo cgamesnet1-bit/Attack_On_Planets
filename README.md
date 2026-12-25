@@ -34,12 +34,12 @@ of ships in the winner's own trail. A click skips to the results. It is in `scri
   (16 looks), **Rings** (6 kinds, 12 colors), **Moons** (up to 3, each with its own look and size) and **Trails** (7 kinds of engine
   blast, 12 colors). You start with the classic ones; achievements unlock the rest (point at a padlock to see which one). Other players see your look in the lobby and in matches. It never changes how a match plays.
   The glow around a planet always keeps its color. The lists are in `scripts/drawing/looks.gd`. It is saved on this computer.
-- **Achievements**: 60 of them, and each unlocks one surface, ring, moon, trail or color. The 8 secret ones and 11 easter eggs show "???"
+- **Achievements** (in the Account menu): 60 of them, and each unlocks one surface, ring, moon, trail or color. The 8 secret ones and 11 easter eggs show "???"
   until you get them. Matches against bots count too, except where another player is needed. The list is `LIST` in
   `scripts/game/achievements.gd`; they are saved in `achievements.cfg` in the user folder. That file only watches the match, so it must
   never change anything in it.
-- **Leaderboard**: the 10 players with the most score points, and your own place.
-- **Settings** has tabs: **Graphics** (quality: Low, Medium or High, fullscreen, V-Sync, frame limit, FPS counter, with a preview),
+- **Leaderboard** (in the Account menu): the 10 players with the most score points, and your own place.
+- **Settings** has tabs: **Graphics** (quality: Low for old computers, Medium or High, fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),
   **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play; it also opens by itself the first time you start the game, and you go through all 4 pages before the menu).
 - **Records** and **Quit**.
@@ -240,6 +240,7 @@ scripts/
     prim.gd                 circles and polygons that are cheap to redraw every frame (use these, not draw_circle)
     looks.gd                the surfaces, rings, moons and trails you can pick
     planet_extras.gd        draws the rings and moons around a planet
+    low_paint.gd            Low quality: paints the planets, sun and sky once, then only shows the pictures
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
   hud/                      the screen during a match (it reaches the match through `game`)
     hud.gd                  stats, minimap, lane and target panels, explore window, pause, results

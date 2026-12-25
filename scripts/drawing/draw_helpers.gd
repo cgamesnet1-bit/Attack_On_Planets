@@ -386,9 +386,12 @@ func mat_icon(ci: CanvasItem, c: Vector2, s: float, m: String) -> void:
 # ---------------------------------------------------------------------
 # UI helpers: text, panels, buttons, bars and small icons (used by the HUD and the satellite view)
 # ---------------------------------------------------------------------
+var on_panel: bool = false   # drawing the panels or the shop right now (hud.gd)
+
 func text(ci: CanvasItem, pos: Vector2, s: String, fs: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	var outline: int = maxi(3, fs / 5)
-	ci.draw_string_outline(font, pos, s, align, width, fs, outline, Color(0, 0, 0, 0.75 * col.a))
+	if opt_quality > 0 or fs > 14 or not on_panel:   # Low: small text on a dark panel has no edge, which halves its cost
+		var outline: int = maxi(3, fs / 5)
+		ci.draw_string_outline(font, pos, s, align, width, fs, outline, Color(0, 0, 0, 0.75 * col.a))
 	ci.draw_string(font, pos, s, align, width, fs, col)
 
 
@@ -444,7 +447,7 @@ func cached_ui(ci: CanvasItem, key: String, build: Callable) -> void:
 
 
 func panel(ci: CanvasItem, r: Rect2, a := 0.8) -> void:
-	cached_ui(ci, "p%s|%.2f" % [r, a], build_panel.bind(r, a))
+	cached_ui(ci, "p%s|%.2f|%s" % [r, a, opt_quality == 0], build_panel.bind(r, a))
 	ui_buttons.append({"r": r, "id": "block", "arg": null, "on": false})
 
 
@@ -452,6 +455,11 @@ func panel(ci: CanvasItem, r: Rect2, a := 0.8) -> void:
 ## screen inset into it. Everything has crisp edges (no see-through glass, so nothing looks smudged).
 func build_panel(r: Rect2, a: float) -> void:
 	var fw := clampf(minf(r.size.x, r.size.y) * 0.05, 3.0, 6.0)
+	if opt_quality == 0:   # Low: a plain frame and screen, so nothing is painted over and over
+		mb_rect(r, Color(0.2, 0.22, 0.27))
+		mb_hline(r.position.x, r.end.x, r.position.y + 0.5, 1.0, Color(0.55, 0.6, 0.68))
+		mb_rect(r.grow(-fw), Color(0.042, 0.055, 0.09))
+		return
 	mb_rect(Rect2(r.position + Vector2(4, 5), r.size), Color(0, 0, 0, 0.45))
 	mb_rect(Rect2(r.position + Vector2(2, 2), r.size), Color(0, 0, 0, 0.35))
 	mb_rect(r, Color(0.17, 0.19, 0.23))
@@ -511,7 +519,8 @@ func button(ci: CanvasItem, r: Rect2, label: String, id: String, arg = null, on 
 	var cap := r if not down else Rect2(r.position + Vector2(0, 1.5), r.size - Vector2(0, 1.5))
 	if label != "":
 		var ly := cap.position.y + cap.size.y * 0.5 + fs * 0.36 - (1.0 if not down else 0.0)
-		ctext(ci, Vector2(cap.get_center().x, ly + 1.0), label, fs, Color(0, 0, 0, 0.55))   # engraved shadow
+		if opt_quality > 0:
+			ctext(ci, Vector2(cap.get_center().x, ly + 1.0), label, fs, Color(0, 0, 0, 0.55))   # engraved shadow
 		ctext(ci, Vector2(cap.get_center().x, ly), label, fs, Color.WHITE if on else Color(1, 1, 1, 0.4))
 	ui_buttons.append({"r": r, "id": id, "arg": arg, "on": on})
 

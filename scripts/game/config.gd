@@ -737,12 +737,26 @@ func save_records() -> void:
 	rf.save(RECORDS_FILE)
 
 
+## On Low the game is drawn at 720p and stretched over the window: a big screen has more than twice as many
+## dots to fill, which is what an old graphics card is slowest at. Called again when the window changes size.
+func apply_quality() -> void:
+	if not is_inside_tree():   # main.gd calls this again when the game is ready
+		return
+	var w := get_window()
+	if not w.size_changed.is_connected(apply_quality):
+		w.size_changed.connect(apply_quality)
+	var want := Window.CONTENT_SCALE_MODE_VIEWPORT if opt_quality == 0 and w.size.y > 800 else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	if w.content_scale_mode != want:
+		w.content_scale_mode = want
+
+
 func apply_video() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if opt_fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opt_vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0 if opt_vsync else FPS_CAPS[opt_fps_cap]
+	apply_quality()
 
 
 ## Called once when a match you played in ends.

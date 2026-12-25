@@ -301,7 +301,7 @@ func set_graphics(ci: CanvasItem, cr: Rect2, u: float, fade: float) -> void:
 	var qc := Color("ab47bc")
 	ci.draw_rect(Rect2(qr.position.x, qr.position.y + rh, w, 40 * u), Color(0.06, 0.08, 0.15, 0.85 * fade))
 	ci.draw_rect(Rect2(qr.position.x, qr.position.y + rh, 4 * u, 40 * u), Color(qc, fade))
-	set_row(ci, Rect2(qr.position, Vector2(w, rh)), "Quality", ["Simple graphics, for slower computers.", "Fewer small details.", "All the details."][game.opt_quality], "graphics", qc, u, fade)
+	set_row(ci, Rect2(qr.position, Vector2(w, rh)), "Quality", ["Fastest. Simple graphics for old computers.", "Fewer small details.", "All the details."][game.opt_quality], "graphics", qc, u, fade)
 	for i in game.QUALITIES.size():
 		var qw := (w - 86 * u) / game.QUALITIES.size()
 		game.button(ci, Rect2(qr.position.x + 70 * u + i * qw, qr.end.y - 36 * u, qw - 6 * u, 30 * u), game.QUALITIES[i], "o_quality", i, true, qc if i == game.opt_quality else Color("3949ab"), int(13 * u))
@@ -873,16 +873,10 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 	var lx := lc.position.x + 18 * u
 	game.text(ci, Vector2(lx, fy), "Player name", int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
 	draw_field(ci, Rect2(lx, fy + 8 * u, lc.size.x - 36 * u, 40 * u), "name", game.acct_name, "Your name", u, fade)
-	var sb := Rect2(lx, fy + 62 * u, lc.size.x - 36 * u, 54 * u)
-	var hov := sb.has_point(game.mouse)
-	ci.draw_rect(sb, Color(0.16, 0.12, 0.03, 0.95 * fade) if hov else Color(0.1, 0.08, 0.03, 0.9 * fade))
-	ci.draw_rect(sb, Color(1.0, 0.8, 0.3, (0.9 if hov else 0.45) * fade), false, 1.5 * u)
-	record_icon(ci, "best", sb.position + Vector2(28 * u, 27 * u), u * 1.1, Color(1.0, 0.8, 0.3, fade))
-	game.text(ci, sb.position + Vector2(54 * u, 34 * u), str(game.Score.points(game.ranked_stats())), int(24 * u), Color(1.0, 0.88, 0.45, fade))
-	game.text(ci, sb.position + Vector2(54 * u, 48 * u), "score points", int(11 * u), Color(1, 1, 1, 0.55 * fade))
-	game.text(ci, Vector2(sb.end.x - 112 * u, sb.get_center().y + 5 * u), "Leaderboard  >", int(14 * u), Color(1, 1, 1, (1.0 if hov else 0.7) * fade))
-	game.ui_buttons.append({"r": sb, "id": "m_leaders", "arg": null, "on": true})
-	game.text(ci, Vector2(lx, sb.end.y + 24 * u), "Player ID  #%s   ·   playing since %s" % [game.acct_id, game.acct_since], int(12 * u), Color(1, 1, 1, 0.5 * fade))
+	var stats: Dictionary = game.ranked_stats()
+	account_link(ci, Rect2(lx, fy + 56 * u, lc.size.x - 36 * u, 46 * u), "m_leaders", "Leaderboard", "%d score points" % game.Score.points(stats), Color("ff8a65"), u, fade)
+	account_link(ci, Rect2(lx, fy + 108 * u, lc.size.x - 36 * u, 46 * u), "m_awards", "Achievements", "%d of %d" % [game.awards.have.size(), game.awards.LIST.size()], Color("ffd54f"), u, fade)
+	game.text(ci, Vector2(lx, fy + 172 * u), "Player ID  #%s   ·   playing since %s" % [game.acct_id, game.acct_since], int(12 * u), Color(1, 1, 1, 0.5 * fade))
 	# ---- right: tabs with everything you can change ----
 	var rx := lc.end.x + 24 * u
 	var rw := r.end.x - 28 * u - rx
@@ -910,6 +904,18 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		"Trails":
 			acct_trails(ci, area, u, fade)
 	draw_locks(ci, size, u, fade)
+
+
+## A button on the Account page that opens another page.
+func account_link(ci: CanvasItem, r: Rect2, id: String, label: String, sub: String, col: Color, u: float, fade: float) -> void:
+	var hov := r.has_point(game.mouse)
+	ci.draw_rect(r, Color(col.darkened(0.72), 0.95 * fade) if hov else Color(col.darkened(0.85), 0.9 * fade))
+	ci.draw_rect(r, Color(col, (0.95 if hov else 0.5) * fade), false, 1.5 * u)
+	menu_icon(ci, id, Vector2(r.position.x + 28 * u, r.get_center().y), u, Color(col.lightened(0.2), fade), hov)
+	game.text(ci, Vector2(r.position.x + 54 * u, r.get_center().y + 6 * u), label, int(17 * u), Color(1, 1, 1, fade))
+	game.text(ci, Vector2(r.end.x - 160 * u, r.get_center().y + 5 * u), sub, int(13 * u), Color(col.lightened(0.3), 0.9 * fade), HORIZONTAL_ALIGNMENT_RIGHT, 130 * u)
+	game.text(ci, Vector2(r.end.x - 20 * u, r.get_center().y + 5 * u), ">", int(14 * u), Color(1, 1, 1, (1.0 if hov else 0.6) * fade))
+	game.ui_buttons.append({"r": r, "id": id, "arg": null, "on": true})
 
 
 ## [box, the achievement it needs, is it a big tile] of everything on the open Account tab that is still locked

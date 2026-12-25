@@ -31,11 +31,13 @@ func draw_layer(role: String, ci: CanvasItem) -> void:
 	if game == null or game.state == "menu" or game.planets.is_empty() or game.watch == null:
 		return
 	game.ui_buttons = []
+	game.on_panel = role == "panels" or role == "shop"
 	match role if game.state != "over" or role == "front" else "":   # only the ending once the match is over
 		"labels": draw_labels(ci)
 		"panels": draw_panels(ci)
 		"shop": shop.draw_all(ci)
 		"front": draw_front(ci)
+	game.on_panel = false
 	layer_buttons[role] = game.ui_buttons
 	var all: Array = []
 	for r in layer_buttons:   # later layers are on top, and get clicks first
@@ -602,7 +604,7 @@ func draw_target_panel(ci: CanvasItem, size: Vector2, u: float) -> void:
 
 ## The dark read-out box used for numbers (looks like a little LCD sunk into the panel).
 func lcd_box(ci: CanvasItem, r: Rect2, u: float) -> void:
-	game.cached_ui(ci, "l%s" % r, build_lcd.bind(r))
+	game.cached_ui(ci, "l%s|%s" % [r, game.opt_quality == 0], build_lcd.bind(r))
 
 
 func build_lcd(r: Rect2) -> void:
@@ -610,7 +612,7 @@ func build_lcd(r: Rect2) -> void:
 	game.mb_rect(r.grow(1.0), Color(0.0, 0.0, 0.0))
 	game.mb_rect(r, Color(0.06, 0.05, 0.02))
 	var y := r.position.y + 2.0
-	while y < r.end.y:   # scan lines
+	while y < r.end.y and game.opt_quality > 0:   # scan lines
 		game.mb_hline(r.position.x, r.end.x, y, 1.0, Color(0, 0, 0, 0.35))
 		y += 3.0
 	game.mb_hline(r.position.x, r.end.x, r.position.y + 1.0, 2.0, Color(0, 0, 0, 0.9))
