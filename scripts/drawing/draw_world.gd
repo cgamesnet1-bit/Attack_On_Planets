@@ -124,6 +124,11 @@ func sync_fancy(ci: CanvasItem) -> void:
 			m.set_shader_parameter("flash", p.flash)
 			m.set_shader_parameter("quality", opt_quality)
 
+## Set up in main.gd, which has the menu's planet pictures.
+func menu_ball(_ci: CanvasItem, _c: Vector2, _r: float, _col: Color, _look: Array) -> void:
+	pass
+
+
 # =====================================================================
 # Drawing: background
 # =====================================================================

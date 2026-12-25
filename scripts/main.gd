@@ -116,6 +116,11 @@ func _process(delta: float) -> void:
 	menu.update(delta)
 
 
+## A small picture of a planet with its own look, for the HUD.
+func menu_ball(ci: CanvasItem, c: Vector2, r: float, col: Color, look: Array) -> void:
+	menu.draw_menu_ball(ci, c, r, col, Vector2(1, -1).normalized(), look)
+
+
 func make_view(role: String, parent: Node) -> Node2D:
 	var v: Node2D = VIEW_SCRIPT.new()
 	v.game = self
@@ -158,7 +163,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if state == "over":
 		if k == KEY_ESCAPE or k == KEY_ENTER or k == KEY_SPACE:
-			go_to_menu()
+			if end_t < END_SHOW:
+				skip_ending()
+			else:
+				go_to_menu()
 		return
 	# playing
 	if k == KEY_ESCAPE:
@@ -207,6 +215,8 @@ func click(pos: Vector2) -> void:
 			if b["on"]:
 				press(b["id"], b["arg"])
 			return
+	if state == "over":
+		skip_ending()
 	if state != "playing" or paused or not can_control():
 		return
 	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos

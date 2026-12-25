@@ -11,7 +11,10 @@ const BELLS := [69, 72, 74, 76, 79, 81, 84]   # A minor pentatonic, up high
 
 var music: AudioStreamPlayer
 var clicker: AudioStreamPlayer
+var horns: AudioStreamPlayer   # the ending of a match
 var thread: Thread
+var win_wav: AudioStreamWAV = null
+var end_wav: AudioStreamWAV = null
 var ready_music: AudioStreamWAV = null
 
 
@@ -29,8 +32,11 @@ func _ready() -> void:
 	clicker.bus = "Effects"
 	clicker.stream = make_click()
 	add_child(clicker)
+	horns = AudioStreamPlayer.new()
+	horns.bus = "Effects"
+	add_child(horns)
 	thread = Thread.new()
-	thread.start(make_music)
+	thread.start(make_all)
 
 
 func _process(_delta: float) -> void:
@@ -61,6 +67,59 @@ func set_volumes(master: float, mus: float, sfx: float) -> void:
 func click() -> void:
 	if clicker != null:
 		clicker.play()
+
+
+## Played with the title at the end of a match: a bright tune with firework pops if you won, a calm one if not.
+func fanfare(won: bool) -> void:
+	var wav := win_wav if won else end_wav
+	if horns != null and wav != null:
+		horns.stream = wav
+		horns.play()
+
+
+func make_all() -> AudioStreamWAV:
+	win_wav = make_tune([[0.0, 0.16, [67, 60]], [0.18, 0.16, [67, 60]], [0.36, 0.16, [67, 60]], [0.54, 0.5, [72, 64, 55]], [1.06, 0.3, [70, 62, 58]],
+		[1.38, 0.3, [74, 65, 58]], [1.7, 2.4, [76, 72, 67, 60, 48]]], 5.0, true)
+	end_wav = make_tune([[0.0, 0.9, [64, 57, 45]], [0.8, 0.9, [67, 60, 48]], [1.6, 2.6, [69, 64, 57, 41]]], 4.6, false)
+	return make_music()
+
+
+## Notes are [start, length, MIDI notes]. Brassy when bright, soft when not.
+func make_tune(notes: Array, secs: float, bright: bool) -> AudioStreamWAV:
+	var n := int(RATE * secs)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for nt in notes:
+		var from := int(float(nt[0]) * RATE)
+		var hold: float = nt[1]
+		for m in nt[2]:
+			var w := TAU * midi(m) / RATE
+			for i in range(from, mini(n, from + int((hold + 0.7) * RATE))):
+				var x := float(i - from) / RATE
+				var e := minf(1.0, x * (45.0 if bright else 8.0)) * (exp(-x * 0.7) if x < hold else exp(-hold * 0.7 - (x - hold) * 7.0))
+				var ph := w * (i - from) + 0.12 * sin(TAU * 5.5 * x) * minf(1.0, x)
+				buf[i] += 0.085 * e * (sin(ph) + (0.5 * sin(ph * 2.0) + 0.33 * sin(ph * 3.0) + 0.2 * sin(ph * 4.0) if bright else 0.2 * sin(ph * 2.0)))
+	if bright:   # soft pops of the fireworks
+		var r := RandomNumberGenerator.new()
+		r.seed = 3
+		for at in [0.45, 1.3, 1.75, 2.15, 2.6, 3.0, 3.4, 3.85]:
+			var low := 0.0
+			for k in int(0.5 * RATE):
+				var i := int(at * RATE) + k
+				if i >= n:
+					break
+				low = lerpf(low, r.randf_range(-1.0, 1.0), 0.16)
+				buf[i] += low * 0.5 * exp(-float(k) / RATE * 9.0)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var fade := minf(1.0, float(n - i) / (RATE * 0.4))
+		data.encode_s16(i * 2, int(clampf(buf[i] * fade, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
 
 
 func is_music_playing() -> bool:

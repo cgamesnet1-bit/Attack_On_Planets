@@ -162,6 +162,7 @@ func destroy_planet(p: Planet, killer: Planet) -> void:
 	p.killed_by = killer.name if killer != null else "the collapse"
 	# break the planet into pieces that drift apart
 	var k := 9
+	var looks: Array = Looks.colors(p.color, p.look[0])   # the pieces have the colors of its surface
 	var ovel := Vector2.from_angle(p.theta + PI / 2.0) * orbit_w(p.orbit_r) * p.orbit_r
 	for i in k:
 		var a0 := i * TAU / k + rng.randf_range(-0.1, 0.1)
@@ -175,7 +176,7 @@ func destroy_planet(p: Planet, killer: Planet) -> void:
 			pts[j] = pts[j] - centroid
 		pieces.append({"poly": pts, "pos": p.pos + centroid.rotated(p.spin), "rot": p.spin,
 			"vel": Vector2.from_angle((a0 + a1) * 0.5 + p.spin) * rng.randf_range(40.0, 120.0) + ovel * 0.6,
-			"rs": rng.randf_range(-0.35, 0.35), "col": p.ocean, "land": p.land_col, "t": 0.0})
+			"rs": rng.randf_range(-0.35, 0.35), "col": (looks[1] as Color).lightened(0.12), "land": looks[0], "t": 0.0})
 	fx.append({"k": "ring", "pos": p.pos, "life": 1.0, "r0": PLANET_R, "r1": PLANET_R * 6.0, "col": Color(1, 0.7, 0.4)})
 	fx.append({"k": "flash", "pos": p.pos, "life": 1.0, "r": PLANET_R * 2.5, "col": Color(1, 0.9, 0.7)})
 	add_sparks(p.pos, Color("ffcc80"), 90, 520.0)

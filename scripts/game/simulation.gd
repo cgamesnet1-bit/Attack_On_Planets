@@ -14,7 +14,9 @@ func _process(delta: float) -> void:
 		f["t"] = float(f["t"]) - delta
 	while feed.size() > 0 and float(feed[0]["t"]) <= 0.0:
 		feed.remove_at(0)
-	if not paused:
+	if state == "over":
+		update_ending(delta)
+	elif not paused:
 		update_fx(delta)
 	update_boost_keys(delta)
 	update_camera(delta)
@@ -90,12 +92,76 @@ func act(_cmd: Array) -> void:
 	pass
 
 
+## The ending, after the last step of the match. Only for looks, so it may differ from computer to computer.
+func update_ending(delta: float) -> void:
+	if end_t == 0.0:
+		paused = false
+		shop_open = false
+		sat_sel = 0
+		cam_drag = false
+		end_winner = null
+		end_loser = null
+		for p in planets:
+			if p.alive or (end_winner == null and p.death_order == deaths):
+				end_winner = p
+		for p in planets:
+			if p != end_winner and not p.alive and (end_loser == null or p.death_order > end_loser.death_order):
+				end_loser = p
+	var before := end_t
+	end_t += delta
+	if before < END_PARTY and end_t >= END_PARTY and sound != null:
+		sound.fanfare(i_won())
+	var slow := delta * lerpf(0.25, 1.0, clampf((end_t - 1.2) / 1.0, 0.0, 1.0))   # the last blast in slow motion
+	update_fx(slow)
+	for pc in pieces:
+		pc["pos"] += pc["vel"] * slow
+		pc["rot"] = float(pc["rot"]) + float(pc["rs"]) * slow
+	if end_winner.alive:
+		end_winner.spin += SPIN_SPEED * delta
+
+
+## A click or a key goes straight to the results. Not in the first second: you may still be clicking from the fight.
+func skip_ending() -> void:
+	if end_t > 1.2 and end_t < END_SHOW:
+		if end_t < END_PARTY and sound != null:
+			sound.fanfare(i_won())
+		end_t = END_SHOW
+
+
+## First the last planet to blow up, then the winner, then the winner beside the results.
+func ending_camera(delta: float) -> void:
+	if end_winner == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var high := view.y
+	var goal := end_winner.pos
+	var z := high * 0.17 / PLANET_R
+	if end_t < 1.9 and end_loser != null and end_loser.killed_by != "the collapse":
+		goal = end_loser.pos
+		z = high * 0.11 / PLANET_R
+	elif end_t >= END_SHOW:
+		var u := clampf(minf(view.x / 1280.0, view.y / 720.0), 0.7, 1.6)
+		z = high * 0.15 / PLANET_R
+		goal += (Vector2(320.0 * u, -0.08 * high) / z).rotated(cam.rotation)
+	elif end_t >= END_PARTY - 0.6:
+		goal += (Vector2(0.0, -0.14 * high) / z).rotated(cam.rotation)
+	shake = maxf(0.0, shake - delta * 18.0)
+	var jitter := Vector2(vrng.randf_range(-1, 1), vrng.randf_range(-1, 1)) * shake * (1.0 if opt_shake else 0.0)
+	cam.position = cam.position.lerp(goal, 1.0 - exp(-4.5 * delta)) + jitter
+	cam.rotation = lerp_angle(cam.rotation, end_winner.theta + PI / 2.0, 1.0 - exp(-3.0 * delta))
+	z = lerpf(cam.zoom.x, z, 1.0 - exp(-3.5 * delta))
+	cam.zoom = Vector2(z, z)
+
+
 ## The planet the camera was on last time (moving the camera starts over for a new one).
 var cam_watch: Planet = null
 
 
 func update_camera(delta: float) -> void:
 	if state == "menu" or planets.is_empty():
+		return
+	if state == "over":
+		ending_camera(delta)
 		return
 	if me != null and me.alive:
 		watch = me

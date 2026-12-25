@@ -15,6 +15,10 @@ runs out the solar system collapses: the rings blink red and break apart one by 
 5 seconds to go down a ring (free) or you go down with it. The innermost ring stays, so the last players must fight.
 The numbers are `COLLAPSE_TIME` and `COLLAPSE_GAP` in `config.gd`.
 
+When a match is decided, a short film plays: the last blast in slow motion, then the winner with fireworks and a victory lap
+of ships in the winner's own trail. A click skips to the results. It is in `scripts/hud/ending.gd`; the camera and timing are in
+`update_ending` and `ending_camera` in `simulation.gd`.
+
 ## Main menu
 - **Play** opens the list of online games on the lobby server. Every game shows its name, host,
   players (for example 3/6), match length and bots. Press **Join** on one, **Host game** to make
@@ -231,6 +235,7 @@ scripts/
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
   hud/                      the screen during a match (it reaches the match through `game`)
     hud.gd                  stats, minimap, lane and target panels, explore window, pause, results
+    ending.gd               the end of a match: the victory film and the results
     shop.gd                 the shop button and panel, and what its buttons and keys do
     hud_view.gd             tiny node that draws one layer of the HUD
   menu/                     the main menu (it only reaches the match through `game`)

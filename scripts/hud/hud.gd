@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const Game := preload("res://scripts/drawing/draw_world.gd")
 const Shop := preload("res://scripts/hud/shop.gd")
+const Ending := preload("res://scripts/hud/ending.gd")
 const Prim := preload("res://scripts/drawing/prim.gd")
 const Planet := preload("res://scripts/entities/planet.gd")
 const Ship := preload("res://scripts/entities/ship.gd")
@@ -13,6 +14,7 @@ var game: Game = null     # the running game, given by setup()
 var hud_tip: String = ""  # the hint at the mouse (found while drawing the labels)
 var layer_buttons: Dictionary = {"labels": [], "panels": [], "shop": [], "front": []}   # the buttons each layer drew last
 
+var ending := Ending.new()
 @onready var shop: Shop = $Shop
 
 
@@ -20,6 +22,7 @@ var layer_buttons: Dictionary = {"labels": [], "panels": [], "shop": [], "front"
 func setup(the_game: Game) -> void:
 	game = the_game
 	shop.setup(the_game, self)
+	ending.game = the_game
 
 
 ## Draws one layer and collects its buttons. The labels are drawn every frame, the others a bit less often
@@ -28,7 +31,7 @@ func draw_layer(role: String, ci: CanvasItem) -> void:
 	if game == null or game.state == "menu" or game.planets.is_empty() or game.watch == null:
 		return
 	game.ui_buttons = []
-	match role:
+	match role if game.state != "over" or role == "front" else "":   # only the ending once the match is over
 		"labels": draw_labels(ci)
 		"panels": draw_panels(ci)
 		"shop": shop.draw_all(ci)
@@ -181,6 +184,10 @@ func draw_panels(ci: CanvasItem) -> void:
 func draw_front(ci: CanvasItem) -> void:
 	var size := ci.get_viewport_rect().size
 	var u := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.7, 1.6)
+	if game.state == "over":
+		if game.end_winner != null and game.end_t > 0.0:
+			ending.draw(ci, size, u)
+		return
 	var screen := Rect2(Vector2.ZERO, size)
 	var tip := hud_tip
 	if game.can_control() and not game.paused:
@@ -203,9 +210,7 @@ func draw_front(ci: CanvasItem) -> void:
 			game.text(ci, r.position + Vector2(10 * u, 22 * u + li * 20 * u), lines[li], int(14 * u), Color("80d8ff") if li == 0 else Color.WHITE)
 
 	# overlays
-	if game.state == "over":
-		draw_results(ci, size, u)
-	elif game.paused:
+	if game.paused:
 		ci.draw_rect(screen, Color(0, 0, 0, 0.6))
 		game.ctext(ci, Vector2(size.x / 2.0, size.y * 0.38), "MENU" if game.net_on else "PAUSED", int(56 * u), Color.WHITE)
 		if game.net_on:
@@ -636,42 +641,6 @@ func draw_collapse_warning(ci: CanvasItem, size: Vector2, u: float) -> void:
 	game.ctext(ci, Vector2(mx, r.position.y + 70 * u), line, int(minf((19.0 if danger else 16.0) * u, w / 26.0)), Color.WHITE)
 	if danger:
 		game.button(ci, Rect2(mx - 110 * u, r.position.y + 84 * u, 220 * u, 38 * u), "GO IN  (%s)" % game.key_name("lane_in"), "lane_in", null, true, Color("ef5350"), int(18 * u))
-
-
-func draw_results(ci: CanvasItem, size: Vector2, u: float) -> void:
-	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.08, 0.85))
-	var ranked := game.planets.duplicate()
-	ranked.sort_custom(func(a, b):
-		if a.alive != b.alive:
-			return a.alive
-		if not a.alive:
-			return a.death_order > b.death_order
-		return game.power(a) > game.power(b))
-	var w: Planet = ranked[0]
-	var mx := size.x / 2.0
-	var head := "%s WINS!" % w.name
-	if w == game.me:
-		head = "YOU WIN!"
-	game.ctext(ci, Vector2(mx, 110 * u), head, int(56 * u), w.color.lightened(0.2))
-	var why := "Last planet standing" if w.alive else "The collapse took everyone: the last planet to go wins"
-	game.ctext(ci, Vector2(mx, 148 * u), why, int(17 * u), Color(1, 1, 1, 0.65))
-	var y := 200 * u
-	for i in ranked.size():
-		var p: Planet = ranked[i]
-		Prim.disc(ci, Vector2(mx - 300 * u, y - 8 * u), 12 * u, p.color)
-		game.text(ci, Vector2(mx - 276 * u, y), "%d.  %s%s" % [i + 1, p.name, " (you)" if p == game.me else (" · " + p.player if p.player != "" else "")], int(22 * u), Color.WHITE)
-		var info := "destroyed by %s" % p.killed_by
-		if p.alive:
-			info = "Power %d   Kills %d   Tech %d" % [game.power(p), p.kills, p.tech.size()]
-		game.text(ci, Vector2(mx + 20 * u, y), info, int(17 * u), Color(1, 1, 1, 0.75) if p.alive else Color(1, 0.6, 0.6, 0.7))
-		y += 38 * u
-	if game.net_match:
-		game.button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Back to lobby", "to_lobby", null, true, Color("66bb6a"), int(18 * u))
-	else:
-		game.button(ci, Rect2(mx - 170 * u, y + 20 * u, 160 * u, 50 * u), "Play again", "play", null, true, Color("66bb6a"), int(18 * u))
-	game.button(ci, Rect2(mx + 10 * u, y + 20 * u, 160 * u, 50 * u), "Main menu", "menu", null, true, Color("5c6bc0"), int(18 * u))
-
-
 
 
 func build_radar(mc: Vector2, mr: float, u: float) -> void:

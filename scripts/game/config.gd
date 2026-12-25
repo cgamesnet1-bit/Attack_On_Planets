@@ -182,6 +182,13 @@ var lanes_left: int = 6        # rings that are not gone yet (counts the breakin
 var breaking: int = -1         # the ring that is breaking right now (-1: none)
 var broken: Array = []         # rings drifting apart, for drawing: {lane, t}
 var match_len: float = 1800.0
+# the ending (hud/ending.gd): seconds since the match was decided, who won, and who went last
+const END_PARTY := 3.0         # the title and the fireworks start
+const END_SHOW := 8.0          # the results come in
+var end_t: float = 0.0
+var end_winner: Planet = null
+var end_loser: Planet = null
+var score_gain: int = 0        # score points this match gave you
 var clock: float = 0.0
 var t: float = 0.0
 var deaths: int = 0
@@ -736,17 +743,23 @@ func apply_video() -> void:
 
 
 ## Called once when a match you played in ends.
+## The last one standing (or the last to go, if the collapse took everybody who was left).
+func i_won() -> bool:
+	return me != null and (me.alive or (alive_planets().is_empty() and me.death_order == deaths))
+
+
 func record_match() -> void:
 	if me == null:
 		return
-	# the last one standing (or the last to go, if the collapse took everybody who was left)
-	var won := me.alive or (alive_planets().is_empty() and me.death_order == deaths)
+	var won := i_won()
+	var before: int = Score.points(records)
 	var mins := clock / 60.0
 	records["played"] = int(records["played"]) + 1
 	records["wins"] = int(records["wins"]) + (1 if won else 0)
 	records["kills"] = int(records["kills"]) + me.kills
 	records["best_kills"] = maxi(int(records["best_kills"]), me.kills)
 	records["sats"] = int(records["sats"]) + my_sats
+	score_gain = Score.points(records) - before
 	var last: Array = records["last"]
 	last.push_front({"won": won, "alive": me.alive, "kills": me.kills, "min": mins, "players": planets.size(),
 		"diff": bot_level, "name": me.name, "date": Time.get_date_string_from_system()})

@@ -49,7 +49,7 @@ const MOONS := [
 	{"name": "Gold", "base": Color("ffd75e"), "dark": Color("a8741a"), "style": 0},
 	{"name": "Station", "base": Color("9aa3b0"), "dark": Color("565e6b"), "style": 3, "glow": Color("ffe08a"), "glow_amt": 0.9},
 ]
-const MOON_SIZES := [["Small", 0.10], ["Medium", 0.16], ["Large", 0.23]]
+const MOON_SIZES := [["Small", 0.10], ["Medium", 0.16]]
 const TRAILS := ["Flame", "Beam", "Sparks", "Rings", "Smoke", "Stars", "Lightning"]
 const TRAIL_COLS := [["Classic", Color("ff8a2a")], ["Orange", Color("ff7a1a")], ["Red", Color("ff3b30")], ["Pink", Color("ff5fb0")], ["Purple", Color("a55cff")],
 	["Blue", Color("3f8cff")], ["Cyan", Color("35e0ff")], ["Green", Color("4be36a")], ["Gold", Color("ffc933")], ["White", Color("e8f1ff")], ["Rainbow", Color("ffffff")]]
