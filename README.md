@@ -31,9 +31,13 @@ of ships in the winner's own trail. A click skips to the results. It is in `scri
   After a match, **Back to lobby** takes everyone back to the same lobby to play again.
 - **Account**: your player name (click to type a new one), your player ID, and your score points. Here you
   also customize your planet, with a live preview: **Planet** (one of the eight, your name and color in a match), **Surface**
-  (12 looks), **Rings** (6 kinds, 10 colors), **Moons** (up to 3, each with its own look and size) and **Trails** (7 kinds of engine
-  blast, 11 colors). Other players see your look in the lobby and in matches. It never changes how a match plays.
+  (16 looks), **Rings** (6 kinds, 12 colors), **Moons** (up to 3, each with its own look and size) and **Trails** (7 kinds of engine
+  blast, 12 colors). You start with the classic ones; achievements unlock the rest (point at a padlock to see which one). Other players see your look in the lobby and in matches. It never changes how a match plays.
   The glow around a planet always keeps its color. The lists are in `scripts/drawing/looks.gd`. It is saved on this computer.
+- **Achievements**: 60 of them, and each unlocks one surface, ring, moon, trail or color. The 8 secret ones and 11 easter eggs show "???"
+  until you get them. Matches against bots count too, except where another player is needed. The list is `LIST` in
+  `scripts/game/achievements.gd`; they are saved in `achievements.cfg` in the user folder. That file only watches the match, so it must
+  never change anything in it.
 - **Leaderboard**: the 10 players with the most score points, and your own place.
 - **Settings** has tabs: **Graphics** (quality: Low, Medium or High, fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),

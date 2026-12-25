@@ -187,6 +187,7 @@ func draw_front(ci: CanvasItem) -> void:
 	if game.state == "over":
 		if game.end_winner != null and game.end_t > 0.0:
 			ending.draw(ci, size, u)
+		game.menu.draw_award_toast(ci, 196 * u, size.y - 84 * u, u)
 		return
 	var screen := Rect2(Vector2.ZERO, size)
 	var tip := hud_tip
@@ -209,6 +210,7 @@ func draw_front(ci: CanvasItem) -> void:
 		for li in lines.size():
 			game.text(ci, r.position + Vector2(10 * u, 22 * u + li * 20 * u), lines[li], int(14 * u), Color("80d8ff") if li == 0 else Color.WHITE)
 
+	game.menu.draw_award_toast(ci, size.x * 0.5, size.y - 192 * u, u)
 	# overlays
 	if game.paused:
 		ci.draw_rect(screen, Color(0, 0, 0, 0.6))

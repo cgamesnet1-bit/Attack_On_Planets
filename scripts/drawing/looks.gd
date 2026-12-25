@@ -34,10 +34,19 @@ const SURFACES := [
 		"snow_col": Color("ffffff"), "shallow_col": Color("c8fbff"), "cloud_col": Color("ffe3f3")}},
 	{"name": "Crystal", "land": Color("9b6bff"), "sea": Color("1c1450"), "set": {"style": 3, "sea_level": 0.42, "sand_col": Color("5ce1ff"), "rock_col": Color("d56bff"),
 		"snow_col": Color("e8fbff"), "shallow_col": Color("5b3bd0"), "cap_amt": 0.0, "cloud_amt": 0.2}},
+	{"name": "Solid gold", "land": Color("ffcf4a"), "sea": Color("b97812"), "set": {"style": 3, "sea_level": 0.36, "sand_col": Color("fff0a8"), "rock_col": Color("e39a1c"),
+		"snow_col": Color("fff8d6"), "shallow_col": Color("ffe07a"), "cap_amt": 0.0, "cloud_amt": 0.0}},
+	{"name": "Shadow", "land": Color("2b2b38"), "sea": Color("7a2bff"), "set": {"sea_level": 0.42, "sea_glow": 0.7, "sand_col": Color("15151f"), "rock_col": Color("1c1c28"),
+		"snow_col": Color("4a4a60"), "shallow_col": Color("c79bff"), "cap_amt": 0.0, "cloud_amt": 0.25, "cloud_col": Color("3a3350"), "city_amt": 0.0}},
+	{"name": "Cheese", "land": Color("ffd23f"), "sea": Color("e09a1a"), "set": {"style": 2, "sea_level": 0.3, "sand_col": Color("ffe27a"), "rock_col": Color("f5b92e"),
+		"snow_col": Color("fff0a0"), "shallow_col": Color("f0ae2a"), "cap_amt": 0.0, "cloud_amt": 0.0, "city_amt": 0.0}},
+	{"name": "Disco", "land": Color("ff3fa4"), "sea": Color("3ff0ff"), "set": {"style": 3, "sea_level": 0.42, "sea_glow": 0.8, "sand_col": Color("ffe93f"), "rock_col": Color("7a3fff"),
+		"snow_col": Color("ffffff"), "shallow_col": Color("5bff8a"), "cap_amt": 0.0, "cloud_amt": 0.0}},
 ]
 const RINGS := ["None", "Thin", "Wide", "Double", "Dust", "Ice", "Rocks"]
 const RING_COLS := [["Sand", Color("e2cda2")], ["Ice blue", Color("a9dcff")], ["Silver", Color("cfd6e0")], ["Gold", Color("ffc94a")], ["Rose", Color("ff8fb8")],
-	["Violet", Color("b48cff")], ["Green", Color("7fe08a")], ["Red", Color("ff6a50")], ["White", Color("ffffff")], ["Rainbow", Color("ffffff")]]
+	["Violet", Color("b48cff")], ["Green", Color("7fe08a")], ["Red", Color("ff6a50")], ["White", Color("ffffff")], ["Rainbow", Color("ffffff")],
+	["Bronze", Color("c98448")], ["Mint", Color("7ff5d0")]]
 ## base and dark colors, glow (cracks), and the style in moon.gdshader
 const MOONS := [
 	{"name": "None"},
@@ -48,11 +57,15 @@ const MOONS := [
 	{"name": "Green", "base": Color("7fbf5e"), "dark": Color("2a6d8f"), "style": 2},
 	{"name": "Gold", "base": Color("ffd75e"), "dark": Color("a8741a"), "style": 0},
 	{"name": "Station", "base": Color("9aa3b0"), "dark": Color("565e6b"), "style": 3, "glow": Color("ffe08a"), "glow_amt": 0.9},
+	{"name": "Cheese", "base": Color("ffd84a"), "dark": Color("c98a14"), "style": 0},
+	{"name": "Pink", "base": Color("ff9fd0"), "dark": Color("c4508c"), "style": 0},
+	{"name": "Shadow", "base": Color("3a3a4a"), "dark": Color("14141d"), "style": 1, "glow": Color("9a4dff"), "glow_amt": 1.0},
+	{"name": "Emerald", "base": Color("3fd98a"), "dark": Color("0f6b45"), "style": 1, "glow": Color("a8ffd8"), "glow_amt": 0.5},
 ]
 const MOON_SIZES := [["Small", 0.10], ["Medium", 0.16]]
 const TRAILS := ["Flame", "Beam", "Sparks", "Rings", "Smoke", "Stars", "Lightning"]
 const TRAIL_COLS := [["Classic", Color("ff8a2a")], ["Orange", Color("ff7a1a")], ["Red", Color("ff3b30")], ["Pink", Color("ff5fb0")], ["Purple", Color("a55cff")],
-	["Blue", Color("3f8cff")], ["Cyan", Color("35e0ff")], ["Green", Color("4be36a")], ["Gold", Color("ffc933")], ["White", Color("e8f1ff")], ["Rainbow", Color("ffffff")]]
+	["Blue", Color("3f8cff")], ["Cyan", Color("35e0ff")], ["Green", Color("4be36a")], ["Gold", Color("ffc933")], ["White", Color("e8f1ff")], ["Rainbow", Color("ffffff")], ["Black hole", Color("5a35c8")]]
 const TRAIL_RAINBOW := 10
 const RING_RAINBOW := 9
 

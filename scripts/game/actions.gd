@@ -101,6 +101,8 @@ func do_lane(p: Planet, dir: int) -> bool:
 		return false
 	var nl := (p.target_lane if fleeing else p.lane) + dir
 	if nl < 0 or nl >= n_lanes:
+		if p == me and awards != null and dir > 0:
+			awards.tick_up("edge", 10)
 		say(p, "There is no lane further %s" % ("out" if dir > 0 else "in"), Color(1, 1, 1, 0.8))
 		return false
 	if nl >= safe_lanes():
@@ -108,6 +110,8 @@ func do_lane(p: Planet, dir: int) -> bool:
 		return false
 	if fleeing:
 		p.target_lane = nl
+		if p == me and awards != null and collapse_t <= 1.0 and not in_danger(p):
+			awards.give("escape")
 		add_floater(p, "Escaping to lane %d" % (nl + 1), Color("ffcc80"))
 		return true
 	if p.energy < LANE_MOVE_COST:
@@ -140,6 +144,8 @@ func do_boost(p: Planet, dir: int) -> bool:
 	p.boost_t = BOOST_TIME
 	p.boost_dir = dir
 	add_floater(p, "Boost!", Color("80d8ff"))
+	if p == me and awards != null:
+		awards.add("boosts")
 	return true
 
 
@@ -206,6 +212,8 @@ func do_repair(p: Planet) -> bool:
 	p.shape_dirty = true
 	p.weld = 2.0
 	add_floater(p, "Repaired +%d health" % int(amount), Color("b9f6ca"))
+	if p == me and awards != null and amount >= 300.0:
+		awards.give("repair")
 	return true
 
 
@@ -275,6 +283,8 @@ func do_hand_mine(p: Planet, rk: Rock) -> bool:
 		rk.dead = true
 		add_chunks(rk.pos, rk.color, 8, 90.0)
 	carried.append({"p": p, "pos": rk.pos, "v": rk.value, "mats": roll_drops(rk), "col": rk.color, "age": 0.0})
+	if p == me and awards != null:
+		awards.add("mined")
 	return true
 
 
@@ -285,6 +295,8 @@ func do_hand_grind(p: Planet, b: Dictionary) -> bool:
 	if p.ore.is_empty():
 		say(p, "No ore to grind yet. Click the floating rocks to mine some!", Color("ffcc80"))
 		p.hand_cd = 0.5
+		if p == me and awards != null:
+			awards.tick_up("tickle", 25)
 		return false
 	p.hand_cd = 0.1
 	b["hand"] = float(b.get("hand", 0.0)) + 1.0 / HAND_GRIND
@@ -297,6 +309,8 @@ func do_hand_grind(p: Planet, b: Dictionary) -> bool:
 		p.pending_e += v
 		add_floater(p, "+%d energy" % int(v), Color("ffe082"))
 		add_smoke(bpoint(p, b, Vector2(-14, -54)), Color(0.55, 0.55, 0.6), 18.0)
+		if p == me and awards != null:
+			awards.add("ground")
 	return true
 
 

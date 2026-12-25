@@ -9,6 +9,8 @@ const LOOP_S := 32.0
 const CHORDS := [[45, 52, 60, 67, 71], [41, 48, 57, 64], [48, 55, 64, 71], [43, 50, 59, 64]]   # MIDI notes
 const BELLS := [69, 72, 74, 76, 79, 81, 84]   # A minor pentatonic, up high
 
+var bell: AudioStreamPlayer      # the achievement chime
+var bell_wav: AudioStreamWAV
 var music: AudioStreamPlayer
 var clicker: AudioStreamPlayer
 var horns: AudioStreamPlayer   # the ending of a match
@@ -35,6 +37,9 @@ func _ready() -> void:
 	horns = AudioStreamPlayer.new()
 	horns.bus = "Effects"
 	add_child(horns)
+	bell = AudioStreamPlayer.new()
+	bell.bus = "Effects"
+	add_child(bell)
 	thread = Thread.new()
 	thread.start(make_all)
 
@@ -77,7 +82,15 @@ func fanfare(won: bool) -> void:
 		horns.play()
 
 
+## A short bright chime when you get an achievement.
+func award() -> void:
+	if bell != null and bell_wav != null:
+		bell.stream = bell_wav
+		bell.play()
+
+
 func make_all() -> AudioStreamWAV:
+	bell_wav = make_tune([[0.0, 0.08, [72]], [0.09, 0.08, [76]], [0.18, 0.5, [79, 84]]], 1.3, true)
 	win_wav = make_tune([[0.0, 0.16, [67, 60]], [0.18, 0.16, [67, 60]], [0.36, 0.16, [67, 60]], [0.54, 0.5, [72, 64, 55]], [1.06, 0.3, [70, 62, 58]],
 		[1.38, 0.3, [74, 65, 58]], [1.7, 2.4, [76, 72, 67, 60, 48]]], 5.0, true)
 	end_wav = make_tune([[0.0, 0.9, [64, 57, 45]], [0.8, 0.9, [67, 60, 48]], [1.6, 2.6, [69, 64, 57, 41]]], 4.6, false)

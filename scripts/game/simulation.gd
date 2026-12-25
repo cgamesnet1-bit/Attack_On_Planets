@@ -516,6 +516,8 @@ func starve_one(p: Planet) -> void:
 	if pick == null:
 		return
 	remove_worker(p, pick)
+	if p == me and awards != null:
+		awards.give("hungry")
 	say(p, "A hungry %s left your planet! Get more farmers." % pick.role, Color("ff8a80"))
 
 
@@ -733,6 +735,8 @@ func apply_haul(p: Planet, s: Ship) -> void:
 	s.haul = {}
 	if p == me:
 		my_sats += 1
+		if awards != null and s.mode == 2:
+			awards.add("hard_sats")
 
 
 

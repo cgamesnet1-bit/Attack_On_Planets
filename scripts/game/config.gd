@@ -595,6 +595,7 @@ const LOCAL_SERVER := "ws://127.0.0.1:8910"
 var server_url: String = DEFAULT_SERVER
 var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "last": [],
 	"r_played": 0, "r_wins": 0, "r_kills": 0, "r_best_kills": 0, "r_sats": 0}   # r_: only matches with another real player, for the leaderboard
+var awards = null            # your achievements (achievements.gd), made by main.gd
 var my_sats: int = 0           # satellites your explorers searched this match
 
 
@@ -783,6 +784,8 @@ func record_match() -> void:
 		last.pop_back()
 	records["last"] = last
 	save_records()
+	if awards != null:
+		awards.match_over(won)
 
 
 ## Seconds as "1:05".

@@ -22,6 +22,7 @@ extends "res://scripts/drawing/draw_world.gd"
 
 const MainMenu := preload("res://scripts/menu/main_menu.gd")
 const Hud := preload("res://scripts/hud/hud.gd")
+const Achievements := preload("res://scripts/game/achievements.gd")
 @onready var menu: MainMenu = $MainMenu
 @onready var hud: Hud = $Hud
 
@@ -32,6 +33,9 @@ func _ready() -> void:
 		rng.seed = 12345
 	font = ThemeDB.fallback_font
 	load_settings()
+	awards = Achievements.new(self)
+	awards.load_file()
+	my_look = awards.only_mine(my_look)
 	sound = preload("res://scripts/audio/sound.gd").new()
 	add_child(sound)
 	apply_volumes()
@@ -114,6 +118,7 @@ func _process(delta: float) -> void:
 	lobby.poll(delta)
 	net_update()
 	menu.update(delta)
+	awards.update(delta)
 
 
 ## A small picture of a planet with its own look, for the HUD.
@@ -133,6 +138,7 @@ func make_view(role: String, parent: Node) -> Node2D:
 # Input
 # =====================================================================
 func _input(event: InputEvent) -> void:
+	awards.idle_t = 0.0
 	if state == "menu" and event is InputEventKey and menu.grab_key(event):
 		return
 	# hold the middle mouse button to move the camera
@@ -176,6 +182,8 @@ func _input(event: InputEvent) -> void:
 			shop_open = false
 		else:
 			paused = not paused
+			if paused:
+				awards.tick_up("pause", 10)
 		return
 	if key_is(k, "zoom_in") or k == KEY_KP_ADD:
 		zoom_goal = clampf(zoom_goal * 1.2, 0.08, 2.4)
@@ -217,6 +225,8 @@ func click(pos: Vector2) -> void:
 			return
 	if state == "over":
 		skip_ending()
+	elif state == "menu":
+		menu.click_scenery(pos)
 	if state != "playing" or paused or not can_control():
 		return
 	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos

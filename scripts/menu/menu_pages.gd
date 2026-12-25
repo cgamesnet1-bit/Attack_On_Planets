@@ -146,6 +146,8 @@ func edit_commit() -> void:
 		"name":
 			if s != "":
 				game.acct_name = s
+				if "cheese" in s.to_lower():
+					game.awards.give("cheese")
 				game.lobby.profile(game.acct_name, game.my_pick, game.my_look)
 				game.save_settings()
 		"server":
@@ -895,6 +897,7 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		game.ctext(ci, tr.get_center() + Vector2(0, 5 * u), ACCT_TABS[i], int(15 * u), Color(1, 1, 1, (1.0 if on else 0.65) * fade))
 		game.ui_buttons.append({"r": tr, "id": "ac_tab", "arg": i, "on": true})
 	var area := Rect2(rx, y + 50 * u, rw, lc.end.y - y - 50 * u)
+	mn_locks.clear()
 	match ACCT_TABS[acct_tab]:
 		"Planet":
 			acct_planets(ci, area, u, fade)
@@ -906,6 +909,146 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 			acct_moons(ci, area, u, fade)
 		"Trails":
 			acct_trails(ci, area, u, fade)
+	draw_locks(ci, size, u, fade)
+
+
+## [box, the achievement it needs, is it a big tile] of everything on the open Account tab that is still locked
+var mn_locks: Array = []
+
+
+## Padlocks over what you have not unlocked, and how to get it when you point at one.
+func draw_locks(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
+	var over := ""
+	for l in mn_locks:
+		var r: Rect2 = l[0]
+		if l[2]:
+			ci.draw_rect(r, Color(0.01, 0.015, 0.04, 0.62 * fade))
+			padlock(ci, Vector2(r.end.x - 17 * u, r.position.y + 18 * u), u, Color(1.0, 0.85, 0.45, 0.9 * fade))
+		else:
+			Prim.disc(ci, r.get_center(), 18 * u, Color(0.01, 0.015, 0.04, 0.6 * fade))
+			padlock(ci, r.get_center(), 0.8 * u, Color(1.0, 0.85, 0.45, 0.9 * fade))
+		if r.has_point(game.mouse):
+			over = l[1]
+	if over == "":
+		return
+	var t: Array = game.awards.lock_text(over)
+	var w := 24 * u + maxf(game.font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u)).x, game.font.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u)).x)
+	var b := Rect2(game.mouse + Vector2(16, 14) * u, Vector2(w, 54 * u))
+	b.position = b.position.min(size - b.size - Vector2(8, 8))
+	ci.draw_rect(b, Color(0.03, 0.045, 0.1, 0.98))
+	ci.draw_rect(b, Color(1.0, 0.8, 0.35, 0.9), false, 1.5 * u)
+	game.text(ci, b.position + Vector2(12, 22) * u, t[0], int(15 * u), Color(1.0, 0.86, 0.45))
+	game.text(ci, b.position + Vector2(12, 42) * u, t[1], int(13 * u), Color(1, 1, 1, 0.9))
+
+
+func padlock(ci: CanvasItem, c: Vector2, u: float, col: Color) -> void:
+	ci.draw_arc(c + Vector2(0, -3) * u, 5.0 * u, PI, TAU, 12, col, 2.4 * u, true)
+	ci.draw_rect(Rect2(c + Vector2(-7.5, -3) * u, Vector2(15, 11) * u), col)
+	ci.draw_rect(Rect2(c + Vector2(-1, 0) * u, Vector2(2, 5) * u), Color(0.1, 0.08, 0.02, col.a))
+
+
+## A picture of something an achievement unlocks (see Looks for the parts).
+func reward_pic(ci: CanvasItem, c: Vector2, r: float, part: int, n: int, fade: float) -> void:
+	var pc: Color = game.COLORS[game.my_pick]
+	match part:
+		Looks.SURFACE:
+			draw_menu_ball(ci, c, r, pc, Vector2(0.7, -0.7), [n, 0, 0])
+		Looks.RING:
+			draw_menu_ball(ci, c, r * 0.6, pc, Vector2(0.7, -0.7), [0, n, 0])
+		Looks.RING_COL:
+			draw_menu_ball(ci, c, r * 0.6, pc, Vector2(0.7, -0.7), [0, 2, n])
+		Looks.MOON:
+			moon_ball(ci, c, r * 0.85, n, fade)
+		_:
+			var trail := [n, 0] if part == Looks.TRAIL else [0, n]
+			Art.draw_ship(ci, Transform2D(0.0, Vector2(r, r) / 42.0, 0.0, c + Vector2(r * 0.75, 0)), "scout", pc, game.t, 1.0, 0, pc.lerp(Color("aed581"), 0.4), true, 1.0, Color.GRAY, trail)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# =====================================================================
+# ACHIEVEMENTS
+# =====================================================================
+var award_tab: int = 0
+
+
+func draw_menu_awards(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
+	var r := menu_page_panel(ci, size, u, fade, "ACHIEVEMENTS", 1120.0, 660.0)
+	var aw = game.awards
+	var gold := Color(1.0, 0.82, 0.38)
+	var total: int = aw.LIST.size()
+	var bar := Rect2(r.position.x + 330 * u, r.position.y + 32 * u, 330 * u, 12 * u)
+	ci.draw_rect(bar, Color(1, 1, 1, 0.1 * fade))
+	ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * aw.have.size() / total, bar.size.y)), Color(gold, fade))
+	game.text(ci, Vector2(bar.end.x + 14 * u, bar.end.y + 1 * u), "%d of %d" % [aw.have.size(), total], int(16 * u), Color(gold, fade))
+	var x := r.position.x + 28 * u
+	var w := r.size.x - 56 * u
+	var tw: float = w / aw.GROUPS.size()
+	for i in aw.GROUPS.size():
+		var tr := Rect2(x + i * tw, r.position.y + 72 * u, tw - 6 * u, 34 * u)
+		var on: bool = i == award_tab
+		var got: int = aw.LIST.filter(func(a): return a[1] == i and aw.have.has(a[0])).size()
+		var all: int = aw.LIST.filter(func(a): return a[1] == i).size()
+		ci.draw_rect(tr, Color(0.2, 0.15, 0.04, 0.95 * fade) if on else Color(0.1, 0.13, 0.22, (0.95 if tr.has_point(game.mouse) else 0.75) * fade))
+		ci.draw_rect(Rect2(tr.position.x, tr.end.y - 3 * u, tr.size.x, 3 * u), Color(gold, (1.0 if on else 0.25) * fade))
+		game.ctext(ci, tr.get_center() + Vector2(0, 5 * u), "%s   %d/%d" % [aw.GROUPS[i], got, all], int(15 * u), Color(1, 1, 1, (1.0 if on else 0.65) * fade))
+		game.ui_buttons.append({"r": tr, "id": "aw_tab", "arg": i, "on": true})
+	var list: Array = aw.LIST.filter(func(a): return a[1] == award_tab)
+	for i in list.size():
+		award_card(ci, Rect2(x + (i % 3) * w / 3.0, r.position.y + (116 + (i / 3) * 74) * u, w / 3.0 - 8 * u, 67 * u), list[i], u, fade)
+	if award_tab >= aw.FIRST_HIDDEN:
+		game.text(ci, Vector2(x, r.end.y - 24 * u), ["These happen when you play in unusual ways.", "These are for things nobody does for any reason at all."][award_tab - aw.FIRST_HIDDEN], int(14 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
+
+
+func award_card(ci: CanvasItem, c: Rect2, a: Array, u: float, fade: float) -> void:
+	var aw = game.awards
+	var got: bool = aw.have.has(a[0])
+	var gold := Color(1.0, 0.82, 0.38)
+	ci.draw_rect(c, Color(0.13, 0.1, 0.03, 0.95 * fade) if got else Color(0.03, 0.04, 0.085, 0.92 * fade))
+	ci.draw_rect(c, Color(gold, 0.75 * fade) if got else Color(0.5, 0.6, 0.9, 0.2 * fade), false, 1.0)
+	var pc := c.position + Vector2(34 * u, c.size.y * 0.5)
+	if aw.hidden(a):
+		game.ctext(ci, pc + Vector2(0, 11 * u), "?", int(32 * u), Color(1, 1, 1, 0.35 * fade))
+		game.text(ci, c.position + Vector2(68, 28) * u, "???", int(16 * u), Color(1, 1, 1, 0.6 * fade))
+		game.text(ci, c.position + Vector2(68, 48) * u, "Find out how to get this one", int(12 * u), Color(1, 1, 1, 0.4 * fade))
+		return
+	reward_pic(ci, pc, 23 * u, a[4], a[5], fade)
+	if not got:
+		ci.draw_rect(Rect2(c.position + Vector2(1, 1), Vector2(66 * u, c.size.y - 2)), Color(0.02, 0.03, 0.07, 0.55 * fade))
+		padlock(ci, c.position + Vector2(56, 54) * u, 0.8 * u, Color(1, 1, 1, 0.6 * fade))
+	var tx := c.position.x + 72 * u
+	game.text(ci, Vector2(tx, c.position.y + 19 * u), a[2], int(15 * u), Color(gold, fade) if got else Color(1, 1, 1, 0.9 * fade))
+	game.text(ci, Vector2(tx, c.position.y + 36 * u), a[3], int(12 * u), Color(1, 1, 1, 0.75 * fade))
+	game.text(ci, Vector2(tx, c.position.y + 55 * u), aw.reward_name(a), int(12 * u), Color(0.6, 1.0, 0.7, (1.0 if got else 0.7) * fade))
+	if got:
+		ci.draw_polyline(PackedVector2Array([c.end - Vector2(24, 17) * u, c.end - Vector2(18, 11) * u, c.end - Vector2(9, 22) * u]), Color(0.5, 1.0, 0.6, fade), 2.5 * u)
+	elif int(a[6]) > 1:
+		var now := mini(aw.value(a[7]), a[6])
+		var b := Rect2(c.end.x - 104 * u, c.end.y - 18 * u, 48 * u, 6 * u)
+		ci.draw_rect(b, Color(1, 1, 1, 0.12 * fade))
+		ci.draw_rect(Rect2(b.position, Vector2(b.size.x * now / float(a[6]), b.size.y)), Color(gold, 0.9 * fade))
+		game.text(ci, Vector2(b.end.x + 6 * u, b.end.y + 2 * u), "%d/%d" % [now, a[6]], int(11 * u), Color(1, 1, 1, 0.7 * fade))
+
+
+func pages_toast(ci: CanvasItem, size: Vector2, u: float) -> void:
+	draw_award_toast(ci, size.x - 196 * u, size.y - 84 * u, u)
+
+
+## The pop-up when you get an achievement, in the menu and in a match. mid: where its middle is.
+func draw_award_toast(ci: CanvasItem, mid: float, top: float, u: float) -> void:
+	var aw = game.awards
+	if aw.toasts.is_empty():
+		return
+	var t: Array = aw.toasts[0]
+	var k := smoothstep(0.0, 0.35, aw.toast_t) * (1.0 - smoothstep(aw.SHOW - 0.4, aw.SHOW, aw.toast_t))
+	var r := Rect2(mid - 180 * u, top - (1.0 - k) * 20 * u, 360 * u, 68 * u)
+	ci.draw_rect(Rect2(r.position + Vector2(3, 5) * u, r.size), Color(0, 0, 0, 0.5 * k))
+	ci.draw_rect(r, Color(0.1, 0.075, 0.02, 0.97 * k))
+	ci.draw_rect(r, Color(1.0, 0.82, 0.38, k), false, 2.0 * u)
+	if k > 0.5:
+		reward_pic(ci, r.position + Vector2(38, 34) * u, 23 * u, t[2], t[3], k)
+	game.text(ci, r.position + Vector2(80, 19) * u, "ACHIEVEMENT UNLOCKED", int(11 * u), Color(1.0, 0.82, 0.38, k))
+	game.text(ci, r.position + Vector2(80, 40) * u, t[0], int(18 * u), Color(1, 1, 1, k))
+	game.text(ci, r.position + Vector2(80, 58) * u, t[1], int(13 * u), Color(0.6, 1.0, 0.7, k))
 
 
 ## A box in a grid that you can pick. Returns where its picture goes (the middle of the free space).
@@ -919,7 +1062,10 @@ func look_tile(ci: CanvasItem, area: Rect2, i: int, cols: int, th: float, label:
 	game.ctext(ci, Vector2(tr.get_center().x, tr.end.y - 9 * u), label, int(13 * u), Color(1, 1, 1, (1.0 if sel or hov else 0.7) * fade))
 	if sel:
 		ci.draw_polyline(PackedVector2Array([tr.position + Vector2(8, 13) * u, tr.position + Vector2(13, 18) * u, tr.position + Vector2(22, 8) * u]), Color(0.5, 1.0, 0.6, fade), 2.5 * u)
-	game.ui_buttons.append({"r": tr, "id": id, "arg": arg, "on": true})
+	var lock: String = game.awards.locked_by(int(arg[0]), int(arg[1])) if id == "ac_set" else ""
+	if lock != "":
+		mn_locks.append([tr, lock, true])
+	game.ui_buttons.append({"r": tr, "id": id, "arg": arg, "on": lock == ""})
 	return Vector2(tr.get_center().x, tr.position.y + (tr.size.y - 24 * u) * 0.5 + 3 * u)
 
 
@@ -944,7 +1090,10 @@ func color_row(ci: CanvasItem, area: Rect2, y: float, title: String, list: Array
 		Prim.disc(ci, c + Vector2(-0.3, -0.35) * rad, rad * 0.28, Color(1, 1, 1, 0.35 * fade))
 		if i == cur:
 			ci.draw_arc(c, rad + 4 * u, 0, TAU, 32, Color(1, 1, 1, 0.95 * fade), 2.0 * u, true)
-		game.ui_buttons.append({"r": hit, "id": "ac_set", "arg": [which, i], "on": true})
+		var lock: String = game.awards.locked_by(which, i)
+		if lock != "":
+			mn_locks.append([hit, lock, false])
+		game.ui_buttons.append({"r": hit, "id": "ac_set", "arg": [which, i], "on": lock == ""})
 
 
 func acct_planets(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
@@ -960,8 +1109,8 @@ func acct_surfaces(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
 	var g := Rect2(area.position + Vector2(0, 26 * u), area.size - Vector2(0, 26 * u))
 	var pc: Color = game.COLORS[game.my_pick]
 	for i in Looks.SURFACES.size():
-		var c := look_tile(ci, g, i, 4, 154 * u, Looks.SURFACES[i]["name"], i == int(game.my_look[Looks.SURFACE]), pc, "ac_set", [Looks.SURFACE, i], u, fade)
-		draw_menu_ball(ci, c, 42 * u, pc, Vector2(0.7, -0.7), [i, 0, 0])
+		var c := look_tile(ci, g, i, 4, 116 * u, Looks.SURFACES[i]["name"], i == int(game.my_look[Looks.SURFACE]), pc, "ac_set", [Looks.SURFACE, i], u, fade)
+		draw_menu_ball(ci, c, 32 * u, pc, Vector2(0.7, -0.7), [i, 0, 0])
 
 
 func acct_rings(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
@@ -985,7 +1134,7 @@ func acct_moons(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
 	game.text(ci, g.position + Vector2(0, -10 * u), "What moon %d looks like" % (acct_moon + 1), int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
 	var at := Looks.MOON + acct_moon * 2
 	for i in Looks.MOONS.size():
-		var c := look_tile(ci, g, i, 4, 122 * u, Looks.MOONS[i]["name"], i == int(look[at]), pc, "ac_set", [at, i], u, fade)
+		var c := look_tile(ci, g, i, 6, 122 * u, Looks.MOONS[i]["name"], i == int(look[at]), pc, "ac_set", [at, i], u, fade)
 		moon_ball(ci, c, 30 * u, i, fade)
 	var y := g.position.y + 256 * u
 	game.text(ci, Vector2(area.position.x, y + 25 * u), "Size", int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
@@ -1106,6 +1255,8 @@ func draw_menu_extra(ci: CanvasItem, size: Vector2, u: float, fade: float) -> vo
 			draw_menu_account(ci, size, u, fade)
 		"leaders":
 			draw_menu_leaders(ci, size, u, fade)
+		"awards":
+			draw_menu_awards(ci, size, u, fade)
 		"settings":
 			draw_menu_settings(ci, size, u, fade)
 		_:

@@ -36,6 +36,12 @@ func update(delta: float) -> void:
 		acct_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if game.state != "menu":
 		return
+	if menu_page != "main":
+		game.awards.idle_t = 0.0
+	if menu_page != "how":
+		game.awards.pages_seen.clear()
+	elif game.tut_done:
+		game.awards.tutorial_page(how_page)
 	var lobby = game.lobby
 	if lobby.online():   # keep your leaderboard score up to date
 		lobby.tell_score(game.acct_id, game.acct_key, game.ranked_stats())
@@ -83,6 +89,17 @@ func wheel(dir: int) -> void:
 		mn_scroll += dir
 
 
+## Clicks that hit no button. The sun and the title notice when you keep poking them.
+func click_scenery(pos: Vector2) -> void:
+	if menu_page != "main":
+		return
+	var size := get_viewport().get_visible_rect().size
+	if pos.distance_to(menu_sun_pos(size)) < size.y * 0.3:
+		game.awards.tick_up("sun", 20)
+	elif absf(pos.x - size.x * 0.5) < size.x * 0.28 and absf(pos.y - size.y * 0.14) < size.y * 0.06:
+		game.awards.tick_up("title", 10)
+
+
 ## A click anywhere closes the text box, unless it was on that box.
 func click_away(pos: Vector2) -> void:
 	if mn_edit == "":
@@ -104,6 +121,7 @@ func key(k: int) -> void:
 		return
 	match menu_page:
 		"main":
+			game.awards.menu_key(k)
 			if up or down:
 				menu_sel = posmod(menu_sel + (1 if down else -1), MAIN_ITEMS.size())
 			elif enter:
@@ -147,8 +165,16 @@ func go_back() -> void:
 func press(id: String, arg) -> bool:
 	if id != "bind":
 		mn_bind = ""
+	if id in ["o_full", "o_vsync", "o_fps", "o_shake", "hints", "tips"]:
+		game.awards.flipped(id)
+	elif id in ["m_pick", "lb_planet"] and int(arg) != game.my_pick:
+		game.awards.tick_up("picky", 30)
 	var lobby = game.lobby
 	match id:
+		"m_awards":
+			open_page("awards")
+		"aw_tab":
+			award_tab = int(arg)
 		"m_offline":
 			open_page("play")
 		"m_account":
@@ -253,8 +279,11 @@ func press(id: String, arg) -> bool:
 		"ac_moon":
 			acct_moon = int(arg)
 		"ac_set":   # [which part of the look, its new value]
+			if game.awards.locked_by(int(arg[0]), int(arg[1])) != "":
+				return true
 			game.my_look[int(arg[0])] = int(arg[1])
 			game.my_look = game.Looks.clean(game.my_look)
+			game.awards.check_look()
 			game.save_settings()
 			lobby.profile(game.acct_name, game.my_pick, game.my_look)
 		"m_diff":

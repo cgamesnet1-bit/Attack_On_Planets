@@ -196,9 +196,15 @@ func draw_menu(ci: CanvasItem) -> void:
 			draw_menu_extra(ci, size, u, fade)
 	if game.opt_fps:
 		game.text(ci, Vector2(size.x - 92 * u, size.y - 10 * u), "%d FPS" % Engine.get_frames_per_second(), int(13 * u), Color(0.7, 1.0, 0.7, 0.8))
+	pages_toast(ci, size, u)
 	# the whole menu fades in from black when you arrive from a match or at startup
 	if game.t < 1.2:
 		ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - game.t / 1.2))
+
+
+## Filled in by menu_pages.gd: the achievement pop-up.
+func pages_toast(_ci: CanvasItem, _size: Vector2, _u: float) -> void:
+	pass
 
 
 ## The planets going around the sun, and their orbit lanes. The far half of every orbit is drawn on a
@@ -741,9 +747,9 @@ func menu_button(ci: CanvasItem, r: Rect2, label: String, sub: String, id: Strin
 	var icon_c := rr.position + Vector2(38 * u, rr.size.y * 0.5)
 	menu_icon(ci, id, icon_c, u, Color(accent.lightened(0.35), fade), hov)
 	var tx := 64.0 * u
-	game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -4) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
+	game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + (2 if sub == "" else -7) * u + 8 * u), label, int(24 * u), Color(1, 1, 1, fade))
 	if sub != "":
-		game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 22 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
+		game.text(ci, rr.position + Vector2(tx, rr.size.y * 0.5 + 17 * u), sub, int(12 * u), Color(1, 1, 1, 0.55 * fade))
 	if hov:
 		var ax := rr.end.x - 34 * u + sin(game.t * 6.0) * 3.0 * u
 		var ay := rr.get_center().y
@@ -774,6 +780,12 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 			ci.draw_rect(Rect2(c + Vector2(-1.5, 3) * s, Vector2(3, 4) * s), col)
 			ci.draw_rect(Rect2(c + Vector2(-6, 7) * s, Vector2(12, 3) * s), col)
 			Prim.disc(ci, c + Vector2(-2.5, -6) * s, 1.4 * s, Color(1, 1, 1, 0.7))
+		"m_awards":   # a star
+			var star := PackedVector2Array()
+			for k in 10:
+				star.append(c + Vector2.from_angle(-PI * 0.5 + k * PI / 5.0) * (12.0 if k % 2 == 0 else 5.0) * s)
+			for k in 10:
+				Prim.fill(ci, PackedVector2Array([c, star[k], star[(k + 1) % 10]]), col)
 		"m_leaders":   # a winners' podium
 			ci.draw_rect(Rect2(c + Vector2(-4, -4) * s, Vector2(8, 14) * s), col)
 			ci.draw_rect(Rect2(c + Vector2(-13, 1) * s, Vector2(8, 9) * s), col.darkened(0.15))
@@ -799,6 +811,7 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 
 const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play", "66bb6a"],
 	["ACCOUNT", "Your name, and customize your planet", "m_account", "29b6f6"],
+	["ACHIEVEMENTS", "Unlock surfaces, rings, moons and trails", "m_awards", "ffd54f"],
 	["LEADERBOARD", "The 10 best players", "m_leaders", "ff8a65"],
 	["SETTINGS", "Graphics, audio, controls, tutorial", "m_settings", "ab47bc"],
 	["RECORDS", "Your wins and best matches", "m_records", "ffb300"],
@@ -809,9 +822,9 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	draw_menu_title(ci, size, u, size.y * 0.17, int(74 * u))
 	game.ctext(ci, Vector2(size.x * 0.5, size.y * 0.17 + 46 * u), "Mine space rocks. Feed your aliens. Loot old satellites. Blow up rival planets.", int(17 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
 	var bw := 360 * u
-	var bh := 50 * u
+	var bh := 45 * u
 	var y0 := size.y * 0.35
-	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 9 * u) + 31 * u)
+	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 7 * u) + 31 * u)
 	ci.draw_rect(back, Color(0.02, 0.04, 0.1, 0.45 * fade))
 	for k in int(back.size.y / (4 * u)):
 		if k % 2 == 0:
@@ -821,13 +834,13 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	menu_brackets(ci, back, u, Color(1.0, 0.75, 0.3, 0.8 * fade))
 	for i in MAIN_ITEMS.size():
 		var it: Array = MAIN_ITEMS[i]
-		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 9 * u), bw, bh)
+		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 7 * u), bw, bh)
 		if r.has_point(game.mouse):
 			menu_sel = i
 		menu_button(ci, r, it[0], it[1], it[2], menu_sel == i, Color(it[3]), u, fade)
 	# quick look at the match you would start
 	var info := "%s  ·  playing as %s  ·  ID #%s" % [game.acct_name, game.NAMES[game.my_pick], game.acct_id]
-	game.ctext(ci, Vector2(size.x * 0.5, y0 + MAIN_ITEMS.size() * (bh + 9 * u) + 28 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
+	game.ctext(ci, Vector2(size.x * 0.5, y0 + MAIN_ITEMS.size() * (bh + 7 * u) + 28 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
 	# tip of the moment, bottom center
 	var tip: String = TIPS[int(game.t / 7.0) % TIPS.size()]
 	if not game.opt_tips:

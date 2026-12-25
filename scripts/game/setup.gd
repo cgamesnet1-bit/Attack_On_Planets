@@ -46,6 +46,8 @@ func start_match() -> void:
 		order.erase(my_pick)
 		order.push_front(my_pick)
 	my_sats = 0
+	if awards != null:
+		awards.match_start()
 	sat_sel = 0
 	for i in n_players:
 		var p := Planet.new()
