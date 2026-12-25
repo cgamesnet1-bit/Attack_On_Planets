@@ -146,7 +146,7 @@ func edit_commit() -> void:
 		"name":
 			if s != "":
 				game.acct_name = s
-				game.lobby.profile(game.acct_name, game.my_pick)
+				game.lobby.profile(game.acct_name, game.my_pick, game.my_look)
 				game.save_settings()
 		"server":
 			if s != "" and s != game.server_url:
@@ -577,7 +577,7 @@ func draw_menu_servers(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		game.text(ci, Vector2(lr.end.x - 190 * u, lr.end.y - 8 * u), "%d-%d of %d  (scroll)" % [mn_scroll + 1, mini(list.size(), mn_scroll + shown), list.size()], int(12 * u), Color(1, 1, 1, 0.45 * fade))
 	# bottom: who you are, and the two big buttons
 	var by := r.end.y - 84 * u
-	draw_menu_ball(ci, Vector2(x + 24 * u, by + 30 * u), 18 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7))
+	draw_menu_ball(ci, Vector2(x + 24 * u, by + 30 * u), 18 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7), game.my_look.slice(0, 3))
 	game.text(ci, Vector2(x + 54 * u, by + 26 * u), game.acct_name, int(18 * u), Color(1, 1, 1, fade))
 	game.text(ci, Vector2(x + 54 * u, by + 46 * u), "playing %s  ·  change in Account" % game.NAMES[game.my_pick], int(12 * u), Color(0.8, 0.86, 1.0, 0.55 * fade))
 	game.ui_buttons.append({"r": Rect2(x, by + 6 * u, 260 * u, 48 * u), "id": "m_account", "arg": null, "on": true})
@@ -602,7 +602,7 @@ func server_empty(ci: CanvasItem, lr: Rect2, u: float, fade: float, title: Strin
 			ci.draw_arc(c, 26 * u, 0, TAU, 32, Color(0.94, 0.33, 0.31, 0.8 * fade), 3.0 * u)
 			ci.draw_line(c + Vector2(-12, -12) * u, c + Vector2(12, 12) * u, Color(0.94, 0.33, 0.31, fade), 3.0 * u)
 		_:
-			draw_menu_ball(ci, c, 22 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7))
+			draw_menu_ball(ci, c, 22 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7), game.my_look.slice(0, 3))
 			ci.draw_arc(c, 32 * u, game.t, game.t + 4.0, 24, Color(1.0, 0.8, 0.3, 0.6 * fade), 2.0 * u)
 	game.ctext(ci, c + Vector2(0, 64 * u), title, int(20 * u), Color(1, 1, 1, fade))
 	game.ctext(ci, c + Vector2(0, 88 * u), sub, int(13 * u), Color(0.8, 0.86, 1.0, 0.65 * fade))
@@ -785,7 +785,7 @@ func lobby_seat(ci: CanvasItem, sr: Rect2, p: Dictionary, room: Dictionary, u: f
 		ci.draw_rect(sr, Color(1.0, 0.85, 0.4, 0.6 * fade), false, 1.5 * u)
 	var bc := sr.position + Vector2(34 * u, sr.size.y * 0.5)
 	Art.glow(ci, bc, 16 * u, Color(pc, 0.3 * fade))
-	draw_menu_ball(ci, bc, 17 * u, pc, Vector2(0.7, -0.7))
+	draw_menu_ball(ci, bc, 17 * u, pc, Vector2(0.7, -0.7), Looks.clean(p.get("look", [])).slice(0, 3))
 	game.text(ci, sr.position + Vector2(64 * u, sr.size.y * 0.5 - 2 * u), str(p.get("name", "")) + ("  (you)" if is_me else ""), int(17 * u), Color(1, 1, 1, fade))
 	game.text(ci, sr.position + Vector2(64 * u, sr.size.y * 0.5 + 16 * u), game.NAMES[pl], int(12 * u), Color(pc.lightened(0.3), 0.8 * fade))
 	var tag_x := sr.end.x - 116 * u
@@ -810,65 +810,284 @@ func lobby_seat(ci: CanvasItem, sr: Rect2, p: Dictionary, room: Dictionary, u: f
 
 
 # =====================================================================
-# ACCOUNT
+# ACCOUNT: who you are, and what your planet looks like
 # =====================================================================
-const CUSTOM_SLOTS := [["Surface", "Oceans, deserts, lava..."], ["Rings", "Dust and ice rings"], ["Moons", "Up to three moons"],
-	["Flag", "Your banner on the planet"], ["Alien suits", "Colors for your crew"], ["Ship trails", "Colored engine trails"]]
+const Looks := preload("res://scripts/drawing/looks.gd")
+const ACCT_TABS := ["Planet", "Surface", "Rings", "Moons", "Trails"]
+var acct_tab: int = 0
+var acct_moon: int = 0            # the moon being changed: 0, 1 or 2
+var acct_view: SubViewport = null # your planet, live, with everything around it
+var acct_globe: Node2D = null
+var acct_extras: Extras = null
+var acct_seen: float = -9.0       # when the account page was last drawn
+
+
+## The live picture of your planet. It only paints while the account page is open.
+func acct_picture(px: Vector2, r: float, c: Vector2) -> Texture2D:
+	if acct_view == null:
+		acct_view = SubViewport.new()
+		acct_view.transparent_bg = true
+		acct_view.disable_3d = true
+		add_child(acct_view)
+		acct_globe = make_menu_globe_node(acct_view, Color.WHITE, 3.0, 0.0)
+		acct_extras = Extras.new(acct_globe)
+	acct_view.size = Vector2i(px).max(Vector2i(8, 8))
+	acct_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	acct_seen = game.t
+	my_globe_look(acct_globe, acct_extras)
+	var sun := Vector2(0.75, -0.66)
+	place_menu_globe(acct_globe, c, r, sun, 0.0)
+	acct_globe.rotation = game.t * 0.05
+	for ch in acct_globe.get_children():
+		((ch as Polygon2D).material as ShaderMaterial).set_shader_parameter("light_dir", sun.rotated(-acct_globe.rotation))
+	acct_extras.place(c, r, 0.0, sun, game.t)
+	return acct_view.get_texture()
 
 
 func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
-	var r := menu_page_panel(ci, size, u, fade, "ACCOUNT", 1040.0, 620.0)
+	var r := menu_page_panel(ci, size, u, fade, "ACCOUNT", 1120.0, 640.0)
 	var pc: Color = game.COLORS[game.my_pick]
-	# ---- left: your planet, big, and who you are ----
-	var lc := Rect2(r.position.x + 28 * u, r.position.y + 74 * u, 330 * u, r.size.y - 102 * u)
+	var look: Array = game.my_look
+	# ---- left: your planet, live, and who you are ----
+	var lc := Rect2(r.position.x + 28 * u, r.position.y + 74 * u, 370 * u, r.size.y - 98 * u)
 	ci.draw_rect(lc, Color(0.03, 0.04, 0.09, 0.8 * fade))
-	ci.draw_rect(lc, Color(pc, 0.35 * fade), false, 1.5 * u)
-	var gc := lc.position + Vector2(lc.size.x * 0.5, 130 * u)
-	for k in 30:   # a few stars behind it
-		var sp := lc.position + Vector2(fposmod(k * 97.3, lc.size.x), fposmod(k * 53.1, 240 * u))
-		Prim.disc(ci, sp, (0.8 + fposmod(k * 0.37, 1.2)) * u, Color(1, 1, 1, (0.2 + 0.3 * absf(sin(game.t + k))) * fade))
-	Art.glow(ci, gc, 56 * u, Color(pc, 0.25 * fade))
-	draw_menu_ball(ci, gc, 78 * u, pc, Vector2.from_angle(game.t * 0.2 - 2.4))
-	ci.draw_arc(gc, 96 * u, game.t * 0.4, game.t * 0.4 + 4.6, 40, Color(1.0, 0.85, 0.4, 0.5 * fade), 2.0 * u, true)
-	var moon := gc + Vector2(cos(game.t * 0.7) * 112, sin(game.t * 0.7) * 30) * u
-	Prim.disc(ci, moon, 8 * u, Color(0.75, 0.78, 0.82, fade))
-	game.ctext(ci, Vector2(gc.x, gc.y + 126 * u), game.NAMES[game.my_pick], int(28 * u), Color(pc.lightened(0.25), fade))
-	game.ctext(ci, Vector2(gc.x, gc.y + 148 * u), "your planet", int(12 * u), Color(1, 1, 1, 0.5 * fade))
-	var fy := gc.y + 172 * u
-	game.text(ci, Vector2(lc.position.x + 18 * u, fy), "Player name", int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
-	draw_field(ci, Rect2(lc.position.x + 18 * u, fy + 8 * u, lc.size.x - 36 * u, 40 * u), "name", game.acct_name, "Your name", u, fade)
-	game.text(ci, Vector2(lc.position.x + 18 * u, fy + 74 * u), "Player ID  #%s" % game.acct_id, int(13 * u), Color(1, 1, 1, 0.55 * fade))
-	game.text(ci, Vector2(lc.position.x + 18 * u, fy + 94 * u), "Playing since  %s" % game.acct_since, int(13 * u), Color(1, 1, 1, 0.55 * fade))
-	# ---- right: pick a planet ----
+	var pv := Rect2(lc.position, Vector2(lc.size.x, 330 * u))
+	ci.draw_rect(pv, Color(0.008, 0.012, 0.03, fade))
+	for k in 60:   # stars behind it
+		var sp := pv.position + Vector2(Looks.hash1(k) * pv.size.x, Looks.hash1(k + 70.0) * pv.size.y)
+		var big := Looks.hash1(k + 140.0)
+		game.batch_dot(sp, (0.4 + big * big * 1.3) * u, Color(0.85, 0.9, 1.0, (0.25 + 0.55 * absf(sin(game.t * (0.4 + big) + k))) * fade), 6)
+	game.batch_flush(ci)
+	ci.draw_texture_rect(acct_picture(pv.size, 78 * u, pv.size * Vector2(0.5, 0.47)), pv, false, Color(1, 1, 1, fade))
+	# your ship flies past below it, with your trail
+	var fx := pv.position + Vector2(pv.size.x * (0.62 + 0.12 * sin(game.t * 0.7)), pv.size.y - 34 * u + sin(game.t * 1.7) * 5 * u)
+	Art.draw_ship(ci, Transform2D(-0.04 + 0.05 * cos(game.t * 1.7), Vector2(1.5, 1.5) * u, 0.0, fx), "miner", pc, game.t, 1.0, 2, pc.lerp(Color("aed581"), 0.4), true, 1.0, Color("ffd54f"), [look[Looks.TRAIL], look[Looks.TRAIL_COL]])
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_rect(pv, Color(pc, 0.4 * fade), false, 1.5 * u)
+	menu_brackets(ci, pv, u, Color(pc.lightened(0.2), 0.8 * fade))
+	game.text(ci, pv.position + Vector2(14 * u, 30 * u), game.NAMES[game.my_pick], int(22 * u), Color(pc.lightened(0.3), fade))
+	game.text(ci, pv.position + Vector2(14 * u, 47 * u), Looks.SURFACES[look[Looks.SURFACE]]["name"] + " surface", int(12 * u), Color(1, 1, 1, 0.55 * fade))
+	var fy := pv.end.y + 26 * u
+	var lx := lc.position.x + 18 * u
+	game.text(ci, Vector2(lx, fy), "Player name", int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	draw_field(ci, Rect2(lx, fy + 8 * u, lc.size.x - 36 * u, 40 * u), "name", game.acct_name, "Your name", u, fade)
+	var sb := Rect2(lx, fy + 62 * u, lc.size.x - 36 * u, 54 * u)
+	var hov := sb.has_point(game.mouse)
+	ci.draw_rect(sb, Color(0.16, 0.12, 0.03, 0.95 * fade) if hov else Color(0.1, 0.08, 0.03, 0.9 * fade))
+	ci.draw_rect(sb, Color(1.0, 0.8, 0.3, (0.9 if hov else 0.45) * fade), false, 1.5 * u)
+	record_icon(ci, "best", sb.position + Vector2(28 * u, 27 * u), u * 1.1, Color(1.0, 0.8, 0.3, fade))
+	game.text(ci, sb.position + Vector2(54 * u, 34 * u), str(game.Score.points(game.records)), int(24 * u), Color(1.0, 0.88, 0.45, fade))
+	game.text(ci, sb.position + Vector2(54 * u, 48 * u), "score points", int(11 * u), Color(1, 1, 1, 0.55 * fade))
+	game.text(ci, Vector2(sb.end.x - 112 * u, sb.get_center().y + 5 * u), "Leaderboard  >", int(14 * u), Color(1, 1, 1, (1.0 if hov else 0.7) * fade))
+	game.ui_buttons.append({"r": sb, "id": "m_leaders", "arg": null, "on": true})
+	game.text(ci, Vector2(lx, sb.end.y + 24 * u), "Player ID  #%s   ·   playing since %s" % [game.acct_id, game.acct_since], int(12 * u), Color(1, 1, 1, 0.5 * fade))
+	# ---- right: tabs with everything you can change ----
 	var rx := lc.end.x + 24 * u
 	var rw := r.end.x - 28 * u - rx
-	var y := r.position.y + 84 * u
-	game.text(ci, Vector2(rx, y), "CHOOSE YOUR PLANET", int(13 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
-	var tw := rw / 4.0
+	var y := lc.position.y
+	var tw := rw / ACCT_TABS.size()
+	for i in ACCT_TABS.size():
+		var tr := Rect2(rx + i * tw, y, tw - 6 * u, 36 * u)
+		var on := i == acct_tab
+		var th := tr.has_point(game.mouse)
+		ci.draw_rect(tr, Color(pc.darkened(0.55), 0.95 * fade) if on else Color(0.1, 0.13, 0.22, (0.95 if th else 0.75) * fade))
+		ci.draw_rect(Rect2(tr.position.x, tr.end.y - 3 * u, tr.size.x, 3 * u), Color(pc.lightened(0.2), (1.0 if on else 0.25) * fade))
+		game.ctext(ci, tr.get_center() + Vector2(0, 5 * u), ACCT_TABS[i], int(15 * u), Color(1, 1, 1, (1.0 if on else 0.65) * fade))
+		game.ui_buttons.append({"r": tr, "id": "ac_tab", "arg": i, "on": true})
+	var area := Rect2(rx, y + 50 * u, rw, lc.end.y - y - 50 * u)
+	match ACCT_TABS[acct_tab]:
+		"Planet":
+			acct_planets(ci, area, u, fade)
+		"Surface":
+			acct_surfaces(ci, area, u, fade)
+		"Rings":
+			acct_rings(ci, area, u, fade)
+		"Moons":
+			acct_moons(ci, area, u, fade)
+		"Trails":
+			acct_trails(ci, area, u, fade)
+
+
+## A box in a grid that you can pick. Returns where its picture goes (the middle of the free space).
+func look_tile(ci: CanvasItem, area: Rect2, i: int, cols: int, th: float, label: String, sel: bool, acc: Color, id: String, arg, u: float, fade: float) -> Vector2:
+	var tw := area.size.x / cols
+	var tr := Rect2(area.position.x + (i % cols) * tw, area.position.y + (i / cols) * th, tw - 10 * u, th - 10 * u)
+	var hov := tr.has_point(game.mouse)
+	ci.draw_rect(Rect2(tr.position + Vector2(2, 3) * u, tr.size), Color(0, 0, 0, 0.35 * fade))
+	ci.draw_rect(tr, Color(acc.darkened(0.78), 0.95 * fade) if sel else (Color(0.08, 0.1, 0.18, 0.95 * fade) if hov else Color(0.025, 0.035, 0.075, 0.9 * fade)))
+	ci.draw_rect(tr, Color(acc, (1.0 if sel else (0.65 if hov else 0.2)) * fade), false, 2.0 * u if sel else 1.0)
+	game.ctext(ci, Vector2(tr.get_center().x, tr.end.y - 9 * u), label, int(13 * u), Color(1, 1, 1, (1.0 if sel or hov else 0.7) * fade))
+	if sel:
+		ci.draw_polyline(PackedVector2Array([tr.position + Vector2(8, 13) * u, tr.position + Vector2(13, 18) * u, tr.position + Vector2(22, 8) * u]), Color(0.5, 1.0, 0.6, fade), 2.5 * u)
+	game.ui_buttons.append({"r": tr, "id": id, "arg": arg, "on": true})
+	return Vector2(tr.get_center().x, tr.position.y + (tr.size.y - 24 * u) * 0.5 + 3 * u)
+
+
+## A row of round color buttons.
+func color_row(ci: CanvasItem, area: Rect2, y: float, title: String, list: Array, which: int, u: float, fade: float) -> void:
+	var cur := int(game.my_look[which])
+	game.text(ci, Vector2(area.position.x, y), title, int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	game.text(ci, Vector2(area.position.x + 90 * u, y), list[cur][0], int(13 * u), Color(1, 1, 1, 0.9 * fade))
+	var gap := area.size.x / list.size()
+	for i in list.size():
+		var c := Vector2(area.position.x + (i + 0.5) * gap, y + 32 * u)
+		var hit := Rect2(c - Vector2(gap * 0.5, 22 * u), Vector2(gap, 44 * u))
+		var rad := (17.0 if hit.has_point(game.mouse) or i == cur else 14.5) * u
+		if list[i][0] == "Rainbow":
+			for k in 24:
+				Prim.fill(ci, PackedVector2Array([c, c + Vector2.from_angle(k * TAU / 24.0) * rad, c + Vector2.from_angle((k + 1) * TAU / 24.0) * rad]), Color.from_hsv(k / 24.0, 0.75, 1.0, fade))
+		elif list[i][0] == "Classic":   # the usual orange and blue
+			Prim.disc(ci, c, rad, Color("ff8a2a") * Color(1, 1, 1, fade))
+			Prim.fill(ci, PackedVector2Array([c + Vector2(0, -rad), c + Vector2(rad * 0.7, -rad * 0.7), c + Vector2(rad, 0), c + Vector2(rad * 0.7, rad * 0.7), c + Vector2(0, rad)]), Color(0.25, 0.65, 1.0, fade))
+		else:
+			Prim.disc(ci, c, rad, Color(list[i][1], fade))
+		Prim.disc(ci, c + Vector2(-0.3, -0.35) * rad, rad * 0.28, Color(1, 1, 1, 0.35 * fade))
+		if i == cur:
+			ci.draw_arc(c, rad + 4 * u, 0, TAU, 32, Color(1, 1, 1, 0.95 * fade), 2.0 * u, true)
+		game.ui_buttons.append({"r": hit, "id": "ac_set", "arg": [which, i], "on": true})
+
+
+func acct_planets(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
+	game.text(ci, area.position + Vector2(0, 12 * u), "Your planet gives you your name and color in a match.", int(13 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
+	var g := Rect2(area.position + Vector2(0, 26 * u), area.size - Vector2(0, 26 * u))
 	for i in game.NAMES.size():
-		var tr := Rect2(rx + (i % 4) * tw, y + 12 * u + (i / 4) * 92 * u, tw - 10 * u, 84 * u)
-		var sel := i == game.my_pick
-		var hov := tr.has_point(game.mouse)
-		ci.draw_rect(tr, Color(game.COLORS[i].darkened(0.75), 0.9 * fade) if sel else (Color(0.1, 0.12, 0.2, 0.9 * fade) if hov else Color(0.05, 0.07, 0.13, 0.8 * fade)))
-		ci.draw_rect(tr, Color(game.COLORS[i], (1.0 if sel else (0.6 if hov else 0.2)) * fade), false, 2.0 * u if sel else 1.0)
-		draw_menu_ball(ci, tr.position + Vector2(tr.size.x * 0.5, 34 * u - (3 * u if hov else 0.0)), 22 * u, game.COLORS[i], Vector2(0.7, -0.7))
-		game.ctext(ci, tr.position + Vector2(tr.size.x * 0.5, 74 * u), game.NAMES[i], int(14 * u), Color(1, 1, 1, (1.0 if sel else 0.7) * fade))
-		if sel:
-			ci.draw_polyline(PackedVector2Array([tr.position + Vector2(8, 12) * u, tr.position + Vector2(13, 17) * u, tr.position + Vector2(22, 7) * u]), Color(0.5, 1.0, 0.6, fade), 2.5 * u)
-		game.ui_buttons.append({"r": tr, "id": "m_pick", "arg": i, "on": true})
-	# ---- customizing: coming later ----
-	y += 222 * u
-	game.text(ci, Vector2(rx, y), "CUSTOMIZE YOUR PLANET", int(13 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
-	game.text(ci, Vector2(rx + rw - 110 * u, y), "COMING SOON", int(12 * u), Color(1.0, 0.8, 0.3, (0.6 + 0.3 * sin(game.t * 3.0)) * fade))
-	var cw := rw / 3.0
-	for i in CUSTOM_SLOTS.size():
-		var cr := Rect2(rx + (i % 3) * cw, y + 10 * u + (i / 3) * 66 * u, cw - 10 * u, 58 * u)
-		ci.draw_rect(cr, Color(0.04, 0.05, 0.1, 0.8 * fade))
-		ci.draw_rect(cr, Color(1, 1, 1, 0.1 * fade), false, 1.0)
-		game.draw_padlock(ci, cr.position + Vector2(20 * u, 29 * u), 1.0 * u, Color(0.7, 0.75, 0.85, 0.7 * fade))
-		game.text(ci, cr.position + Vector2(40 * u, 26 * u), CUSTOM_SLOTS[i][0], int(14 * u), Color(1, 1, 1, 0.75 * fade))
-		game.text(ci, cr.position + Vector2(40 * u, 44 * u), CUSTOM_SLOTS[i][1], int(11 * u), Color(0.8, 0.86, 1.0, 0.45 * fade))
-	game.text(ci, Vector2(rx, r.end.y - 22 * u), "Your account is saved on this computer. Online accounts come with multiplayer.", int(12 * u), Color(1, 1, 1, 0.45 * fade))
+		var c := look_tile(ci, g, i, 4, 200 * u, game.NAMES[i], i == game.my_pick, game.COLORS[i], "m_pick", i, u, fade)
+		draw_menu_ball(ci, c, 52 * u, game.COLORS[i], Vector2(0.7, -0.7))
+
+
+func acct_surfaces(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
+	game.text(ci, area.position + Vector2(0, 12 * u), "The glow around your planet always keeps your color, so friends can still spot you.", int(13 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
+	var g := Rect2(area.position + Vector2(0, 26 * u), area.size - Vector2(0, 26 * u))
+	var pc: Color = game.COLORS[game.my_pick]
+	for i in Looks.SURFACES.size():
+		var c := look_tile(ci, g, i, 4, 154 * u, Looks.SURFACES[i]["name"], i == int(game.my_look[Looks.SURFACE]), pc, "ac_set", [Looks.SURFACE, i], u, fade)
+		draw_menu_ball(ci, c, 42 * u, pc, Vector2(0.7, -0.7), [i, 0, 0])
+
+
+func acct_rings(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
+	var look: Array = game.my_look
+	var pc: Color = game.COLORS[game.my_pick]
+	for i in Looks.RINGS.size():
+		var c := look_tile(ci, area, i, 4, 190 * u, Looks.RINGS[i], i == int(look[Looks.RING]), pc, "ac_set", [Looks.RING, i], u, fade)
+		draw_menu_ball(ci, c, 30 * u, pc, Vector2(0.7, -0.7), [look[Looks.SURFACE], i, look[Looks.RING_COL]])
+	color_row(ci, area, area.position.y + 412 * u, "Ring color", Looks.RING_COLS, Looks.RING_COL, u, fade)
+
+
+func acct_moons(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
+	var look: Array = game.my_look
+	var pc: Color = game.COLORS[game.my_pick]
+	# which of the three moons you are changing
+	for i in 3:
+		var kind := int(look[Looks.MOON + i * 2])
+		var c := look_tile(ci, area, i, 3, 118 * u, "Moon %d:  %s" % [i + 1, Looks.MOONS[kind]["name"]], i == acct_moon, Color(1.0, 0.8, 0.3), "ac_moon", i, u, fade)
+		moon_ball(ci, c, 26 * u, kind, fade)
+	var g := Rect2(area.position + Vector2(0, 148 * u), area.size - Vector2(0, 148 * u))
+	game.text(ci, g.position + Vector2(0, -10 * u), "What moon %d looks like" % (acct_moon + 1), int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	var at := Looks.MOON + acct_moon * 2
+	for i in Looks.MOONS.size():
+		var c := look_tile(ci, g, i, 4, 122 * u, Looks.MOONS[i]["name"], i == int(look[at]), pc, "ac_set", [at, i], u, fade)
+		moon_ball(ci, c, 30 * u, i, fade)
+	var y := g.position.y + 256 * u
+	game.text(ci, Vector2(area.position.x, y + 25 * u), "Size", int(13 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	for i in Looks.MOON_SIZES.size():
+		var on := i == int(look[at + 1])
+		game.button(ci, Rect2(area.position.x + (90 + i * 130) * u, y + 2 * u, 120 * u, 36 * u), Looks.MOON_SIZES[i][0], "ac_set", [at + 1, i], int(look[at]) > 0, pc if on else Color("37474f"), int(14 * u))
+
+
+func acct_trails(ci: CanvasItem, area: Rect2, u: float, fade: float) -> void:
+	var look: Array = game.my_look
+	var pc: Color = game.COLORS[game.my_pick]
+	game.text(ci, area.position + Vector2(0, 12 * u), "For your ships, and for the engines that move and boost your planet.", int(13 * u), Color(0.8, 0.86, 1.0, 0.7 * fade))
+	var g := Rect2(area.position + Vector2(0, 26 * u), area.size - Vector2(0, 26 * u))
+	for i in Looks.TRAILS.size():
+		var c := look_tile(ci, g, i, 3, 124 * u, Looks.TRAILS[i], i == int(look[Looks.TRAIL]), pc, "ac_set", [Looks.TRAIL, i], u, fade)
+		var ship := c + Vector2(48, sin(game.t * 2.0 + i) * 3.0) * u
+		Art.draw_ship(ci, Transform2D(0.0, Vector2(1.5, 1.5) * u, 0.0, ship), "miner" if i % 2 == 0 else "scout", pc, game.t + i, 1.0, 0, pc.lerp(Color("aed581"), 0.4), true, 1.0, Color.GRAY, [i, look[Looks.TRAIL_COL]])
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	color_row(ci, area, area.position.y + 420 * u, "Trail color", Looks.TRAIL_COLS, Looks.TRAIL_COL, u, fade)
+
+
+## A picture of one kind of moon (kind 0 is no moon).
+func moon_ball(ci: CanvasItem, c: Vector2, r: float, kind: int, fade: float) -> void:
+	if kind == 0:
+		ci.draw_arc(c, r * 0.8, 0, TAU, 32, Color(1, 1, 1, 0.3 * fade), 2.0, true)
+		ci.draw_line(c + Vector2(-0.56, 0.56) * r, c + Vector2(0.56, -0.56) * r, Color(1, 1, 1, 0.3 * fade), 2.0, true)
+		return
+	var tex: Texture2D = pics.pic("moon%d" % kind, 1.05, r, func(holder: Node2D) -> void:
+		var pl := Polygon2D.new()
+		pl.polygon = Extras.square(1.0)
+		pl.material = Extras.moon_material(kind, 1.0)
+		(pl.material as ShaderMaterial).set_shader_parameter("light_dir", Vector2(0.7, -0.7))
+		holder.add_child(pl))
+	if tex != null:
+		ci.draw_texture_rect(tex, Rect2(c - Vector2(r, r) * 1.05, Vector2(r, r) * 2.1), false, Color(1, 1, 1, fade))
+
+
+# =====================================================================
+# LEADERBOARD: the ten players with the most score points
+# =====================================================================
+const LEADER_COLS := [["#", 0.0], ["PLAYER", 0.07], ["SCORE", 0.42], ["WINS", 0.56], ["MATCHES", 0.65], ["PLANETS", 0.77], ["SATELLITES", 0.88]]
+
+
+func draw_menu_leaders(ci: CanvasItem, size: Vector2, u: float, fade: float) -> void:
+	var r := menu_page_panel(ci, size, u, fade, "LEADERBOARD", 1040.0, 640.0)
+	var x := r.position.x + 28 * u
+	var w := r.size.x - 56 * u
+	var lr := Rect2(x, r.position.y + 74 * u, w, 446 * u)
+	ci.draw_rect(lr, Color(0.02, 0.03, 0.07, 0.6 * fade))
+	ci.draw_rect(lr, Color(1.0, 0.8, 0.3, 0.2 * fade), false, 1.0)
+	for c in LEADER_COLS:
+		game.text(ci, Vector2(x + 16 * u + (w - 32 * u) * float(c[1]), lr.position.y + 21 * u), c[0], int(12 * u), Color(0.7, 0.8, 1.0, 0.6 * fade))
+	var lobby = game.lobby
+	if lobby.leaders.is_empty():
+		if lobby.status == "error":
+			server_empty(ci, lr, u, fade, "Can't reach the game server", lobby.error, "error")
+		elif lobby.online() and lobby.leaders_in:
+			server_empty(ci, lr, u, fade, "Nobody is on the board yet", "Finish a match and you are the first!", "online")
+		else:
+			server_empty(ci, lr, u, fade, "Loading the leaderboard...", "The first visit can take a moment while the server wakes up.", "wait")
+	for i in mini(10, lobby.leaders.size()):
+		leader_row(ci, Rect2(x + 6 * u, lr.position.y + 30 * u + i * 41 * u, w - 12 * u, 38 * u), lobby.leaders[i], i, u, fade)
+	# you, and how the points are counted
+	var yb := Rect2(x, lr.end.y + 8 * u, 330 * u, 74 * u)
+	ci.draw_rect(yb, Color(0.1, 0.08, 0.03, 0.9 * fade))
+	ci.draw_rect(yb, Color(1.0, 0.8, 0.3, 0.5 * fade), false, 1.5 * u)
+	draw_menu_ball(ci, yb.position + Vector2(40 * u, 37 * u), 19 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7), game.my_look.slice(0, 3))
+	game.text(ci, yb.position + Vector2(82 * u, 32 * u), game.acct_name, int(17 * u), Color(1, 1, 1, fade))
+	var place := "Place %d of %d" % [lobby.my_rank, lobby.leaders_total] if lobby.my_rank > 0 else ("Play a match to get on the board" if int(game.records["played"]) == 0 else "")
+	game.text(ci, yb.position + Vector2(82 * u, 54 * u), "%d points%s" % [game.Score.points(game.records), ("   ·   " + place) if place != "" else ""], int(13 * u), Color(1.0, 0.88, 0.45, fade))
+	var hx := yb.end.x + 20 * u
+	game.text(ci, Vector2(hx, yb.position.y + 18 * u), "HOW SCORE POINTS WORK", int(12 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	for i in game.Score.PARTS.size():
+		var p: Array = game.Score.PARTS[i]
+		var px := hx + (i % 3) * 212 * u
+		var py := yb.position.y + (40 + (i / 3) * 22) * u
+		var worth := "+%d" % int(p[2])
+		game.text(ci, Vector2(px, py), worth, int(13 * u), Color(0.6, 1.0, 0.7, fade))
+		game.text(ci, Vector2(px + 42 * u, py), str(p[1]), int(13 * u), Color(1, 1, 1, 0.75 * fade))
+
+
+func leader_row(ci: CanvasItem, row: Rect2, e: Dictionary, i: int, u: float, fade: float) -> void:
+	var medal: Color = [Color("ffd54f"), Color("cfd8dc"), Color("d99a5b")][i] if i < 3 else Color(0.5, 0.6, 0.8)
+	var mine: bool = bool(e.get("you", false))
+	ci.draw_rect(row, Color(1.0, 0.8, 0.3, 0.16 * fade) if mine else Color(medal, (0.1 if i < 3 else 0.05) * fade))
+	ci.draw_rect(Rect2(row.position, Vector2(3 * u, row.size.y)), Color(medal, (1.0 if i < 3 else 0.4) * fade))
+	var x := row.position.x + 10 * u
+	var w := row.size.x - 20 * u
+	var cy := row.get_center().y
+	if i < 3:
+		Prim.disc(ci, Vector2(x + 12 * u, cy), 13 * u, Color(medal.darkened(0.35), fade))
+		Prim.disc(ci, Vector2(x + 12 * u, cy), 10.5 * u, Color(medal, fade))
+		game.ctext(ci, Vector2(x + 12 * u, cy + 5 * u), str(i + 1), int(14 * u), Color(1, 1, 1, fade))
+	else:
+		game.ctext(ci, Vector2(x + 12 * u, cy + 5 * u), str(i + 1), int(15 * u), Color(1, 1, 1, 0.7 * fade))
+	var pl := clampi(int(e.get("planet", 0)), 0, game.NAMES.size() - 1)
+	draw_menu_ball(ci, Vector2(x + w * 0.07 + 16 * u, cy), 11.5 * u, game.COLORS[pl], Vector2(0.7, -0.7), Looks.clean(e.get("look", [])).slice(0, 3))
+	game.text(ci, Vector2(x + w * 0.07 + 48 * u, cy + 6 * u), str(e.get("name", "")) + ("  (you)" if mine else ""), int(16 * u), Color(1, 1, 1, fade))
+	game.text(ci, Vector2(x + w * 0.42, cy + 7 * u), str(int(e.get("score", 0))), int(19 * u), Color(1.0, 0.88, 0.45, fade))
+	var vals := [["wins", 0.56], ["played", 0.65], ["kills", 0.77], ["sats", 0.88]]
+	for v in vals:
+		game.text(ci, Vector2(x + w * float(v[1]), cy + 5 * u), str(int(e.get(v[0], 0))), int(14 * u), Color(1, 1, 1, 0.8 * fade))
 
 
 # =====================================================================
@@ -884,6 +1103,8 @@ func draw_menu_extra(ci: CanvasItem, size: Vector2, u: float, fade: float) -> vo
 			draw_menu_lobby(ci, size, u, fade)
 		"account":
 			draw_menu_account(ci, size, u, fade)
+		"leaders":
+			draw_menu_leaders(ci, size, u, fade)
 		"settings":
 			draw_menu_settings(ci, size, u, fade)
 		_:

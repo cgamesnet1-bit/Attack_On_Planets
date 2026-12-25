@@ -8,6 +8,8 @@ const Worker := preload("res://scripts/entities/worker.gd")
 const Ship := preload("res://scripts/entities/ship.gd")
 const Rock := preload("res://scripts/entities/rock.gd")
 const Satellite := preload("res://scripts/entities/satellite.gd")
+const Looks := preload("res://scripts/drawing/looks.gd")
+const Score := preload("res://server/score.gd")
 
 # ---------- Match ----------
 const MATCH_LENGTHS := [20, 30, 45]   # minutes
@@ -577,6 +579,8 @@ var vol_sfx: float = 0.8
 var acct_name: String = ""
 var acct_id: String = ""
 var acct_since: String = ""
+var acct_key: String = ""         # a secret only this computer knows: it keeps other people off your leaderboard score
+var my_look: Array = Looks.PLAIN.duplicate()   # your planet's surface, rings, moons and trails (see looks.gd)
 # online
 const DEFAULT_SERVER := "wss://attack-on-planets-lobby.onrender.com"
 const LOCAL_SERVER := "ws://127.0.0.1:8910"
@@ -651,6 +655,8 @@ func load_settings() -> void:
 		acct_name = cf.get_value("account", "name", "")
 		acct_id = cf.get_value("account", "id", "")
 		acct_since = cf.get_value("account", "since", "")
+		acct_key = str(cf.get_value("account", "key", ""))
+		my_look = Looks.clean(cf.get_value("account", "look", []))
 		server_url = cf.get_value("online", "server", DEFAULT_SERVER)
 		n_players = clampi(cf.get_value("match", "players", n_players), MIN_PLAYERS, MAX_PLAYERS)
 		len_idx = clampi(cf.get_value("match", "length", len_idx), 0, MATCH_LENGTHS.size() - 1)
@@ -679,6 +685,9 @@ func load_settings() -> void:
 		acct_name = "Pilot" + str(r.randi_range(100, 999))
 		acct_since = Time.get_date_string_from_system()
 		save_settings()
+	if acct_key.length() < 16:
+		acct_key = Crypto.new().generate_random_bytes(16).hex_encode()
+		save_settings()
 
 
 func save_settings() -> void:
@@ -698,6 +707,8 @@ func save_settings() -> void:
 	cf.set_value("account", "name", acct_name)
 	cf.set_value("account", "id", acct_id)
 	cf.set_value("account", "since", acct_since)
+	cf.set_value("account", "key", acct_key)
+	cf.set_value("account", "look", my_look)
 	cf.set_value("online", "server", server_url)
 	cf.set_value("match", "players", n_players)
 	cf.set_value("match", "length", len_idx)

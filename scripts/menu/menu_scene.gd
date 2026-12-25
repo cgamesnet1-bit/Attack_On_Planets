@@ -10,6 +10,7 @@ extends CanvasLayer
 const Game := preload("res://scripts/drawing/draw_world.gd")
 const Art := preload("res://scripts/drawing/art.gd")
 const Prim := preload("res://scripts/drawing/prim.gd")
+const Extras := preload("res://scripts/drawing/planet_extras.gd")
 const Rock := preload("res://scripts/entities/rock.gd")
 const Satellite := preload("res://scripts/entities/satellite.gd")
 
@@ -52,6 +53,8 @@ var mn_last_t: float = 0.0
 var mn_sun: ColorRect = null
 var mn_you: Node2D = null
 var mn_rival: Node2D = null
+var mn_extras: Extras = null   # your planet's rings and moons
+var pics = null                # the small planet pictures (planet_pics.gd)
 var mn_worlds: Array = []      # the shaded planets that go around the sun
 ## What each of those worlds looks like: land, sea, air, size and seed.
 const MN_WORLDS := [
@@ -88,16 +91,23 @@ func make_menu_globe_node(layer: Node, col: Color, seed_v: float, dmg: float) ->
 	return n
 
 
-func menu_globe_colors(n: Node2D, col: Color) -> void:
-	var land := col.lerp(Color(0.35, 0.55, 0.3), 0.35).darkened(0.15)
-	var ocean := Color(0.04, 0.14, 0.34).lerp(col.darkened(0.55), 0.3)
-	var atmo := col.lightened(0.25).lerp(Color(0.6, 0.85, 1.0), 0.35)
+func menu_globe_colors(n: Node2D, col: Color, surface := 0) -> void:
 	for c in n.get_children():
-		var m: ShaderMaterial = (c as Polygon2D).material
-		m.set_shader_parameter("land_col", Vector3(land.r, land.g, land.b))
-		m.set_shader_parameter("ocean_col", Vector3(ocean.r, ocean.g, ocean.b))
-		m.set_shader_parameter("atmo_col", Vector3(atmo.r, atmo.g, atmo.b))
-		n.set_meta("col", col)
+		game.Looks.paint((c as Polygon2D).material, col, surface)
+	n.set_meta("col", col)
+	n.set_meta("surface", surface)
+
+
+## Makes a globe and its rings and moons look like your planet (only when something changed).
+func my_globe_look(n: Node2D, ex: Extras) -> void:
+	var col: Color = game.COLORS[game.my_pick]
+	var surface := int(game.my_look[0])
+	if n.get_meta("col", Color.BLACK) != col or n.get_meta("surface", -1) != surface:
+		menu_globe_colors(n, col, surface)
+		for c in n.get_children():
+			((c as Polygon2D).material as ShaderMaterial).set_shader_parameter("seed", game.globe_seed(col))
+	if ex != null:
+		ex.set_look(game.my_look)
 
 
 func place_menu_globe(n: Node2D, c: Vector2, r: float, light: Vector2, flash: float) -> void:
@@ -118,6 +128,7 @@ func hide_menu_fx() -> void:
 	if mn_sun != null:
 		mn_sun.visible = false
 		mn_you.visible = false
+		mn_extras.hide()
 		mn_rival.visible = false
 		for n in mn_worlds:
 			(n as Node2D).visible = false
@@ -358,9 +369,9 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 	var yr := h * 0.25
 	var pc: Color = game.COLORS[game.my_pick]
 	var to_sun := (sun - yp).normalized()
-	if mn_you != null and mn_you.get_meta("col", Color.BLACK) != pc:
-		menu_globe_colors(mn_you, pc)
+	my_globe_look(mn_you, mn_extras)
 	place_menu_globe(mn_you, yp, yr, to_sun, 0.0)
+	mn_extras.place(yp, yr, 0.0, to_sun, game.t)
 	# the same buildings and homes as in the game, standing on the top edge
 	var bsc := game.BSCALE * u * 0.95
 	var gun_a := -1.02
@@ -428,9 +439,11 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 		var p2 := a.lerp(mid, e + 0.01).lerp(mid.lerp(b, e + 0.01), e + 0.01)
 		var dir := (p2 - p).normalized() * (1.0 if go else -1.0)
 		for j in 8:
-			game.batch_dot(p - dir * (8.0 + j * 4.0) * u, (3.0 - j * 0.3) * u, Color(0.5, 0.85, 1.0, 0.5 - j * 0.06), 6)
+			game.batch_dot(p - dir * (8.0 + j * 4.0) * u, (3.0 - j * 0.3) * u, Color(game.Looks.trail_color(game.my_look[4], Color(0.5, 0.85, 1.0), game.t, j * 0.1), 0.5 - j * 0.06), 6)
 		var pcol: Color = game.COLORS[game.my_pick]
+		game.ship_trail = [game.my_look[3], game.my_look[4]]
 		game.paint_ship(ci, Transform2D(dir.angle(), Vector2(0.75, 0.75) * u, 0.0, p), "miner", pcol, game.t + float(sh["ph"]) * 10.0, 1.0, 0 if go else 4, 1.0, Color("a1887f"), 1.0)
+		game.ship_trail = [0, 0]
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- asteroids drifting across the bottom ----
@@ -495,7 +508,31 @@ func draw_menu_scene(ci: CanvasItem, size: Vector2, u: float, dt: float) -> void
 
 
 ## A small far planet with a lit side and a dark side.
-func draw_menu_ball(ci: CanvasItem, c: Vector2, r: float, col: Color, light: Vector2) -> void:
+## A small planet: a picture made by the real planet shader. look is [surface, ring, ring color], if it has one.
+func draw_menu_ball(ci: CanvasItem, c: Vector2, r: float, col: Color, light: Vector2, look: Array = []) -> void:
+	if look.is_empty():
+		look = [0, 0, 0]
+	if int(look[1]) == 0:
+		look = [look[0], 0, 0]
+	var full := Color(col, 1.0)
+	var extent := 2.35 if int(look[1]) > 0 else 1.36
+	var tex: Texture2D = pics.pic("%s%s" % [full.to_html(false), look], extent, r, func(holder: Node2D) -> void:
+		var n := make_menu_globe_node(holder, full, game.globe_seed(full), 0.0)
+		menu_globe_colors(n, full, int(look[0]))
+		place_menu_globe(n, Vector2.ZERO, 1.0, Vector2(0.7, -0.7), 0.0)
+		if int(look[1]) > 0:
+			var ex := Extras.new(n)
+			ex.set_look([look[0], look[1], look[2], 0, 0, 0, 1, 0, 1, 0, 1])
+			ex.place(Vector2.ZERO, 1.0, 0.0, Vector2(0.7, -0.7), 0.0))
+	if tex == null:   # for a moment, while its picture is being painted
+		draw_plain_ball(ci, c, r, col, light)
+		return
+	ci.draw_set_transform(c, light.angle() + PI * 0.25, Vector2.ONE)   # the picture is lit from the top right
+	ci.draw_texture_rect(tex, Rect2(Vector2(-r, -r) * extent, Vector2(r, r) * extent * 2.0), false, Color(1, 1, 1, col.a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func draw_plain_ball(ci: CanvasItem, c: Vector2, r: float, col: Color, light: Vector2) -> void:
 	for k in 3:
 		Prim.disc(ci, c, r * (1.15 + k * 0.18), Color(col.lightened(0.3), 0.07))
 	Prim.disc(ci, c, r, col.darkened(0.25))
@@ -737,6 +774,11 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 			ci.draw_rect(Rect2(c + Vector2(-1.5, 3) * s, Vector2(3, 4) * s), col)
 			ci.draw_rect(Rect2(c + Vector2(-6, 7) * s, Vector2(12, 3) * s), col)
 			Prim.disc(ci, c + Vector2(-2.5, -6) * s, 1.4 * s, Color(1, 1, 1, 0.7))
+		"m_leaders":   # a winners' podium
+			ci.draw_rect(Rect2(c + Vector2(-4, -4) * s, Vector2(8, 14) * s), col)
+			ci.draw_rect(Rect2(c + Vector2(-13, 1) * s, Vector2(8, 9) * s), col.darkened(0.15))
+			ci.draw_rect(Rect2(c + Vector2(5, 4) * s, Vector2(8, 6) * s), col.darkened(0.3))
+			Prim.disc(ci, c + Vector2(0, -9) * s, 3.2 * s, Color(1.0, 0.85, 0.35, col.a))
 		"m_account":
 			Prim.disc(ci, c + Vector2(0, -4) * s, 6.0 * s, col)
 			Prim.fill(ci, PackedVector2Array([c + Vector2(-11, 11) * s, c + Vector2(-8, 4) * s, c + Vector2(0, 2) * s, c + Vector2(8, 4) * s, c + Vector2(11, 11) * s]), col)
@@ -756,7 +798,8 @@ func menu_icon(ci: CanvasItem, id: String, c: Vector2, u: float, col: Color, hov
 
 
 const MAIN_ITEMS := [["PLAY", "Online games, or practice against bots", "m_play", "66bb6a"],
-	["ACCOUNT", "Your name and your planet", "m_account", "29b6f6"],
+	["ACCOUNT", "Your name, and customize your planet", "m_account", "29b6f6"],
+	["LEADERBOARD", "The 10 best players", "m_leaders", "ff8a65"],
 	["SETTINGS", "Graphics, audio, controls, tutorial", "m_settings", "ab47bc"],
 	["RECORDS", "Your wins and best matches", "m_records", "ffb300"],
 	["QUIT", "", "m_quit", "ef5350"]]
@@ -766,9 +809,9 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	draw_menu_title(ci, size, u, size.y * 0.17, int(74 * u))
 	game.ctext(ci, Vector2(size.x * 0.5, size.y * 0.17 + 46 * u), "Mine space rocks. Feed your aliens. Loot old satellites. Blow up rival planets.", int(17 * u), Color(0.85, 0.9, 1.0, 0.85 * fade))
 	var bw := 360 * u
-	var bh := 58 * u
-	var y0 := size.y * 0.36
-	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 12 * u) + 28 * u)
+	var bh := 50 * u
+	var y0 := size.y * 0.35
+	var back := Rect2(size.x * 0.5 - bw * 0.5 - 26 * u, y0 - 20 * u, bw + 62 * u, MAIN_ITEMS.size() * (bh + 9 * u) + 31 * u)
 	ci.draw_rect(back, Color(0.02, 0.04, 0.1, 0.45 * fade))
 	for k in int(back.size.y / (4 * u)):
 		if k % 2 == 0:
@@ -778,13 +821,13 @@ func draw_menu_main(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	menu_brackets(ci, back, u, Color(1.0, 0.75, 0.3, 0.8 * fade))
 	for i in MAIN_ITEMS.size():
 		var it: Array = MAIN_ITEMS[i]
-		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 12 * u), bw, bh)
+		var r := Rect2(size.x * 0.5 - bw * 0.5, y0 + i * (bh + 9 * u), bw, bh)
 		if r.has_point(game.mouse):
 			menu_sel = i
 		menu_button(ci, r, it[0], it[1], it[2], menu_sel == i, Color(it[3]), u, fade)
 	# quick look at the match you would start
 	var info := "%s  ·  playing as %s  ·  ID #%s" % [game.acct_name, game.NAMES[game.my_pick], game.acct_id]
-	game.ctext(ci, Vector2(size.x * 0.5, y0 + 5 * (bh + 12 * u) + 18 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
+	game.ctext(ci, Vector2(size.x * 0.5, y0 + MAIN_ITEMS.size() * (bh + 9 * u) + 28 * u), info, int(14 * u), Color(1, 1, 1, 0.55 * fade))
 	# tip of the moment, bottom center
 	var tip: String = TIPS[int(game.t / 7.0) % TIPS.size()]
 	if not game.opt_tips:
@@ -842,7 +885,7 @@ func menu_page_panel(ci: CanvasItem, size: Vector2, u: float, fade: float, title
 	menu_brackets(ci, r.grow(6 * u), u, Color(1.0, 0.75, 0.3, 0.9 * fade))
 	# a small animated planet badge next to the page title
 	var badge := r.position + Vector2(r.size.x - 170 * u, 37 * u)
-	draw_menu_ball(ci, badge, 11 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7))
+	draw_menu_ball(ci, badge, 11 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7), [game.my_look[0], 0, 0])
 	ci.draw_arc(badge, 18 * u, game.t, game.t + 4.5, 20, Color(1.0, 0.8, 0.4, 0.6 * fade), 1.5 * u, true)
 	game.text(ci, r.position + Vector2(28 * u, 46 * u), title, int(30 * u), Color(1.0, 0.85, 0.35, fade))
 	if game.tut_done or menu_page != "how":
@@ -1269,9 +1312,11 @@ func how_globe(c: Vector2, r: float, light: Vector2, kind: String, damage := 0.0
 	var n: Node2D = how_globes[how_used]
 	how_used += 1
 	var col: Color = Color("ef5350") if kind == "rival" else game.COLORS[game.my_pick]
-	if n.get_meta("col", Color.BLACK) != col or n.get_meta("kind", "") != kind:
+	if n.get_meta("col", Color.BLACK) != col or n.get_meta("kind", "") != kind or (kind == "you" and n.get_meta("surface", 0) != game.my_look[0]):
 		menu_globe_colors(n, col)
 		n.set_meta("kind", kind)
+		if kind == "you":
+			menu_globe_colors(n, col, int(game.my_look[0]))
 		for ch in n.get_children():
 			var m: ShaderMaterial = (ch as Polygon2D).material
 			m.set_shader_parameter("seed", 41.0 if kind == "rival" else 3.0)
@@ -1787,12 +1832,12 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		["Wins", str(wins), Color("a5d6a7"), "wins"],
 		["Planets destroyed", str(int(game.records["kills"])), Color("ef9a9a"), "kills"],
 		["Most in one match", str(int(game.records["best_kills"])), Color("ffcc80"), "best"],
-		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"]]
+		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"],
+		["Score points", str(game.Score.points(game.records)), Color("ffd54f"), "best"]]
 	var gx := r.position.x + 250 * u
 	var full := r.end.x - 28 * u - gx
-	for i in cards.size():   # three on top, two wider ones below
-		var cols_n := 3 if i < 3 else 2
-		var cwid := (full - (cols_n - 1) * 12 * u) / cols_n
+	var cwid := (full - 24 * u) / 3.0
+	for i in cards.size():
 		var cr := Rect2(gx + (i % 3) * (cwid + 12 * u), r.position.y + 84 * u + int(i / 3) * 104 * u, cwid, 92 * u)
 		var acc: Color = cards[i][2]
 		var hov := cr.has_point(game.mouse)

@@ -49,11 +49,16 @@ func start_match() -> void:
 		p.id = i
 		p.name = NAMES[order[i]]
 		p.color = COLORS[order[i]]
+		p.look = Looks.BOT_LOOKS[order[i]]
 		if not net_seats.is_empty():
 			p.control = str(net_seats[i][1])
 			p.player = str(net_seats[i][2])
+			if net_seats[i].size() > 3:   # what the player picked on their Account page
+				p.look = Looks.clean(net_seats[i][3])
 		else:
 			p.control = "human" if (i == 0 and not demo) else "bot"
+			if p.control == "human":
+				p.look = my_look.duplicate()
 		p.lane = lanes[i]
 		p.target_lane = p.lane
 		p.orbit_r = lane_r(p.lane)

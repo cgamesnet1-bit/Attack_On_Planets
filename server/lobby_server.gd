@@ -17,9 +17,12 @@ extends SceneTree
 ##   set {room}                     change the game's settings (host only)
 ##   kick {id}                      remove a player (host only)
 ##   start                          start the match (host only)
-##   profile {name, planet}         you changed your name or planet
+##   profile {name, planet, look}   you changed your name, planet or how it looks
+##   score {id, key, stats}         your stats for the leaderboard (id = account id, key = its secret)
+##   leaders {id}                   send me the ten best players, and the place of this account
 ## Messages to a player:
 ##   welcome {id, motd, ver}  rooms {list}  room {room}  left {why}  started {room}  error {msg}  ping
+##   leaders {top, total, rank}
 
 const VERSION := 7          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
 const MAX_ROOMS := 60
@@ -36,6 +39,7 @@ var next_id: int = 1
 var clock: float = 0.0
 var ping_t: float = 0.0
 var dirty_list: bool = false
+var board = preload("res://server/leaderboard.gd").new()
 
 
 func _initialize() -> void:
@@ -49,6 +53,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	print("Lobby server listening on port ", port)
+	board.open(root)
 	Engine.max_fps = 240   # plenty for passing messages on, without using a whole CPU
 
 
@@ -71,7 +76,7 @@ func _process(delta: float) -> bool:
 		if st == WebSocketPeer.STATE_OPEN:
 			var id := str(next_id)
 			next_id += 1
-			clients[id] = {"ws": ws, "name": "Player", "planet": 0, "room": "", "seen": clock, "hello": false}
+			clients[id] = {"ws": ws, "name": "Player", "planet": 0, "look": [], "room": "", "seen": clock, "hello": false}
 			pending.remove_at(i)
 		elif st == WebSocketPeer.STATE_CLOSED or clock - float(pending[i][1]) > 10.0:
 			pending.remove_at(i)
@@ -99,6 +104,7 @@ func _process(delta: float) -> bool:
 		ping_t = 0.0
 		for id in clients:
 			send(id, {"t": "ping"})
+	board.update(delta)
 	if dirty_list:
 		dirty_list = false
 		for id in clients:
@@ -119,6 +125,7 @@ func handle(id: String, m: Dictionary) -> void:
 		"hello":
 			c["name"] = clean_name(m.get("name", "Player"))
 			c["planet"] = clampi(int(m.get("planet", 0)), 0, N_PLANETS - 1)
+			c["look"] = clean_look(m.get("look", []))
 			c["hello"] = true
 			c["ver"] = int(m.get("ver", 1))
 			send(id, {"t": "welcome", "id": id, "motd": MOTD, "ver": VERSION})
@@ -128,12 +135,18 @@ func handle(id: String, m: Dictionary) -> void:
 		"profile":
 			c["name"] = clean_name(m.get("name", c["name"]))
 			c["planet"] = clampi(int(m.get("planet", c["planet"])), 0, N_PLANETS - 1)
+			c["look"] = clean_look(m.get("look", c["look"]))
 			var rid: String = c["room"]
 			if rid != "":
 				var p = find_player(rooms[rid], id)
+				p["look"] = c["look"]
 				p["name"] = c["name"]
 				p["planet"] = free_planet(rooms[rid], c["planet"], id)
 				room_changed(rid)
+		"score":
+			board.put(str(m.get("id", "")), str(m.get("key", "")), m.get("stats"), c["name"], c["planet"], c["look"])
+		"leaders":
+			send(id, board.top_for(str(m.get("id", ""))))
 		"host":
 			if not c["hello"]:
 				return
@@ -253,7 +266,7 @@ func apply_settings(room: Dictionary, s) -> void:
 func add_player(rid: String, id: String) -> void:
 	var room: Dictionary = rooms[rid]
 	var c: Dictionary = clients[id]
-	room["players"].append({"id": id, "name": c["name"], "planet": free_planet(room, c["planet"], id), "ready": false})
+	room["players"].append({"id": id, "name": c["name"], "planet": free_planet(room, c["planet"], id), "look": c["look"], "ready": false})
 	c["room"] = rid
 	room_changed(rid)
 
@@ -330,6 +343,15 @@ func find_player(room: Dictionary, id: String):
 		if str(p["id"]) == id:
 			return p
 	return null
+
+
+## A planet's look is up to 11 small whole numbers (the game knows what they mean).
+func clean_look(a) -> Array:
+	var out: Array = []
+	if a is Array:
+		for v in a.slice(0, 11):
+			out.append(clampi(int(v), 0, 63) if (v is float or v is int) else 0)
+	return out
 
 
 func clean_name(s, n := 16) -> String:

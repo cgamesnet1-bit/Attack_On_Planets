@@ -25,9 +25,12 @@ The numbers are `COLLAPSE_TIME` and `COLLAPSE_GAP` in `config.gd`.
   Ready check. The host can remove players and presses **Start match** once everyone is ready.
   If the host leaves, the player who has waited longest becomes host.
   After a match, **Back to lobby** takes everyone back to the same lobby to play again.
-- **Account**: your player name (click to type a new one), your player ID, your planet (pick one
-  of the eight) and the planet customizing slots that are coming later. Your stats are in Records. It is saved on
-  this computer for now.
+- **Account**: your player name (click to type a new one), your player ID, and your score points. Here you
+  also customize your planet, with a live preview: **Planet** (one of the eight, your name and color in a match), **Surface**
+  (12 looks), **Rings** (6 kinds, 10 colors), **Moons** (up to 3, each with its own look and size) and **Trails** (7 kinds of engine
+  blast, 11 colors). Other players see your look in the lobby and in matches. It never changes how a match plays.
+  The glow around a planet always keeps its color. The lists are in `scripts/drawing/looks.gd`. It is saved on this computer.
+- **Leaderboard**: the 10 players with the most score points, and your own place.
 - **Settings** has tabs: **Graphics** (quality: Low, Medium or High, fullscreen, V-Sync, frame limit, FPS counter, with a preview),
   **Audio** (master, music and effects volume), **Gameplay** (screen shake, starting hints, menu tips),
   **Controls** (click a key, then press the one you want; Reset to default puts them back), **Online** (the server address) and **Tutorial** (opens How to play; it also opens by itself the first time you start the game, and you go through all 4 pages before the menu).
@@ -49,6 +52,15 @@ and the server passes it on, so an action takes a moment before it happens.
   then tells players with another version to update.
 - Code that runs inside a match step must be the same on every computer: use `rng` there, and
   `vrng` for anything only you see. Drawing code must never use `rng`, not even through a helper.
+
+## Leaderboard
+Score points come from your Records: 10 for each match, 100 for each win, 25 for each planet destroyed, 20 for each planet in your
+best match and 5 for each satellite. The numbers are in `server/score.gd`, which the game and the server share.
+The game sends your stats when it connects, and the server works out the points itself. Each place is locked with a secret key
+made on your computer, so nobody else can change it. The server can't check that the stats are real, only that they are possible.
+
+The server keeps the board in `leaderboard.json` (or the file in `LEADERBOARD_FILE`). A free Render server **forgets its files when it
+sleeps or restarts**: players then come back on the board the next time their game connects.
 
 ## Online lobby server (Render)
 `server/lobby_server.gd` is the lobby server. It is a small Godot script that runs without a
@@ -183,7 +195,7 @@ Pass these after `--`, for example `godot --path . -- --demo --fast`:
 - `--bench`: fixed seed, no V-Sync; prints a BENCH line with frame times and draw calls.
 - `--quality=N`: graphics quality for this run (0 low, 1 medium, 2 high).
 - `--sat`: start with the explore window open.
-- `--menu=PAGE`: open a menu page (play, how, settings, records; `how,2` opens a how-to-play tab).
+- `--menu=PAGE`: open a menu page (play, account, leaders, how, settings, records; `how,2` opens a how-to-play tab).
 
 ## Tweaking
 All the tuning numbers (match length, lanes, orbit speed, costs, damage, food) are
@@ -196,7 +208,7 @@ scenes/
   menu/main_menu.tscn       the main menu: the sun, the planets, the pages and the tutorial clips
   hud/hud.tscn              what is on the screen during a match, in layers (labels, panels, shop, front)
   hud/shop.tscn             the shop, a part of the HUD
-shaders/                    space background, sun and planet shaders
+shaders/                    space background, sun, planet, ring and moon shaders
 scripts/
   main.gd                   startup, test flags, keyboard and mouse input
   view.gd                   tiny node that asks the game to draw a layer
@@ -214,6 +226,8 @@ scripts/
     draw_helpers.gd         small shared drawing functions and material icons
     art.gd                  detailed drawings: aliens, ships, rocks, satellites, small icons
     prim.gd                 circles and polygons that are cheap to redraw every frame (use these, not draw_circle)
+    looks.gd                the surfaces, rings, moons and trails you can pick
+    planet_extras.gd        draws the rings and moons around a planet
     draw_world.gd           stars, sun, planets, buildings, aliens, ships, rocks, satellites
   hud/                      the screen during a match (it reaches the match through `game`)
     hud.gd                  stats, minimap, lane and target panels, explore window, pause, results
@@ -221,13 +235,16 @@ scripts/
     hud_view.gd             tiny node that draws one layer of the HUD
   menu/                     the main menu (it only reaches the match through `game`)
     menu_scene.gd           the space scene, main buttons, practice match, how to play, records
-    menu_pages.gd           server list, lobby, account and settings pages
+    menu_pages.gd           server list, lobby, account, leaderboard and settings pages
+    planet_pics.gd          the small planet pictures on the menu pages
     main_menu.gd            what the menu's buttons and keys do
     menu_view.gd            tiny node that asks the menu to draw a layer
   net/lobby_client.gd       talks to the lobby server
   audio/sound.gd            music and button sounds, made by code
 server/
   lobby_server.gd           the online lobby server (runs on Render)
+  leaderboard.gd            the top players, saved in a file
+  score.gd                  how score points are worked out
   Dockerfile                how Render builds it (see also render.yaml)
 ```
 The game scripts are layers: each one `extends` the one before it, in the order

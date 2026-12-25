@@ -45,7 +45,7 @@ func net_start(room: Dictionary, seed_n: int, my_id: String) -> void:
 		var look := clampi(int(pl.get("planet", 0)), 0, NAMES.size() - 1)
 		used[look] = true
 		var lid := str(pl.get("id", ""))
-		net_seats.append([look, "human" if lid == my_id else "remote", str(pl.get("name", ""))])
+		net_seats.append([look, "human" if lid == my_id else "remote", str(pl.get("name", "")), pl.get("look", [])])
 		net_seat_ids[lid] = i
 	for k in NAMES.size():
 		if net_seats.size() >= n_players:
@@ -344,6 +344,7 @@ func net_detail() -> String:
 func net_connect() -> void:
 	lobby.name = acct_name
 	lobby.planet = my_pick
+	lobby.look = my_look
 	lobby.connect_to(server_url)
 
 

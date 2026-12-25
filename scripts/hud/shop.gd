@@ -14,7 +14,7 @@ var hud: CanvasLayer = null
 # game, so every worker and building in the shop stands on your real world.
 var portrait: SubViewport = null
 var portrait_mats: Array = []
-var portrait_for: Color = Color.BLACK
+var portrait_for: Array = []
 const PORTRAIT := Vector2i(180, 110)
 const PORTRAIT_R := 330.0      # planet radius inside the picture, in its pixels
 
@@ -516,18 +516,13 @@ func update_portrait() -> void:
 	var p: Planet = game.me
 	for m in portrait_mats:
 		var mm: ShaderMaterial = m
-		if portrait_for != p.color:
-			var land: Color = p.color.lerp(Color(0.35, 0.55, 0.3), 0.35).darkened(0.15)
-			var ocean: Color = Color(0.04, 0.14, 0.34).lerp(p.ocean, 0.35)
-			var atmo: Color = p.color.lightened(0.25).lerp(Color(0.6, 0.85, 1.0), 0.35)
-			mm.set_shader_parameter("land_col", Vector3(land.r, land.g, land.b))
-			mm.set_shader_parameter("ocean_col", Vector3(ocean.r, ocean.g, ocean.b))
-			mm.set_shader_parameter("atmo_col", Vector3(atmo.r, atmo.g, atmo.b))
-			mm.set_shader_parameter("seed", 13.7 + p.id * 21.3)
+		if portrait_for != [p.color, p.look]:
+			game.Looks.paint(mm, p.color, int(p.look[0]))
+			mm.set_shader_parameter("seed", game.globe_seed(p.color))
 		mm.set_shader_parameter("light_dir", Vector2(-0.55, -0.83))
 		mm.set_shader_parameter("cloud_rot", game.t * 0.01)
 		mm.set_shader_parameter("quality", game.opt_quality)
-	portrait_for = p.color
+	portrait_for = [p.color, p.look]
 
 
 ## The picture behind an item: a starry sky with the sun's glow, and the curve of your planet,

@@ -4,6 +4,7 @@ extends RefCounted
 var id: int = 0
 var name: String = ""
 var color: Color = Color.WHITE
+var look: Array = [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1]   # surface, rings, moons, trails (see drawing/looks.gd)
 var control: String = "bot"      # "human" (you), "remote" (another player online) or "bot"
 var player: String = ""          # the online player's name
 var alive: bool = true

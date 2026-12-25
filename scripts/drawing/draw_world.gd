@@ -7,12 +7,14 @@ const Art := preload("res://scripts/drawing/art.gd")
 const SPACE_SHADER := preload("res://shaders/space.gdshader")
 const SUN_SHADER := preload("res://shaders/sun.gdshader")
 const PLANET_SHADER := preload("res://shaders/planet.gdshader")
+const Extras := preload("res://scripts/drawing/planet_extras.gd")
 const HALO_R := 1.35
 
 var bg_mat: ShaderMaterial = null
 var sun_rect: ColorRect = null
 var planet_layer: Node2D = null
 var planet_nodes: Dictionary = {}
+var planet_extras: Dictionary = {}   # planet -> its rings and moons
 
 
 ## Creates the shader background (inside bg_layer), the sun and the layer that holds the planet globes.
@@ -41,9 +43,6 @@ func setup_fancy(bg_layer: CanvasLayer) -> void:
 
 func make_planet_node(p: Planet) -> Node2D:
 	var n := Node2D.new()
-	var land: Color = p.color.lerp(Color(0.35, 0.55, 0.3), 0.35).darkened(0.15)
-	var ocean: Color = Color(0.04, 0.14, 0.34).lerp(p.ocean, 0.35)
-	var atmo: Color = p.color.lightened(0.25).lerp(Color(0.6, 0.85, 1.0), 0.35)
 	for mode in [1, 0]:
 		var poly2 := Polygon2D.new()
 		var m := ShaderMaterial.new()
@@ -51,10 +50,8 @@ func make_planet_node(p: Planet) -> Node2D:
 		m.set_shader_parameter("mode", mode)
 		m.set_shader_parameter("planet_r", PLANET_R)
 		m.set_shader_parameter("halo_r", HALO_R)
-		m.set_shader_parameter("land_col", Vector3(land.r, land.g, land.b))
-		m.set_shader_parameter("ocean_col", Vector3(ocean.r, ocean.g, ocean.b))
-		m.set_shader_parameter("atmo_col", Vector3(atmo.r, atmo.g, atmo.b))
-		m.set_shader_parameter("seed", 13.7 + p.id * 21.3)
+		Looks.paint(m, p.color, int(p.look[Looks.SURFACE]))
+		m.set_shader_parameter("seed", globe_seed(p.color))
 		poly2.material = m
 		if mode == 1:
 			var hr := PLANET_R * HALO_R
@@ -63,7 +60,15 @@ func make_planet_node(p: Planet) -> Node2D:
 			poly2.antialiased = true
 		n.add_child(poly2)
 	planet_layer.add_child(n)
+	var ex := Extras.new(n)
+	ex.set_look(p.look)
+	planet_extras[p] = ex
 	return n
+
+
+## Which continents a planet has: the same ones in the menu as in a match.
+func globe_seed(col: Color) -> float:
+	return 3.0 + 21.3 * maxi(0, COLORS.find(col))
 
 
 ## Keeps the shader background, the sun and the planet globes in step with the game. Runs every frame.
@@ -89,12 +94,19 @@ func sync_fancy(ci: CanvasItem) -> void:
 		if not planets.has(key):
 			planet_nodes[key].queue_free()
 			planet_nodes.erase(key)
+			planet_extras[key].free_nodes()
+			planet_extras.erase(key)
 	for p in planets:
 		var n: Node2D = planet_nodes.get(p)
 		if n == null:
 			n = make_planet_node(p)
 			planet_nodes[p] = n
 		n.visible = p.alive and not hide_world and on_screen(p.pos, PLANET_R * HALO_R + 40.0)
+		var ex: Extras = planet_extras[p]
+		if p.alive and not hide_world and on_screen(p.pos, PLANET_R * Extras.REACH):
+			ex.place(p.pos, PLANET_R, crot, -p.pos.normalized(), t)
+		else:
+			ex.hide()
 		if not n.visible:
 			continue
 		n.position = p.pos
@@ -397,8 +409,7 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 		for k in 3:
 			var base := p.pos - push * (R - 10.0) + side * (k - 1) * 90.0
 			var ln := 90.0 + sin(t * 30.0 + k) * 18.0
-			poly(ci, [base + side * 22.0, base - side * 22.0, base - push * ln], Color(1.0, 0.55, 0.2, 0.75))
-			poly(ci, [base + side * 10.0, base - side * 10.0, base - push * ln * 0.6], Color(1.0, 0.95, 0.75, 0.9))
+			planet_blast(ci, p, base, -push, 22.0, ln, Color(1.0, 0.55, 0.2), Color(1.0, 0.95, 0.75), 1.0)
 	# big blue engines for a boost along the lane; they glow and flicker while you charge one
 	var power_f := sin(PI * p.boost_t / BOOST_TIME)
 	var bdir := float(p.boost_dir)
@@ -411,8 +422,22 @@ func draw_planet(ci: CanvasItem, p: Planet) -> void:
 		for k in 3:
 			var base := p.pos - push * (R * (0.97 if k == 1 else 0.88)) + side * (k - 1) * 105.0
 			var ln := (190.0 + sin(t * 34.0 + k * 2.0) * 30.0) * power_f
-			poly(ci, [base + side * 30.0, base - side * 30.0, base - push * ln], Color(0.25, 0.65, 1.0, 0.75))
-			poly(ci, [base + side * 14.0, base - side * 14.0, base - push * ln * 0.6], Color(0.85, 0.97, 1.0, 0.95))
+			planet_blast(ci, p, base, -push, 30.0, ln, Color(0.25, 0.65, 1.0), Color(0.85, 0.97, 1.0), power_f)
+
+
+## One of the big engines that push a planet, with its owner's trail. outer and inner are the usual flame colors.
+func planet_blast(ci: CanvasItem, p: Planet, base: Vector2, dir: Vector2, w: float, ln: float, outer: Color, inner: Color, power: float) -> void:
+	var trail := int(p.look[Looks.TRAIL])
+	var tc := int(p.look[Looks.TRAIL_COL])
+	if trail > 0:
+		Looks.blast(ci, base, dir, w * 0.8, ln * 1.5, t, trail, tc, outer, clampf(power * 1.5, 0.0, 1.0))
+		return
+	if tc > 0:
+		outer = Looks.trail_color(tc, outer, t, 0.0)
+		inner = outer.lightened(0.7)
+	var side := dir.orthogonal()
+	poly(ci, [base + side * w, base - side * w, base + dir * ln], Color(outer, 0.75))
+	poly(ci, [base + side * w * 0.46, base - side * w * 0.46, base + dir * ln * 0.6], Color(inner, 0.92))
 
 
 func draw_crack(ci: CanvasItem, p: Planet, c: Dictionary, col: Color, w: float) -> void:
@@ -928,12 +953,16 @@ func draw_ship(ci: CanvasItem, s: Ship) -> void:
 	var kind := "scout" if s.pilot.role == "explorer" else "miner"
 	var cargo_n: int = mini(s.cargo.size() * 2, 4) if s.haul.is_empty() else 0
 	var lit := 0.75 + 0.25 * Vector2.from_angle(s.face).dot((-s.pos).normalized())
+	ship_trail = [p.look[Looks.TRAIL], p.look[Looks.TRAIL_COL]]
 	paint_ship(ci, Transform2D(s.face, Vector2(1.15, 1.15), 0.0, s.pos), kind, p.color, t + float(p.id), 1.0 if s.thrust else 0.15,
 			cargo_n if has_cargo else 0, lit, s.cargo_col, cam.zoom.x)
+	ship_trail = [0, 0]
 	if not s.haul.is_empty():
 		Art.glow(ci, s.pos - Vector2.from_angle(s.face) * 6.0, 4.0, Color(0.5, 0.85, 1.0, 0.6 + 0.3 * sin(t * 5.0)))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+
+var ship_trail: Array = [0, 0]   # the trail and its color for the ships painted next
 
 ## Where the sun is for rocks drawn outside the game world (menu, tutorial); zero means the real sun.
 var rock_light := Vector2.ZERO
@@ -1536,7 +1565,7 @@ func build_small_satellite(lit: float, broken: int, b: float, explored: bool) ->
 func paint_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color, at: float, thrust: float, cargo_n: int, lit: float, cargo_col: Color, zoom: float) -> void:
 	var pilot := col.lerp(Color("aed581"), 0.4)
 	if xf.get_scale().x * 42.0 * zoom >= SMALL_SHIP_PX[opt_quality]:
-		Art.draw_ship(ci, xf, kind, col, at, thrust, cargo_n, pilot, true, lit, cargo_col)
+		Art.draw_ship(ci, xf, kind, col, at, thrust, cargo_n, pilot, true, lit, cargo_col, ship_trail)
 		return
 	var shade := snappedf(lit, 0.1)
 	var key := "%s|%s|%.1f|%s" % [kind, col.to_html(), shade, cargo_col.to_html() if cargo_n > 0 else ""]
@@ -1547,10 +1576,23 @@ func paint_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color, at: f
 		build_small_ship(kind, col, pilot, shade, cargo_n > 0, cargo_col)
 		small_meshes[key] = mb_take()
 	ci.draw_mesh(small_meshes[key], null, xf)
+	var trail: int = ship_trail[0]
 	for side in [-5.0, 5.0]:
 		var fl := (10.0 + 12.0 * thrust) * (0.8 + 0.3 * Art.hash1(floorf(at * 30.0) + side))
-		batch_v.append_array(xf * PackedVector2Array([Vector2(-19, side - 3), Vector2(-19 - fl, side), Vector2(-19, side + 3)]))
-		batch_c.append_array(PackedColorArray([Color(1.0, 0.7, 0.35, 0.85), Color(1.0, 0.45, 0.1, 0.75), Color(1.0, 0.7, 0.35, 0.85)]))
+		if ship_trail[1] == 0 and trail == 0:
+			batch_v.append_array(xf * PackedVector2Array([Vector2(-19, side - 3), Vector2(-19 - fl, side), Vector2(-19, side + 3)]))
+			batch_c.append_array(PackedColorArray([Color(1.0, 0.7, 0.35, 0.85), Color(1.0, 0.45, 0.1, 0.75), Color(1.0, 0.7, 0.35, 0.85)]))
+			continue
+		var tc: Color = Looks.trail_color(ship_trail[1], Color(1.0, 0.45, 0.1), at, 0.0)
+		if trail in [0, 1, 6]:
+			var ln := fl if trail == 0 else 12.0 + 50.0 * thrust
+			batch_v.append_array(xf * PackedVector2Array([Vector2(-19, side - 3), Vector2(-19 - ln, side), Vector2(-19, side + 3)]))
+			batch_c.append_array(PackedColorArray([Color(tc.lightened(0.5), 0.85), Color(tc, 0.7), Color(tc.lightened(0.5), 0.85)]))
+		else:   # pieces drifting behind the ship
+			for k in 4:
+				var ph := fposmod(at * 1.4 + k * 0.25, 1.0)
+				batch_dot(xf * Vector2(-19 - ph * (12.0 + 50.0 * thrust), side * (1.0 + 0.4 * ph)), 3.4 * (1.0 - 0.5 * ph) * xf.get_scale().x,
+					Color(Looks.trail_color(ship_trail[1], Color(1.0, 0.55, 0.2), at, ph).lightened(0.2), 0.8 * (1.0 - ph)), 6)
 
 
 func build_small_ship(kind: String, col: Color, pilot: Color, shade: float, cargo: bool, cargo_col: Color) -> void:

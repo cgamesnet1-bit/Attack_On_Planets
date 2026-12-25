@@ -4,6 +4,7 @@ extends RefCounted
 ## Each function draws into a CanvasItem `ci` using a Transform2D `xf` that places, rotates and scales it.
 
 const Prim := preload("res://scripts/drawing/prim.gd")
+const Looks := preload("res://scripts/drawing/looks.gd")
 
 const METAL := Color(0.56, 0.59, 0.64)
 const METAL_DARK := Color(0.30, 0.32, 0.36)
@@ -714,7 +715,7 @@ static func draw_drone(ci: CanvasItem, xf: Transform2D, t: float, col: Color) ->
 # Ships (nose points along +x, about 40 units long)
 # =====================================================================
 static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color, t: float, thrust: float,
-		cargo_n: int, pilot_col: Color, has_pilot: bool, shade: float, cargo_col: Color) -> void:
+		cargo_n: int, pilot_col: Color, has_pilot: bool, shade: float, cargo_col: Color, trail: Array = [0, 0]) -> void:
 	ci.draw_set_transform_matrix(xf)
 	var hull := sh(Color(0.80, 0.82, 0.86), shade)
 	var hull_d := sh(Color(0.50, 0.52, 0.57), shade)
@@ -724,9 +725,14 @@ static func draw_ship(ci: CanvasItem, xf: Transform2D, kind: String, col: Color,
 		for side in [-1, 1]:
 			var ey: float = side * 5.0
 			var fl := (10.0 + 12.0 * thrust) * (0.8 + 0.3 * hash1(floorf(t * 30.0) + side))
-			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 3), Vector2(-19 - fl, ey), Vector2(-19, ey + 3)]), Color(1.0, 0.45, 0.1, 0.75))
-			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 1.6), Vector2(-19 - fl * 0.6, ey), Vector2(-19, ey + 1.6)]), Color(1.0, 0.95, 0.6, 0.95))
-			glow(ci, Vector2(-20, ey), 3.0, Color(1.0, 0.6, 0.2, 0.5 * thrust))
+			if int(trail[0]) > 0:
+				Looks.blast(ci, Vector2(-20, ey), Vector2.LEFT, 2.8, 14.0 + 50.0 * thrust, t, trail[0], trail[1], Color(1.0, 0.5, 0.12), 0.4 + 0.6 * thrust)
+				continue
+			var hot: Color = Looks.trail_color(trail[1], Color(1.0, 0.45, 0.1), t, 0.0)
+			var core := Color(1.0, 0.95, 0.6) if int(trail[1]) == 0 else hot.lightened(0.7)
+			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 3), Vector2(-19 - fl, ey), Vector2(-19, ey + 3)]), Color(hot, 0.75))
+			Prim.fill(ci, PackedVector2Array([Vector2(-19, ey - 1.6), Vector2(-19 - fl * 0.6, ey), Vector2(-19, ey + 1.6)]), Color(core, 0.95))
+			glow(ci, Vector2(-20, ey), 3.0, Color(hot if int(trail[1]) > 0 else Color(1.0, 0.6, 0.2), 0.5 * thrust))
 	if kind == "scout":
 		var body := PackedVector2Array([Vector2(22, 0), Vector2(12, -4), Vector2(-8, -6), Vector2(-18, -5), Vector2(-20, 0), Vector2(-18, 5), Vector2(-8, 6), Vector2(12, 4)])
 		var wingl := PackedVector2Array([Vector2(2, -5), Vector2(-14, -17), Vector2(-19, -16), Vector2(-12, -5)])

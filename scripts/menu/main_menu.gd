@@ -6,8 +6,11 @@ extends "res://scripts/menu/menu_pages.gd"
 ## Called once by main.gd, when the game is ready to be shown.
 func setup(the_game: Game) -> void:
 	game = the_game
+	pics = preload("res://scripts/menu/planet_pics.gd").new()
+	add_child(pics)
 	mn_sun = $Sun
 	mn_you = make_menu_globe_node($Worlds, game.COLORS[0], 3.0, 0.0)
+	mn_extras = Extras.new(mn_you)
 	mn_rival = make_menu_globe_node($Worlds, Color("ef5350"), 41.0, 0.55)
 	for w in MN_WORLDS:
 		var n := make_menu_globe_node($Worlds, Color.WHITE, float(w["seed"]), 0.0)
@@ -29,10 +32,16 @@ func update(delta: float) -> void:
 	mn_bind_note_t = maxf(0.0, mn_bind_note_t - delta)
 	if mn_bind != "" and (game.state != "menu" or menu_page != "settings" or set_tab != 3):
 		mn_bind = ""
+	if acct_view != null and (game.state != "menu" or menu_page != "account"):
+		acct_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if game.state != "menu":
 		return
 	var lobby = game.lobby
-	if menu_page in ["servers", "lobby"] and lobby.status == "off":
+	if lobby.online():   # keep your leaderboard score up to date
+		lobby.tell_score(game.acct_id, game.acct_key, game.records)
+		if menu_page == "leaders":
+			lobby.ask_leaders(game.acct_id)
+	if menu_page in ["servers", "lobby", "leaders"] and lobby.status == "off":
 		game.net_connect()
 	if menu_page == "lobby" and lobby.room.is_empty():
 		open_page("servers")
@@ -231,11 +240,23 @@ func press(id: String, arg) -> bool:
 			lb_pick_open = false
 			game.my_pick = int(arg)
 			game.save_settings()
-			lobby.profile(game.acct_name, game.my_pick)
+			lobby.profile(game.acct_name, game.my_pick, game.my_look)
 		"m_pick":
 			game.my_pick = int(arg)
 			game.save_settings()
-			lobby.profile(game.acct_name, game.my_pick)
+			lobby.profile(game.acct_name, game.my_pick, game.my_look)
+		"m_leaders":
+			lobby.leaders_t = 99.0
+			open_page("leaders")
+		"ac_tab":
+			acct_tab = int(arg)
+		"ac_moon":
+			acct_moon = int(arg)
+		"ac_set":   # [which part of the look, its new value]
+			game.my_look[int(arg[0])] = int(arg[1])
+			game.my_look = game.Looks.clean(game.my_look)
+			game.save_settings()
+			lobby.profile(game.acct_name, game.my_pick, game.my_look)
 		"m_diff":
 			game.difficulty = int(arg)
 		"m_howtab":

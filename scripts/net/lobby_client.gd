@@ -25,6 +25,14 @@ var ping_ms: int = -1
 var ping_sent: int = 0
 var name: String = "Player"
 var planet: int = 0
+var look: Array = []          # how your planet is customized (see drawing/looks.gd)
+# the leaderboard
+var leaders: Array = []       # the ten best: {name, planet, look, score, played, wins, kills, sats, you}
+var leaders_in: bool = false  # has the server sent it yet?
+var leaders_total: int = 0
+var my_rank: int = 0          # your place, or 0
+var leaders_t: float = 99.0   # seconds since we last asked
+var told: String = ""         # the score the server already has from us
 
 
 func connect_to(u: String) -> void:
@@ -52,6 +60,9 @@ func close() -> void:
 	rooms = []
 	my_id = ""
 	ping_ms = -1
+	told = ""
+	leaders_in = false
+	leaders_t = 99.0
 
 
 func online() -> bool:
@@ -60,6 +71,7 @@ func online() -> bool:
 
 func poll(delta: float) -> void:
 	error_t += delta
+	leaders_t += delta
 	if ws == null:
 		return
 	ws.poll()
@@ -79,7 +91,7 @@ func poll(delta: float) -> void:
 		return
 	if status != "online" and my_id == "" and t_try >= 0.0:
 		t_try = -1.0
-		send({"t": "hello", "name": name, "planet": planet, "ver": VERSION})
+		send({"t": "hello", "name": name, "planet": planet, "look": look, "ver": VERSION})
 		ping_sent = Time.get_ticks_msec()
 	while ws.get_available_packet_count() > 0:
 		var msg = JSON.parse_string(ws.get_packet().get_string_from_utf8())
@@ -108,6 +120,11 @@ func handle(m: Dictionary) -> void:
 		"room":
 			error = ""
 			room = m.get("room", {})
+		"leaders":
+			leaders = m.get("top", [])
+			leaders_total = int(m.get("total", 0))
+			my_rank = int(m.get("rank", 0))
+			leaders_in = true
 		"left":
 			room = {}
 			left_why = str(m.get("why", ""))
@@ -182,10 +199,31 @@ func start() -> void:
 	send({"t": "start"})
 
 
-func profile(n: String, p: int) -> void:
+func profile(n: String, p: int, lk: Array) -> void:
 	name = n
 	planet = p
-	send({"t": "profile", "name": n, "planet": p})
+	look = lk
+	send({"t": "profile", "name": n, "planet": p, "look": lk})
+
+
+## Send your stats for the leaderboard, if they changed since last time. The server counts the points itself.
+func tell_score(id: String, key: String, records: Dictionary) -> void:
+	var stats := {}
+	for k in ["played", "wins", "kills", "best_kills", "sats"]:
+		stats[k] = int(records.get(k, 0))
+	var sig := str([id, stats, name, planet, look])
+	if sig == told or stats["played"] == 0:
+		return
+	told = sig
+	send({"t": "score", "id": id, "key": key, "stats": stats})
+	leaders_t = minf(leaders_t, 9.0)
+
+
+## Ask for the leaderboard, at most every 10 seconds.
+func ask_leaders(id: String) -> void:
+	if leaders_t >= 10.0:
+		leaders_t = 0.0
+		send({"t": "leaders", "id": id})
 
 
 func is_host() -> bool:
