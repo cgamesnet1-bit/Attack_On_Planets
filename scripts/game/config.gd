@@ -13,7 +13,7 @@ const Score := preload("res://server/score.gd")
 
 # ---------- Match ----------
 const MATCH_LENGTHS := [20, 30, 45]   # minutes
-const MIN_PLAYERS := 4
+const MIN_PLAYERS := 2
 const MAX_PLAYERS := 8
 
 # ---------- Space ----------
@@ -189,6 +189,7 @@ var end_t: float = 0.0
 var end_winner: Planet = null
 var end_loser: Planet = null
 var score_gain: int = 0        # score points this match gave you
+var ranked_match: bool = false # started with at least one other real player: only these give score points
 var clock: float = 0.0
 var t: float = 0.0
 var deaths: int = 0
@@ -592,7 +593,8 @@ var my_look: Array = Looks.PLAIN.duplicate()   # your planet's surface, rings, m
 const DEFAULT_SERVER := "wss://attack-on-planets-lobby.onrender.com"
 const LOCAL_SERVER := "ws://127.0.0.1:8910"
 var server_url: String = DEFAULT_SERVER
-var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "last": []}
+var records: Dictionary = {"played": 0, "wins": 0, "kills": 0, "best_kills": 0, "sats": 0, "last": [],
+	"r_played": 0, "r_wins": 0, "r_kills": 0, "r_best_kills": 0, "r_sats": 0}   # r_: only matches with another real player, for the leaderboard
 var my_sats: int = 0           # satellites your explorers searched this match
 
 
@@ -748,18 +750,32 @@ func i_won() -> bool:
 	return me != null and (me.alive or (alive_planets().is_empty() and me.death_order == deaths))
 
 
+## Your stats from matches with at least one other real player. Score points and the leaderboard use these.
+func ranked_stats() -> Dictionary:
+	var out := {}
+	for p in Score.PARTS:
+		out[p[0]] = int(records["r_" + str(p[0])])
+	return out
+
+
 func record_match() -> void:
 	if me == null:
 		return
 	var won := i_won()
-	var before: int = Score.points(records)
+	var before: int = Score.points(ranked_stats())
 	var mins := clock / 60.0
 	records["played"] = int(records["played"]) + 1
 	records["wins"] = int(records["wins"]) + (1 if won else 0)
 	records["kills"] = int(records["kills"]) + me.kills
 	records["best_kills"] = maxi(int(records["best_kills"]), me.kills)
 	records["sats"] = int(records["sats"]) + my_sats
-	score_gain = Score.points(records) - before
+	if ranked_match:
+		records["r_played"] = int(records["r_played"]) + 1
+		records["r_wins"] = int(records["r_wins"]) + (1 if won else 0)
+		records["r_kills"] = int(records["r_kills"]) + me.kills
+		records["r_best_kills"] = maxi(int(records["r_best_kills"]), me.kills)
+		records["r_sats"] = int(records["r_sats"]) + my_sats
+	score_gain = Score.points(ranked_stats()) - before
 	var last: Array = records["last"]
 	last.push_front({"won": won, "alive": me.alive, "kills": me.kills, "min": mins, "players": planets.size(),
 		"diff": bot_level, "name": me.name, "date": Time.get_date_string_from_system()})

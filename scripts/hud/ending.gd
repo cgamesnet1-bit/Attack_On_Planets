@@ -254,6 +254,8 @@ func draw_results(ci: CanvasItem, size: Vector2, u: float, res: float, won: bool
 	game.panel(ci, r, 0.9)
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 4 * u)), GOLD if won else ranked[0].color)
 	game.text(ci, r.position + Vector2(26, 38) * u, "MATCH RESULTS", int(20 * u), GOLD)
+	if game.me != null and not game.ranked_match:
+		game.text(ci, r.position + Vector2(232, 37) * u, "Score points need another real player in the match", int(14 * u), Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 360 * u)
 	for i in tiles.size():
 		var tl: Array = tiles[i]
 		var b := Rect2(r.position + Vector2(24 + i * 143, 56) * u, Vector2(135, 84) * u)

@@ -38,7 +38,7 @@ func update(delta: float) -> void:
 		return
 	var lobby = game.lobby
 	if lobby.online():   # keep your leaderboard score up to date
-		lobby.tell_score(game.acct_id, game.acct_key, game.records)
+		lobby.tell_score(game.acct_id, game.acct_key, game.ranked_stats())
 		if menu_page == "leaders":
 			lobby.ask_leaders(game.acct_id)
 	if menu_page in ["servers", "lobby", "leaders"] and lobby.status == "off":
@@ -203,7 +203,7 @@ func press(id: String, arg) -> bool:
 		"net_kick":
 			lobby.kick(str(arg))
 		"lb_max":
-			lobby.set_room({"max": clampi(int(lobby.room.get("max", 6)) + int(arg), 4, 8)})
+			lobby.set_room({"max": clampi(int(lobby.room.get("max", 6)) + int(arg), game.MIN_PLAYERS, game.MAX_PLAYERS)})
 		"lb_len":
 			lobby.set_room({"len": (int(lobby.room.get("len", 1)) + 1) % game.MATCH_LENGTHS.size()})
 		"lb_diff":

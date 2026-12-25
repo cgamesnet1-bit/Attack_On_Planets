@@ -23,7 +23,7 @@ of ships in the winner's own trail. A click skips to the results. It is in `scri
 - **Play** opens the list of online games on the lobby server. Every game shows its name, host,
   players (for example 3/6), match length and bots. Press **Join** on one, **Host game** to make
   your own, or **Practice** to play offline against bots (the old New Match page).
-- **Hosting** opens the lobby. At the top are the game's settings: number of players (4–8), match
+- **Hosting** opens the lobby. At the top are the game's settings: number of players (2–8), match
   length, whether empty seats get bots, and how strong they are. The host clicks them to change them
   and can rename the game. Below that is a seat for every player with their name, planet and
   Ready check. The host can remove players and presses **Start match** once everyone is ready.
@@ -58,7 +58,8 @@ and the server passes it on, so an action takes a moment before it happens.
   `vrng` for anything only you see. Drawing code must never use `rng`, not even through a helper.
 
 ## Leaderboard
-Score points come from your Records: 10 for each match, 100 for each win, 25 for each planet destroyed, 20 for each planet in your
+Only online matches that start with at least one other real player count; matches against only bots go to your Records but give no
+points. Score points: 10 for each match, 100 for each win, 25 for each planet destroyed, 20 for each planet in your
 best match and 5 for each satellite. The numbers are in `server/score.gd`, which the game and the server share.
 The game sends your stats when it connects, and the server works out the points itself. Each place is locked with a secret key
 made on your computer, so nobody else can change it. The server can't check that the stats are real, only that they are possible.
@@ -113,7 +114,7 @@ under `[keys]`). The arrow keys, Tab and Esc always work as well.
 | Esc | Pause, or close the shop. |
 
 In the menu, Up/Down and Enter pick a button, Esc goes back. On the Practice page you pick your planet,
-the number of players (4–8, also Left/Right), the match length and how strong the bots are.
+the number of players (2–8, also Left/Right), the match length and how strong the bots are.
 Settings (fullscreen, V-Sync, FPS counter, screen shake) and your records are saved in the user folder.
 A lane change always finishes: your planet flies to the next lane and snaps onto it.
 You can't move to a lane if another planet blocks the way.
@@ -193,7 +194,7 @@ Pass these after `--`, for example `godot --path . -- --demo --fast`:
 - `--demo`: bots only, so you can watch.
 - `--fast`: runs at 12× speed.
 - `--report`: prints a status line every game minute and quits at the end. Use it together with `--headless`.
-- `--players=N`: the number of planets (4–8).
+- `--players=N`: the number of planets (2–8).
 - `--play`: skip the menu.
 - `--hits=N`: start your planet already damaged by N hits.
 - `--zoom=Z`: set the starting camera zoom.

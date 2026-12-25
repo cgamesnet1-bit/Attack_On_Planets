@@ -66,7 +66,7 @@ func put(id: String, key: String, stats, who: String, planet: int, look: Array) 
 	if s["played"] == 0:
 		return
 	if host != null and waiting.size() < 500:   # the database checks the key itself
-		var body := {"p_id": id, "p_key": key, "p_name": who, "p_planet": planet, "p_look": look, "p_stats": s}
+		var body := {"p_id": id, "p_key": key, "p_name": who, "p_planet": planet, "p_look": look, "p_stats": s, "p_rules": 2}
 		if saved.get(id + lock) != hash(body):
 			waiting[id + lock] = body
 	if rows.has(id) and rows[id]["lock"] != lock:

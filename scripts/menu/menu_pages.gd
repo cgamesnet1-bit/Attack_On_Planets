@@ -876,7 +876,7 @@ func draw_menu_account(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 	ci.draw_rect(sb, Color(0.16, 0.12, 0.03, 0.95 * fade) if hov else Color(0.1, 0.08, 0.03, 0.9 * fade))
 	ci.draw_rect(sb, Color(1.0, 0.8, 0.3, (0.9 if hov else 0.45) * fade), false, 1.5 * u)
 	record_icon(ci, "best", sb.position + Vector2(28 * u, 27 * u), u * 1.1, Color(1.0, 0.8, 0.3, fade))
-	game.text(ci, sb.position + Vector2(54 * u, 34 * u), str(game.Score.points(game.records)), int(24 * u), Color(1.0, 0.88, 0.45, fade))
+	game.text(ci, sb.position + Vector2(54 * u, 34 * u), str(game.Score.points(game.ranked_stats())), int(24 * u), Color(1.0, 0.88, 0.45, fade))
 	game.text(ci, sb.position + Vector2(54 * u, 48 * u), "score points", int(11 * u), Color(1, 1, 1, 0.55 * fade))
 	game.text(ci, Vector2(sb.end.x - 112 * u, sb.get_center().y + 5 * u), "Leaderboard  >", int(14 * u), Color(1, 1, 1, (1.0 if hov else 0.7) * fade))
 	game.ui_buttons.append({"r": sb, "id": "m_leaders", "arg": null, "on": true})
@@ -1043,7 +1043,7 @@ func draw_menu_leaders(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		if lobby.status == "error":
 			server_empty(ci, lr, u, fade, "Can't reach the game server", lobby.error, "error")
 		elif lobby.online() and lobby.leaders_in:
-			server_empty(ci, lr, u, fade, "Nobody is on the board yet", "Finish a match and you are the first!", "online")
+			server_empty(ci, lr, u, fade, "Nobody is on the board yet", "Finish an online match with another player and you are the first!", "online")
 		else:
 			server_empty(ci, lr, u, fade, "Loading the leaderboard...", "The first visit can take a moment while the server wakes up.", "wait")
 	for i in mini(10, lobby.leaders.size()):
@@ -1054,10 +1054,11 @@ func draw_menu_leaders(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 	ci.draw_rect(yb, Color(1.0, 0.8, 0.3, 0.5 * fade), false, 1.5 * u)
 	draw_menu_ball(ci, yb.position + Vector2(40 * u, 37 * u), 19 * u, game.COLORS[game.my_pick], Vector2(0.7, -0.7), game.my_look.slice(0, 3))
 	game.text(ci, yb.position + Vector2(82 * u, 32 * u), game.acct_name, int(17 * u), Color(1, 1, 1, fade))
-	var place := "Place %d of %d" % [lobby.my_rank, lobby.leaders_total] if lobby.my_rank > 0 else ("Play a match to get on the board" if int(game.records["played"]) == 0 else "")
-	game.text(ci, yb.position + Vector2(82 * u, 54 * u), "%d points%s" % [game.Score.points(game.records), ("   ·   " + place) if place != "" else ""], int(13 * u), Color(1.0, 0.88, 0.45, fade))
+	var place := "Place %d of %d" % [lobby.my_rank, lobby.leaders_total] if lobby.my_rank > 0 else ("Not on the board yet" if int(game.records["r_played"]) == 0 else "")
+	game.text(ci, yb.position + Vector2(82 * u, 54 * u), "%d points%s" % [game.Score.points(game.ranked_stats()), ("   ·   " + place) if place != "" else ""], int(13 * u), Color(1.0, 0.88, 0.45, fade))
 	var hx := yb.end.x + 20 * u
 	game.text(ci, Vector2(hx, yb.position.y + 18 * u), "HOW SCORE POINTS WORK", int(12 * u), Color(0.7, 0.8, 1.0, 0.7 * fade))
+	game.text(ci, Vector2(hx + 190 * u, yb.position.y + 18 * u), "Only online matches with at least one other player count, not just bots.", int(12 * u), Color(1.0, 0.85, 0.45, 0.9 * fade))
 	for i in game.Score.PARTS.size():
 		var p: Array = game.Score.PARTS[i]
 		var px := hx + (i % 3) * 212 * u

@@ -953,7 +953,7 @@ func draw_menu_play(ci: CanvasItem, size: Vector2, u: float, fade: float) -> voi
 	game.button(ci, Rect2(x + 170 * u, y - 26 * u, 40 * u, 36 * u), "-", "players-", null, game.n_players > game.MIN_PLAYERS, Color("5c6bc0"), int(22 * u))
 	game.ctext(ci, Vector2(x + 240 * u, y), str(game.n_players), int(26 * u), Color(1.0, 0.88, 0.5, fade))
 	game.button(ci, Rect2(x + 270 * u, y - 26 * u, 40 * u, 36 * u), "+", "players+", null, game.n_players < game.MAX_PLAYERS, Color("5c6bc0"), int(22 * u))
-	game.text(ci, Vector2(x + 325 * u, y - 8 * u), "you + %d bots" % (game.n_players - 1), int(13 * u), dim)
+	game.text(ci, Vector2(x + 325 * u, y - 8 * u), "you + %d bot%s" % [game.n_players - 1, "" if game.n_players == 2 else "s"], int(13 * u), dim)
 	for i in game.n_players:
 		var bc: Color = game.COLORS[game.my_pick] if i == 0 else game.COLORS[(game.my_pick + i) % game.COLORS.size()]
 		draw_menu_ball(ci, Vector2(x + 332 * u + i * 17 * u, y + 6 * u), 6 * u, bc, Vector2(0.7, -0.7))
@@ -1833,7 +1833,7 @@ func draw_menu_records(ci: CanvasItem, size: Vector2, u: float, fade: float) -> 
 		["Planets destroyed", str(int(game.records["kills"])), Color("ef9a9a"), "kills"],
 		["Most in one match", str(int(game.records["best_kills"])), Color("ffcc80"), "best"],
 		["Satellites looted", str(int(game.records["sats"])), Color("80deea"), "sats"],
-		["Score points", str(game.Score.points(game.records)), Color("ffd54f"), "best"]]
+		["Score points", str(game.Score.points(game.ranked_stats())), Color("ffd54f"), "best"]]
 	var gx := r.position.x + 250 * u
 	var full := r.end.x - 28 * u - gx
 	var cwid := (full - 24 * u) / 3.0

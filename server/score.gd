@@ -1,6 +1,7 @@
 extends RefCounted
 ## Score points for the leaderboard. The game and the lobby server both use this file, so they always
-## count the same way. Every stat on the Records page gives points.
+## count the same way. Only matches that started with at least one other real
+## player count (ranked_stats in config.gd).
 
 ## [key in the records, what it is called, points for each one]
 const PARTS := [["played", "Matches played", 10], ["wins", "Wins", 100], ["kills", "Planets destroyed", 25],

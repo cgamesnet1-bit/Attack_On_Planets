@@ -24,7 +24,7 @@ extends SceneTree
 ##   welcome {id, motd, ver}  rooms {list}  room {room}  left {why}  started {room}  error {msg}  ping
 ##   leaders {top, total, rank}
 
-const VERSION := 7          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
+const VERSION := 8          # raise this (and VERSION in lobby_client.gd) when the match rules or messages change
 const MAX_ROOMS := 60
 const MAX_CLIENTS := 400
 const MAX_MSG := 16384
@@ -144,7 +144,8 @@ func handle(id: String, m: Dictionary) -> void:
 				p["planet"] = free_planet(rooms[rid], c["planet"], id)
 				room_changed(rid)
 		"score":
-			board.put(str(m.get("id", "")), str(m.get("key", "")), m.get("stats"), c["name"], c["planet"], c["look"])
+			if int(c.get("ver", 1)) == VERSION:   # older games also count matches against only bots
+				board.put(str(m.get("id", "")), str(m.get("key", "")), m.get("stats"), c["name"], c["planet"], c["look"])
 		"leaders":
 			board.fetch(str(m.get("id", "")), func(msg: Dictionary) -> void: send(id, msg))
 		"host":
@@ -254,7 +255,7 @@ func apply_settings(room: Dictionary, s) -> void:
 	if s.has("name"):
 		room["name"] = clean_name(s["name"], 24)
 	if s.has("max"):
-		room["max"] = clampi(int(s["max"]), 4, 8)
+		room["max"] = clampi(int(s["max"]), 2, 8)
 	if s.has("len"):
 		room["len"] = clampi(int(s["len"]), 0, 2)
 	if s.has("diff"):

@@ -18,6 +18,7 @@ func start_match() -> void:
 	dead_seen = false
 	end_t = 0.0
 	score_gain = 0
+	ranked_match = net_seats.filter(func(st): return str(st[1]) != "bot").size() >= 2
 	n_lanes = n_players
 	match_len = float(MATCH_LENGTHS[len_idx]) * 60.0
 	match_t = match_len
