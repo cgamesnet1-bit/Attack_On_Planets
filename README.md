@@ -63,8 +63,11 @@ best match and 5 for each satellite. The numbers are in `server/score.gd`, which
 The game sends your stats when it connects, and the server works out the points itself. Each place is locked with a secret key
 made on your computer, so nobody else can change it. The server can't check that the stats are real, only that they are possible.
 
-The server keeps the board in `leaderboard.json` (or the file in `LEADERBOARD_FILE`). A free Render server **forgets its files when it
-sleeps or restarts**: players then come back on the board the next time their game connects.
+The board is kept in a Supabase database, in the project "Bumpath Project" under its own schema `aop` (it shares nothing with Bumpath). The
+server reaches it with the public key through two functions, `aop_score_put` and `aop_score_top`; the table itself is closed. The points are
+also worked out there, so **when you change the numbers in `server/score.gd`, change the `score` column of `aop.scores` too**.
+If the database does not answer, the server uses its own copy (`leaderboard.json`, or the file in `LEADERBOARD_FILE`), which free Render
+forgets when it sleeps. Set `LEADERBOARD_DB=off` when testing, so test players don't end up on the real board.
 
 ## Online lobby server (Render)
 `server/lobby_server.gd` is the lobby server. It is a small Godot script that runs without a
@@ -248,7 +251,7 @@ scripts/
   audio/sound.gd            music and button sounds, made by code
 server/
   lobby_server.gd           the online lobby server (runs on Render)
-  leaderboard.gd            the top players, saved in a file
+  leaderboard.gd            the top players, saved in the database
   score.gd                  how score points are worked out
   Dockerfile                how Render builds it (see also render.yaml)
 ```

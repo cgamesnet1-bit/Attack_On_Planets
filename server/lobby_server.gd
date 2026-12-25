@@ -146,7 +146,7 @@ func handle(id: String, m: Dictionary) -> void:
 		"score":
 			board.put(str(m.get("id", "")), str(m.get("key", "")), m.get("stats"), c["name"], c["planet"], c["look"])
 		"leaders":
-			send(id, board.top_for(str(m.get("id", ""))))
+			board.fetch(str(m.get("id", "")), func(msg: Dictionary) -> void: send(id, msg))
 		"host":
 			if not c["hello"]:
 				return
